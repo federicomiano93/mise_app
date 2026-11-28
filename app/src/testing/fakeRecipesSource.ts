@@ -29,6 +29,9 @@ export type FakeRecipesSource = RecipesSource & {
   holdQueue(): () => void;
   // Tells every watcher again (as another phone's write would).
   push(): void;
+  // Tells the RECIPES watchers alone, whatever `hold()` says: `fromServer: false` is the phone's own copy answering before the
+  // server has (the list given instead of the stored recipes when it differs, as an older local copy would be).
+  pushRecipes(fromServer: boolean, list?: StoredDoc[]): void;
   // Kills every live RECIPES stream, as a lost permission would.
   breakStream(): void;
   // Holds back the first answers until release() (Firestore still loading).
@@ -64,6 +67,8 @@ export type FakeRecipesSource = RecipesSource & {
   recipeWrites: Array<{ id: string; data?: Record<string, unknown>; deleted?: true }>;
   // The next recipe saves / deletes are refused (the rules said no).
   refuseRecipeWrites: { save: boolean; remove: boolean };
+  // Saves of THESE recipe ids are refused, the others accepted (one recipe of several refused).
+  refuseRecipeIds: string[];
   // The next recipe writes wait until the returned function is called (offline, or a slow network).
   holdRecipeWrites(): () => void;
   // config/calculator as stored (null = none), what the delete warning reads; `calculatorHold` makes the read hang.
@@ -148,6 +153,7 @@ export function fakeRecipesSource(
     categoryWrites: [],
     recipeWrites: [],
     refuseRecipeWrites: { save: false, remove: false },
+    refuseRecipeIds: [],
     calculatorConfig: seed.calculatorConfig ?? null,
     members: seed.members ?? {},
     prices: seed.prices ?? null,
@@ -201,6 +207,9 @@ export function fakeRecipesSource(
       for (const w of supplierWatchers) w.onChange([...suppliers.values()], FROM_SERVER);
       if (!labelHeld) for (const w of labelWatchers) w.onChange(fake.labelConfig, FROM_SERVER);
       tellLogo();
+    },
+    pushRecipes(fromServer, list) {
+      for (const w of watchers) w.onChange(list ?? [...recipes.values()], fromServer ? FROM_SERVER : { fromServer: false });
     },
     breakStream() {
       for (const w of [...watchers]) {
@@ -312,7 +321,7 @@ export function fakeRecipesSource(
     // and every other stored field stays.
     saveRecipeDoc: vi.fn<RecipesSource['saveRecipeDoc']>(async (id, data) => {
       if (recipeWriteHold) await recipeWriteHold;
-      if (fake.refuseRecipeWrites.save) throw refused();
+      if (fake.refuseRecipeWrites.save || fake.refuseRecipeIds.includes(id)) throw refused();
       fake.recipeWrites.push({ id, data: { ...data } });
       const merged: Record<string, unknown> = { ...(recipes.get(id) ?? {}), ...data, id };
       for (const [key, value] of Object.entries(data)) if (value === null) delete merged[key];

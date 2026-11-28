@@ -59,9 +59,16 @@ describe('main.tsx', () => {
   // get it through the provider (a missing provider throws, push/PhonePushContext.tsx).
   test('registers phones for push through the one backend, and gives the screens that registration', () => {
     expect(main).toMatch(/getToken: backend\.pushToken,/);
+    // A2-1: without it a phone that changed hands with a row left behind could never register again.
+    expect(main).toMatch(/dropToken: backend\.dropPushToken,/);
     expect(main).toContain('...rowWriter(backend.firestore),');
     expect(main).toMatch(/vapidKey: vapidKeyForHost\(location\.hostname\)/);
     expect(main).toMatch(/<PhonePushProvider phonePush=\{phonePush\} timerPush=\{timerPush\}>/);
+  });
+
+  // ⚠️ A2-1: every spec of the sign-out uses a fake, so only this line proves the real session deletes the real row.
+  test('gives the session the real «forget this phone» for sign-out', () => {
+    expect(main).toMatch(/createBrowserEnv\(\(\) => phonePush\.forgetThisPhone\(\)\)/);
   });
 
   // A second backend would be a second Firebase connection and a second offline cache.

@@ -136,6 +136,12 @@ Catalogue Settings, canManage like the rest of that document). An archived recip
 (Calculator tabs, Food cost lines, sub-recipe rows, labels); only the list and the pickers for NEW links leave it out
 (`shared/src/recipe-shelf.ts`). The current app neither reads nor writes them; its merge saves keep them.
 
+**Allergen book (Mise 2, 27 Nov 2026, rules not yet deployed).** Recipes may carry `inBook` (bool, only `true` is
+stored; absent = not in the book; removing it is a removal, never `false`). The rules ask `canManage(catalogue)` only when
+it MOVES, in the same single clause as `archived` (so canManage is called at most once). It is written ONLY as a merge of
+`{ inBook: true }` or a `deleteField()` by the allergen book's «Prodotti nel libro». An archived recipe keeps its flag but
+is hidden from the book. The current app neither reads nor writes it; its merge saves keep it.
+
 **HACCP label (Mise 2, 26 Oct 2026, rules not yet deployed).** Recipes may carry `haccpStorage` (string ≤200, how the
 semi-finished good is kept; employees may edit it). `config/labels` gains `haccpFields` (a FLAT map, keys from the eleven
 field ids of `shared/src/haccp-label.ts`, values `'off'` | `'print'` | `'blank'`; a missing id = that field's default),
@@ -314,11 +320,16 @@ the only other one is `client-accounts` (managers, or the account itself — aud
   model-4 card; nothing lowers it back. Labour stays out of the food cost % (a card's labour is
   its own plus its semi cards', recursively); a loop or a chain deeper than 4 cards reads as «no
   cost», never 0.
+  ⚠️ Since 28 Nov 2026 the app GROUPS cards by the Ricettario's words (`config/labels.recipeCategories`): a card made from a recipe
+  (`recipe-<id>`) is in its RECIPE'S `category` and its own `categoryId` is IGNORED for grouping; any other card is in the
+  word that its category document's NAME matches (`categoryKey`: capitals and repeated spaces ignored, accents not).
 - `foodcost-categories/{id}` — `{ bakery, name (1–60), rank (number ≥ 0, the order of the list; the
   clock at creation) }`, nothing else. One document per category, so a rename is one write and a
   removal deletes the document only. Read, create and update: whoever may read and save the cards
   (`cardAccess(lid, 'foodcost', 'foodcost')`); delete: `canManage(lid, 'foodcost')` only, like
   deleting a card. Never `config/{doc}`.
+  Since 28 Nov 2026 Food cost no longer makes or removes one by hand: the Ricettario's rename renames the matching documents, and picking a
+  word in a card's editor creates the document when none carries that word.
 - `cakes/{id}` (20 Nov 2026, the cakes plan step 2) — a cake on the price list, composed in the
   Cakes section: `{ bakery, name (1–200), diameterCm (10–60), tiers (int 1–3; each tier 6 cm
   narrower, the smallest ≥ 10 cm, so `diameterCm − 6·(tiers−1) ≥ 10`), discs (int 1–5), slices
@@ -391,6 +402,12 @@ the Auth accounts of people who left) is one more `KINDS` entry and one more swi
 Mise 2's `app/src/push/phonePush.ts` — both on a TAP in Orders → Settings, both a MERGE of exactly `{ bakery, uid, updatedAt }`
 (never a whole write: the same document carries `muteOrderRequests`, written by the mute switch), and both remember it on the
 phone under `push-token` / `push-token-uid`. `pushTokenRefresh.ts` then only re-stamps `updatedAt` (an update, never a create).
+Since v2.17 (audit A2-1) Mise 2's sign-out AND leaving a venue (a switch) DELETE this phone's row in the venue being left,
+online only, owner only (the rules' `delete` already requires the stored uid); the current app's sign-out still does not.
+⚠️ Since A2-1 step 2 (Nov 2026) an UPDATE also requires the STORED `uid` to be the writer's (a row with none is nobody's), so
+nobody can take over or mute a colleague's row; a phone changes hands by DELETE + CREATE. Where a row was left behind under
+somebody else, Mise 2's `register()` gets `permission-denied`, drops the token (`dropPushToken`, Firebase `deleteToken`), takes
+a new one and creates a new row, once per tap. The current app does not: it answers «unsupported» on that phone.
 
 ⚠️ **Who writes `push-timers/{id}`**: the current app's `js/push.js` and, since 20 Nov 2026, Mise 2's `app/src/push/timerPush.ts` (the guided mix's timer): a CREATE of exactly the 8 keys `bakery, uid, token, fireAt, title, body, active, createdAt` under a fresh id (an existing id cannot be re-created), and later an UPDATE of `active` alone (`false` = cancelled, never a delete), by the same uid. Mise 2 books only for a phone registered to the person signed in, and never offline.
 

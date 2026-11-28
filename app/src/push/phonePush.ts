@@ -26,6 +26,19 @@
 // for a dead token): verify() asks the browser, locally, and takes the registration back when it is gone.
 // ⚠️ A FAILURE LOGS THE ERROR CODE ALONE: a message can name the document path, and that path IS the token.
 // ⚠️ NEVER THROWS: the button must always come back.
+// ⚠️ SIGN-OUT DELETES THIS PHONE'S ROW (security audit A2-1): wiping the local keys is not enough, the server row stays under the
+// old person's uid and the server keeps sending that person's alerts (order requests, client orders, guided-mix timers) to a phone
+// that has since changed hands. forgetThisPhone() runs BEFORE the account goes (the delete needs the signed-in account and live
+// Firestore), only for a row this account owns, only online, bounded by FORGET_TIMEOUT_MS, and never throws or blocks longer.
+// A row deleted by a sign-out that then fails is harmless: the phone registers again from Orders → Settings.
+// LEAVING A VENUE (a switch) calls it too, in the venue being left (his decision, 24 Nov 2026, session.ts leaveVenue): the switch
+// wipes the keys, so the row would otherwise be orphaned there.
+// ⚠️⚠️ A REFUSED ROW MEANS «THIS PHONE CHANGED HANDS»: DROP THE TOKEN AND TRY ONCE WITH A NEW ONE (audit A2-1, step 2). The rules
+// update a row only under its stored owner, so a row left behind under the person before (an offline sign-out, the old app, an
+// expired session) refuses the next person's registration. register() then drops the token (Firebase deleteToken), takes a new
+// one — a new document, which the rules let anybody in the venue create — and writes again. Only on `permission-denied`, only
+// once per tap, and only while the same session holds: a time-out or an offline answer is not a refusal and keeps the token.
+// The person before loses nothing they should keep: the old token is dead, the server deletes its row on its next send.
 
 import { INSTALLED_DISPLAY_QUERY } from '../session/displayMode';
 import { sameSession } from '@mise/shared/device-model';
@@ -66,6 +79,8 @@ export interface PhonePushDeps {
   readonly now: () => number;
   // The token from Cloud Messaging (the backend's `pushToken`).
   readonly getToken: () => Promise<string>;
+  // Drops the token, so the next getToken() makes a new one (the backend's `dropPushToken`; a no-op on a local address).
+  readonly dropToken: () => Promise<unknown>;
   // setDoc(locations/{lid}/fcm-tokens/{token}, row, { merge: true }).
   readonly writeRow: (lid: string, token: string, row: TokenRow) => Promise<unknown>;
   readonly deleteRow: (lid: string, token: string) => Promise<unknown>;
@@ -89,9 +104,13 @@ export interface PhonePush {
   permissionOnly(): 'default' | 'granted' | 'denied' | null;
   // «On» but the subscription is gone? 'cleared' = the registration was forgotten (the button comes back); 'ok'; 'unknown'.
   verify(): Promise<'ok' | 'cleared' | 'unknown'>;
+  // Sign-out: delete this phone's row in the open venue, best effort. Never throws, never waits past FORGET_TIMEOUT_MS.
+  forgetThisPhone(): Promise<void>;
 }
 
 export const WRITE_TIMEOUT_MS = 15_000;
+// A sign-out must not feel stuck: a delete that does not answer in this time is left behind.
+export const FORGET_TIMEOUT_MS = 3_000;
 
 // A token that could name a document: not empty, no path separator, no longer than the rules allow (as pushTokenRefresh.ts).
 function usableToken(token: unknown): token is string {
@@ -192,14 +211,24 @@ export function createPhonePush(deps: PhonePushDeps): PhonePush {
       if (!deps.online()) return 'failed';
 
       const limit = deps.writeTimeoutMs ?? WRITE_TIMEOUT_MS;
-      const token = await withTimeout(deps.getToken(), limit);
+      let token = await withTimeout(deps.getToken(), limit);
       if (!usableToken(token)) return 'failed';
 
       // ⚠️ MERGED, see the header. The tap answers 'failed' if the server does not confirm in time; a write already handed
       // over may still arrive later, which is harmless (the same row, the same person).
-      await withTimeout(deps.writeRow(lid, token, {
-        bakery: lid, uid, updatedAt: deps.now(), muteOrderRequests: read(MUTE_KEY) === '1',
-      }), limit);
+      const row: TokenRow = { bakery: lid, uid, updatedAt: deps.now(), muteOrderRequests: read(MUTE_KEY) === '1' };
+      try {
+        await withTimeout(deps.writeRow(lid, token, row), limit);
+      } catch (err) {
+        // ⚠️⚠️ A2-1, see the header: the row is somebody else's. Anything else (a time-out, the network) is not a refusal.
+        if (errorCode(err) !== 'permission-denied') throw err;
+        if (!sameSession(session, deps.session())) return 'failed';
+        const refused = token;
+        await withTimeout(Promise.resolve(deps.dropToken()), limit);
+        token = await withTimeout(deps.getToken(), limit);
+        if (!usableToken(token) || token === refused) return 'failed';
+        await withTimeout(deps.writeRow(lid, token, row), limit);
+      }
 
       // ⚠️ THE PERSON OR THE VENUE MAY HAVE CHANGED DURING THE WAIT (a sign-out, a venue switch, somebody else on a shared tablet):
       // the registration is remembered only for the session it was written for.
@@ -227,7 +256,34 @@ export function createPhonePush(deps: PhonePushDeps): PhonePush {
     }
   }
 
-  return { support, register, onForMe, permissionOnly, verify };
+  async function forgetThisPhone(): Promise<void> {
+    try {
+      const session = deps.session();
+      const lid = session?.locationId;
+      const uid = session?.user?.uid;
+      if (!lid || !uid) return;
+      const token = read(PUSH_TOKEN_KEY);
+      // Only the row this account registered: a stored token under somebody else's uid is not ours to delete. An EMPTY owner
+      // is tried too — a phone the current app registered before `push-token-uid` existed — because the rules delete only
+      // a row whose stored uid is the signer's own (firestore.rules, fcm-tokens), so somebody else's row is refused there.
+      const owner = read(PUSH_TOKEN_OWNER_KEY);
+      if (!usableToken(token) || (owner !== uid && owner !== '')) return;
+      // Offline a delete never settles and would sit in Firestore's queue, to be warned about as unsent work.
+      if (!deps.online()) return;
+      await withTimeout(Promise.resolve(deps.deleteRow(lid, token)), FORGET_TIMEOUT_MS);
+      // The row is gone, so this phone must stop saying it is registered: should the sign-out itself then fail, the app
+      // comes back as it was, and Settings must offer «Enable» again rather than draw «on» for a row that no longer exists.
+      try {
+        deps.storage?.removeItem(PUSH_TOKEN_KEY);
+        deps.storage?.removeItem(PUSH_TOKEN_OWNER_KEY);
+      } catch { /* storage refused: the sign-out's own wipe clears it */ }
+    } catch (err) {
+      // The code alone: a message can name the document path, and that path IS the token.
+      console.warn('Phone push sign-out cleanup failed:', errorCode(err));
+    }
+  }
+
+  return { support, register, onForMe, permissionOnly, verify, forgetThisPhone };
 }
 
 // The browser's own subscription, locally and with no network. null when the worker is not there.

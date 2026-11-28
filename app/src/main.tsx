@@ -42,7 +42,8 @@ if (!container) {
 // ONE backend: the session reads through it, and the telemetry writes through the same Firestore
 // and Auth (a second one would be a second connection and a second offline cache).
 const backend = createFirebaseBackend(location.hostname);
-const store = createSession(backend, createBrowserEnv());
+// ⚠️ `phonePush` is made below (it reads this store); the sign-out calls it lazily, long after both exist (security audit A2-1).
+const store = createSession(backend, createBrowserEnv(() => phonePush.forgetThisPhone()));
 const sinks = createTelemetrySinks(backend, () => {
   const session = store.getSnapshot();
   return session.status === 'ready' ? session.locationId : null;
@@ -67,6 +68,8 @@ const phonePush = createPhonePush({
   online: () => navigator.onLine !== false,
   now: () => Date.now(),
   getToken: backend.pushToken,
+  // A row refused as somebody else's (a phone that changed hands): drop the token and register a new one (audit A2-1).
+  dropToken: backend.dropPushToken,
   // ⚠️ NOT ON A LOCAL ADDRESS: its token is made up and has no browser subscription, so the check would take it back at once.
   hasSubscription: backend.isEmulator ? undefined : browserHasSubscription,
   ...rowWriter(backend.firestore),

@@ -1817,6 +1817,51 @@ async function configAndLogs() {
   check('recipes: the restored recipe holds no archived flag and keeps its name',
     !('archived' in (shelf.fields ?? {})) && shelf.fields?.name?.stringValue === 'Panettone classico');
 
+  // ── Mise 2's allergen book: `inBook` (27 Nov 2026) ────────────────────────
+  //
+  // Whether a loose product is in the counter's printable allergen book. Only `true` is
+  // ever stored; absent is «not in the book». Like archiving it is for whoever runs the
+  // place — the role is asked only when the flag MOVES — and the one combined clause
+  // asks canManage at most once.
+  await expectAllowed('recipes: the owner creates a recipe for the allergen book', () =>
+    wholeWrite(`${A}/recipes/R_BOOK`, { bakery: 'main', name: 'Torta di prova', ingredients: [] }));
+  await expectAllowed('recipes: the owner puts it in the allergen book', () =>
+    mergeWrite(`${A}/recipes/R_BOOK`, { bakery: 'main', inBook: true }));
+  await expectAllowed('recipes: an employee saves it with the flag untouched', () =>
+    mergeWrite(`${A}/recipes/R_BOOK`, { bakery: 'main', name: 'Torta di prova', ingredients: [] }, asAccount(SAM)));
+  await expectAllowed('recipes: …and with the flag carried as stored', () =>
+    mergeWrite(`${A}/recipes/R_BOOK`, { bakery: 'main', name: 'Torta di prova 2', inBook: true }, asAccount(SAM)));
+  await expectDenied('recipes: an employee cannot take it out of the allergen book',
+    () => clearWrite(`${A}/recipes/R_BOOK`, { bakery: 'main' }, ['inBook'], asAccount(SAM)));
+  await expectAllowed('recipes: the manager takes it out of the allergen book', () =>
+    clearWrite(`${A}/recipes/R_BOOK`, { bakery: 'main' }, ['inBook'], asAccount(MAYA)));
+  const bookOut = await fetch(`${FS}/${A}/recipes/R_BOOK`, { headers: asUser() }).then(r => r.json());
+  check('recipes: the removed flag is no field at all',
+    !('inBook' in (bookOut.fields ?? {})) && bookOut.fields?.name?.stringValue === 'Torta di prova 2');
+  await expectAllowed('recipes: the manager puts it back', () =>
+    mergeWrite(`${A}/recipes/R_BOOK`, { bakery: 'main', inBook: true }, asAccount(MAYA)));
+  const bookIn = await fetch(`${FS}/${A}/recipes/R_BOOK`, { headers: asUser() }).then(r => r.json());
+  check('recipes: the added flag is stored as true',
+    bookIn.fields?.inBook?.booleanValue === true);
+  await expectAllowed('recipes: an employee creates a recipe for another test', () =>
+    wholeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', name: 'Biscotto di prova', ingredients: [] }, asAccount(SAM)));
+  await expectDenied('recipes: an employee cannot put a recipe in the allergen book',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', inBook: true }, asAccount(SAM)));
+  await expectDenied('recipes: an employee cannot create a recipe already in the book',
+    () => wholeWrite(`${A}/recipes/R_BOOK_NEW`, { bakery: 'main', name: 'Pane di prova', ingredients: [], inBook: true },
+      asAccount(SAM)));
+  await expectDenied('recipes: the flag is never false, even for the owner',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', inBook: false }));
+  await expectDenied('recipes: the flag sent as a word',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', inBook: 'yes' }));
+  await expectDenied('recipes: a member of another venue cannot put it in the book',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', inBook: true }, asAccount(BOB)));
+  await expectDenied('recipes: signed out cannot put it in the book',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', inBook: true }, noAuth()));
+  const bookEnd = await fetch(`${FS}/${A}/recipes/R_BOOK2`, { headers: asUser() }).then(r => r.json());
+  check('recipes: the refused writes left the second recipe out of the book',
+    !('inBook' in (bookEnd.fields ?? {})));
+
   await expectAllowed('labels: the venue\'s list of recipe categories', () =>
     mergeWrite(`${A}/config/labels`, { bakery: 'main', recipeCategories: ['Natale', 'Estate', 'Pane'] }));
   await expectAllowed('labels: …and an empty one', () =>
@@ -3084,6 +3129,36 @@ async function pushNotifications() {
   await expectDenied('deleting somebody else\'s registration', () =>
     deleteWrite(`${L}/fcm-tokens/${TOKEN_B}`));
 
+  // ⚠️⚠️ AUDIT A2-1: the update checks the STORED uid too. Before, ALICE knowing her
+  // colleague SAM's token could re-register his phone under her own uid (whole write
+  // AND merge), and then aim «timers» with her own words at it — the server sends a
+  // timer only to a row under the timer's uid, which this takeover had just made true.
+  const TOKEN_SAM = 'device-token-sam';
+  await seedDoc(`${L}/fcm-tokens/${TOKEN_SAM}`, { bakery: 'main', uid: SAM.uid, updatedAt: Date.now() });
+  await expectDenied("A2-1: taking over a colleague's phone registration (whole write)", () =>
+    wholeWrite(`${L}/fcm-tokens/${TOKEN_SAM}`, tokenDoc()));
+  await expectDenied("A2-1: taking over a colleague's phone registration (merge)", () =>
+    mergeWrite(`${L}/fcm-tokens/${TOKEN_SAM}`, tokenDoc()));
+  await expectDenied("A2-1: silencing a colleague's phone through its registration", () =>
+    mergeWrite(`${L}/fcm-tokens/${TOKEN_SAM}`, { muteOrderRequests: true }));
+  await seedDoc(`${L}/fcm-tokens/legacy-no-uid`, { bakery: 'main', updatedAt: Date.now() });
+  await expectDenied("A2-1: a row with no stored owner is nobody's to take over", () =>
+    wholeWrite(`${L}/fcm-tokens/legacy-no-uid`, tokenDoc()));
+  // Her own row still updates: registering again, the weekly refresh, the mute switch.
+  await seedDoc(`${L}/fcm-tokens/${TOKEN_A}`, tokenDoc({ updatedAt: 1 }));
+  await expectAllowed('A2-1: a phone re-registers its own row', () =>
+    wholeWrite(`${L}/fcm-tokens/${TOKEN_A}`, tokenDoc()));
+  await expectAllowed('A2-1: the weekly refresh stamps its own row', () =>
+    mergeWrite(`${L}/fcm-tokens/${TOKEN_A}`, { uid: ALICE.uid, updatedAt: Date.now() }));
+  await expectAllowed('A2-1: the mute switch merges into its own row', () =>
+    mergeWrite(`${L}/fcm-tokens/${TOKEN_A}`, { muteOrderRequests: true }));
+  // A shared phone changes hands through delete + create: once SAM's row is gone,
+  // ALICE may register that same token as a NEW row.
+  await expectAllowed('A2-1: a phone changes hands — its owner deletes his row…', () =>
+    deleteWrite(`${L}/fcm-tokens/${TOKEN_SAM}`, asAccount(SAM)));
+  await expectAllowed('A2-1: …and the next person registers it as a new row', () =>
+    wholeWrite(`${L}/fcm-tokens/${TOKEN_SAM}`, tokenDoc()));
+
   // ⚠️⚠️ READ ONLY YOUR OWN (security audit, 23 Sep 2026). A token is the key to a
   // phone: knowing one is enough to take its registration over or silence it.
   await seedDoc(`${L}/fcm-tokens/${TOKEN_A}`, tokenDoc());
@@ -4191,6 +4266,7 @@ async function feedbackNotes() {
     }));
   await expectDenied('a hand-picked id the owner\'s script could not list or delete',
     () => create(note, asAccount(SAM), { id: 'my_note-1' }));
+  await expectAllowed('a screen name of exactly 40 (a Mise 2 address)', () => create({ ...note, screen: 'recipes/' + 'a'.repeat(32), appVersion: 'm2-abc1234' }, asAccount(SAM)));
   await expectDenied('a runaway screen name', () => create({ ...note, screen: 's'.repeat(41) }, asAccount(SAM)));
   await expectDenied('a version that is not text', () => create({ ...note, appVersion: 644 }, asAccount(SAM)));
 
