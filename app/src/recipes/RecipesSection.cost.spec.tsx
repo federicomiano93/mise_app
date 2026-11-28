@@ -106,11 +106,11 @@ describe('the other addresses', () => {
     expect(screen.getByRole('combobox', { name: 'Name' })).toHaveValue('Focaccia');
   });
 
-  it('the history of the card shown at the hub is /cost/history, and Back goes up to the hub', async () => {
-    const { user, router } = renderRecipes('/recipes/r1/cost/history', { source: sourceWith([FOCACCIA]), data: { foodcost: () => costSide([LOAF]) } });
+  it('the history of a card is /cost/<cardId>/history, and Back by address goes up to the card', async () => {
+    const { user, router } = renderRecipes('/recipes/r1/cost/Loaf/history', { source: sourceWith([FOCACCIA]), data: { foodcost: () => costSide([LOAF]) } });
     await screen.findByRole('heading', { level: 2, name: 'Margin history' }, LOAD);
     await user.click(screen.getAllByRole('button', { name: 'Back' }).at(-1)!);
-    await waitFor(() => { expect(where(router)).toBe('/recipes/r1/cost'); });
+    await waitFor(() => { expect(where(router)).toBe('/recipes/r1/cost/Loaf'); });
   });
 
   it('a recipe that does not exist says so', async () => {

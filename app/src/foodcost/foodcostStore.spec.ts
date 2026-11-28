@@ -767,13 +767,46 @@ describe('the Food cost store', () => {
       expect(after.products.find(p => p.id === 'hand')).toBe(before.products.find(p => p.id === 'hand'));
     });
 
-    test('a recipe not held leaves the stored name, and a save writes the name it was given', () => {
+    test('a recipe not held leaves the stored name', () => {
       const { fake, store } = setup();
       store.start();
       fake.products(docs('x'));
       expect(store.getSnapshot().products.find(p => p.id === 'recipe-r1')?.name).toBe('Old');
-      store.saveProduct({ product: product({ id: 'recipe-r1', name: 'Shown name' }), snapshot: null, lossPatches: {} });
-      expect(fake.writes.find(w => w.kind === 'product')?.args[1]).toMatchObject({ name: 'Shown name' });
+    });
+  });
+
+  // Step A: ONE card at a fixed id, made on the server's word (never a set from a copy that may be old).
+  describe('createProductIfAbsent: a card at a fixed id', () => {
+    test('is false, asking nobody, when this phone already holds a card at the id', async () => {
+      const { fake, store } = setup();
+      store.start();
+      fake.products([{ id: 'recipe-r1', name: 'Held', components: [] }]);
+      expect(await store.createProductIfAbsent(product({ id: 'recipe-r1', name: 'X' }))).toBe(false);
+      expect(fake.creates).toHaveLength(0);
+    });
+
+    test('asks the server; its «created» and «already there» come back as they are, while the app is held busy', async () => {
+      const { fake, store } = setup();
+      store.start();
+      const made = store.createProductIfAbsent(product({ id: 'recipe-r1', name: 'X' }));
+      expect(store.getSnapshot().unsent).toBe(true);
+      fake.creates[0]!.resolve(true);
+      expect(await made).toBe(true);
+      expect(store.getSnapshot().unsent).toBe(false);
+      const taken = store.createProductIfAbsent(product({ id: 'recipe-r2', name: 'Y' }));
+      fake.creates[1]!.resolve(false);
+      expect(await taken).toBe(false);
+    });
+
+    test('rejects offline or refused, writing nothing and leaving no card behind', async () => {
+      const { fake, store } = setup();
+      store.start();
+      const failed = store.createProductIfAbsent(product({ id: 'recipe-r1', name: 'X' }));
+      fake.creates[0]!.reject(new Error('offline'));
+      await expect(failed).rejects.toThrow('offline');
+      expect(store.getSnapshot().products).toEqual([]);
+      expect(store.getSnapshot().unsent).toBe(false);
+      expect(fake.writes).toHaveLength(0);
     });
   });
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
 import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
 
@@ -33,5 +33,34 @@ describe('the name of a card made from a recipe', () => {
     await intoForm(user);
     expect(screen.getByRole('combobox', { name: 'Name' })).toHaveValue('Loaf');
     expect(screen.queryByText('The name is the recipe’s name')).not.toBeInTheDocument();
+  });
+
+  it('⚠️ a Save writes the recipe’s CURRENT name, even when the recipe was renamed while the form was open', async () => {
+    const card = product('recipe-dough', { name: 'Old name' });
+    const source = editorSource([card], { recipes: [recipe('dough', { name: 'Dough' })] });
+    const { user } = renderFoodcost('/food-cost/product/recipe-dough', { source });
+    await screen.findByRole('heading', { level: 2, name: 'Dough' }, LOAD);
+    await intoForm(user);
+    await act(async () => {
+      source.recipes.set('dough', { ...source.recipes.get('dough')!, name: 'Sourdough' });
+      source.push();
+    });
+    await screen.findAllByText('Sourdough', undefined, LOAD);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(await screen.findByRole('alertdialog', undefined, LOAD)).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(source.saved.find(write => write.kind === 'product')?.data).toMatchObject({ name: 'Sourdough' }); });
+  });
+});
+
+describe('a new card opened with a recipe that does not exist (Food cost’s own entry)', () => {
+  it('⚠️ after its first Save the card’s address does not keep ?recipe=', async () => {
+    const source = editorSource([], { recipes: [] });
+    const { user, router } = renderFoodcost('/food-cost/new?recipe=ghost', { source });
+    await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
+    await user.type(screen.getByRole('combobox', { name: 'Name' }), 'Plain');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(await screen.findByRole('alertdialog', undefined, LOAD)).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(router.state.location.pathname).toMatch(/^\/food-cost\/product\/fake-/); });
+    expect(router.state.location.search).toBe('');
   });
 });

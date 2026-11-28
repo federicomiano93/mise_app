@@ -1,9 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { mayOpenFoodCost } from '@mise/shared/recipe-link';
 import { visibleSectionIds } from '../session/visibility';
 import type { DocData } from '../session/backend';
 
-// The recipe screen's «Open in Food cost» card is a DOOR, and a door that answered differently from the gate
+// The recipe screen's «Food cost» card is a DOOR, and a door that answered differently from the gate
 // behind it would bounce its user straight back (the current app's rule, js/recipe-link.js). The gate in Mise 2 is
 // session/visibility.ts, so the two are compared over a grid of venue documents.
 //
@@ -43,5 +45,20 @@ describe('the Food cost door agrees with the gate behind it', () => {
   test('the grid covers both answers, so it can fail in either direction', () => {
     const answers = new Set(VENUES.flatMap(([, venue]) => [true, false].map(manage => mayOpenFoodCost(venue, manage))));
     expect(answers).toEqual(new Set([true, false]));
+  });
+});
+
+// Step A (28 Nov 2026): the recipe's Food cost ADDRESSES (/recipes/<id>/cost…) are behind the very same door. CostScreen re-asks `mayOpenFoodCost`
+// with the session's venue, role and canManage — the arguments the recipe's button asks it with — and sends everybody else back to the recipe
+// (RecipesSection.cost.spec.tsx drives both answers). This pins that no second, different question has crept in.
+describe('the address gate is the door’s own question', () => {
+  const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
+
+  test('CostScreen and the recipe’s button ask mayOpenFoodCost(location, canManage, role), and nothing else decides', () => {
+    const gate = read('CostScreen.tsx');
+    const door = read('RecipeView.tsx');
+    expect(gate).toContain('mayOpenFoodCost(location, canManage, role)');
+    expect(door).toContain('mayOpenFoodCost(location, canManage, role)');
+    expect(gate).not.toMatch(/isSectionAllowed|cardVisibleTo|canManage\s*[?&|]/);
   });
 });

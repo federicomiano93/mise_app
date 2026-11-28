@@ -243,7 +243,7 @@ describe('a card opened inside the narrowed list', () => {
   });
 });
 
-describe('«Open in Food cost» from a recipe with several products, on the split', () => {
+describe('Food cost’s recipe entry (/food-cost?recipe=) with several products, on the split', () => {
   it('opens the first FINISHED product of the narrowed list, even when a semi-finished card ranks before it', async () => {
     split();
     const noPrice = { sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null };
