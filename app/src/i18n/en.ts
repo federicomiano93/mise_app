@@ -353,6 +353,8 @@ export const en = {
   'fc.theRecipesInThis': 'The recipes in this product are not priced yet',
   'fc.theRecipesInThis2': 'The recipes in this product have no weight yet',
   'fc.productGone': 'This product no longer exists.',
+  'fc.recipeCards.title': 'Cards with this recipe',
+  'fc.recipeCards.new': 'New product with this recipe',
   'fc.foodCost': 'Food cost',
   'fc.productName': 'Product name',
   'fc.removeRecipe': 'Remove recipe',

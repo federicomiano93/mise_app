@@ -294,9 +294,9 @@ function RecipesLayout({ view }: { view: ShownView }) {
       const at = gaps.current.findIndex(entry => entry.id === view.id);
       if (at >= 0) gaps.current = gaps.current.slice(0, arrivedBy === 'POP' ? at + 1 : at);
     }
-    const returning = (before.kind === 'label' || before.kind === 'new' || before.kind === 'edit' || before.kind === 'steps' || before.kind === 'mix') && view.kind === 'recipe' && written !== null && written.id === view.id;
+    const returning = (before.kind === 'label' || before.kind === 'new' || before.kind === 'edit' || before.kind === 'steps' || before.kind === 'mix' || before.kind === 'cost') && view.kind === 'recipe' && written !== null && written.id === view.id;
     if (returning) backFromLabel.current = written;
-    else if (view.kind !== 'label' && view.kind !== 'new' && view.kind !== 'edit' && view.kind !== 'steps' && view.kind !== 'mix') place.current = null;
+    else if (view.kind !== 'label' && view.kind !== 'new' && view.kind !== 'edit' && view.kind !== 'steps' && view.kind !== 'mix' && view.kind !== 'cost') place.current = null;
     if (area === null) return;
     if (split) {
       listTop.current = null;
@@ -329,6 +329,15 @@ function RecipesLayout({ view }: { view: ShownView }) {
     if (detail.current) detail.current.scrollTop = backFromLabel.current?.detail ?? 0;
   }, [pathname]);
 
+  // The Food cost screens of a recipe turn read ↔ form without changing the address, so the section's reset never sees it: they ask for the top.
+  const scrollToTop = () => {
+    if (!split) {
+      const area = scrollArea();
+      if (area !== null) area.scrollTop = 0;
+    }
+    if (detail.current) detail.current.scrollTop = 0;
+  };
+
   return (
     <HandBackProvider value={handBack}>
       <RecipeReturnProvider value={recipeReturn}>
@@ -346,7 +355,7 @@ function RecipesLayout({ view }: { view: ShownView }) {
           <div className={styles.list}>
             <PartBoundary>
               <RecipesList
-                openRecipeId={view.kind === 'recipe' || view.kind === 'label' || view.kind === 'edit' || view.kind === 'steps' || view.kind === 'mix' ? view.id : null}
+                openRecipeId={view.kind === 'recipe' || view.kind === 'label' || view.kind === 'edit' || view.kind === 'steps' || view.kind === 'mix' || view.kind === 'cost' ? view.id : null}
                 split={split}
                 onOpenRecipe={openRecipe}
                 sheetOpen={view.kind === 'allergens'}
@@ -362,7 +371,7 @@ function RecipesLayout({ view }: { view: ShownView }) {
           </div>
           <div ref={detail} className={styles.detail}>
             <PartBoundary resetKey={pathname}>
-              <RecipesDetail view={view} onOpenFromSheet={openFromSheet} onOpenFromHaccp={openFromHaccp} onOpenFromIngredients={openFromIngredients} />
+              <RecipesDetail view={view} onScrollTop={scrollToTop} onOpenFromSheet={openFromSheet} onOpenFromHaccp={openFromHaccp} onOpenFromIngredients={openFromIngredients} />
             </PartBoundary>
           </div>
         </div>

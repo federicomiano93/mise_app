@@ -311,6 +311,8 @@ export const it: Messages = {
   'fc.theRecipesInThis': 'Le ricette di questo prodotto non hanno ancora un prezzo',
   'fc.theRecipesInThis2': 'Le ricette di questo prodotto non hanno ancora un peso',
   'fc.productGone': 'Questo prodotto non esiste più.',
+  'fc.recipeCards.title': 'Schede con questa ricetta',
+  'fc.recipeCards.new': 'Nuovo prodotto con questa ricetta',
   'fc.foodCost': 'Food cost',
   'fc.productName': 'Nome del prodotto',
   'fc.removeRecipe': 'Togli la ricetta',

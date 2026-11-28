@@ -201,8 +201,11 @@ export function screenNameFor(pathname: string): string | null {
 // ⚠️ ONLY AN ADDRESS THE SECTION DRAWS AS A RECIPE counts as one: a reserved word or junk is sent back to
 // the list, and logging it as a recipe screen would put a screen nobody saw in the owner's statistics.
 function recipesScreenName(pathname: string, base: string): string {
-  const { kind } = parseRecipesPath(pathname.slice(base.length));
+  const view = parseRecipesPath(pathname.slice(base.length));
+  const { kind } = view;
   if (kind === 'recipe') return 'recipes-detail';
+  // A recipe's Food cost (step A, 28 Nov 2026): the card, the list, a new card — one screen in the statistics — and the margin history.
+  if (view.kind === 'cost') return view.screen.kind === 'history' ? 'recipes-cost-history' : 'recipes-cost';
   if (kind === 'allergens') return 'recipes-allergens';
   if (kind === 'settings') return 'recipes-settings';
   // A new recipe and an existing one's editor are one screen in the statistics (step 3d-6).
