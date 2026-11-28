@@ -5,6 +5,7 @@ import detailCss from './FoodcostDetail.module.css?raw';
 import settingsCss from './FoodcostSettings.module.css?raw';
 import historyCss from './MarginHistory.module.css?raw';
 import listCss from './FoodcostList.module.css?raw';
+import pricesCss from './FoodcostPrices.module.css?raw';
 import editorCss from './ProductEditor.module.css?raw';
 import rowCss from './ProductRow.module.css?raw';
 import sectionCss from './FoodcostSection.module.css?raw';
@@ -128,6 +129,32 @@ describe('the split of the frame', () => {
     expect(hiddenOnPhone).toContain('.layout[data-view="list"] .detail');
     expect(hiddenOnPhone).toContain('.layout[data-view="detail"] .list');
     expect(split).not.toContain('display: none');
+  });
+});
+
+describe('the suggested prices sheet', () => {
+  const css = withoutComments(sectionCss);
+  const split = css.slice(css.indexOf('@media (min-width: 1000px)'));
+
+  it('hides the list beside it and takes the whole width on the split, scrolling with the page', () => {
+    expect(declaration(rule(css, '.layout[data-view="prices"] .list'), 'display')).toBe('none');
+    expect(declaration(rule(split, '.layout[data-view="prices"]'), 'grid-template-columns')).toBe('minmax(0, 1fr)');
+    const detail = rule(split, '.layout[data-view="prices"] .detail');
+    expect(declaration(detail, 'position')).toBe('static');
+    expect(declaration(detail, 'max-height')).toBe('none');
+    expect(declaration(detail, 'overflow')).toBe('visible');
+  });
+
+  it('has chips and rows as tall as a thumb\'s target, a visible focus ring, and the amber tag in the warn tokens', () => {
+    const own = withoutComments(pricesCss);
+    for (const selector of ['.chip', '.row']) {
+      expect(declaration(rule(own, selector), 'min-height')).toBe('var(--hit)');
+    }
+    expect(own).toMatch(/\.chip:focus-visible/);
+    expect(own).toMatch(/\.row:focus-visible/);
+    expect(declaration(rule(own, '.tag'), 'background')).toBe('var(--warn-tint)');
+    expect(declaration(rule(own, '.tag'), 'color')).toBe('var(--warn-ink)');
+    expect(declaration(rule(own, '.group'), 'break-inside')).toBe('avoid');
   });
 });
 

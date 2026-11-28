@@ -16,7 +16,11 @@ import { createContext, useContext, useMemo, useRef } from 'react';
 export const NEW_OPENER = 'new';
 export const SETTINGS_OPENER = 'settings';
 export const FROM_BOOK_OPENER = 'from-book';
-export const productOpener = (id: string): string => `product:${id}`;
+const PRODUCT_PREFIX = 'product:';
+export const productOpener = (id: string): string => `${PRODUCT_PREFIX}${id}`;
+// «Suggested prices» and its rows: apart from the list's own rows, which stay mounted (hidden) behind it.
+export const PRICES_OPENER = 'prices';
+export const priceOpener = (id: string): string => `price:${id}`;
 
 export interface HandBack {
   // A button that opens a screen one level down. null when it goes away.
@@ -25,6 +29,9 @@ export interface HandBack {
   expect(name: string): void;
   // The list comes back by a move that is not a step back: nobody is owed the focus.
   forget(): void;
+  // The product about to open was picked on the prices sheet: Back hands the focus to ITS row there (the sheet's own button), not to the
+  // list's row of the same product, which stays mounted (hidden) behind it. Until the next deliver or forget.
+  viaPrices(): void;
   // Gives the focus to the opener that was expected — or, if that one is gone, to «New product» — and
   // forgets it.
   deliver(): void;
@@ -34,6 +41,7 @@ const NOTHING: HandBack = {
   register() { /* no section around: nothing to hand back to */ },
   expect() { /* ditto */ },
   forget() { /* ditto */ },
+  viaPrices() { /* ditto */ },
   deliver() { /* ditto */ },
 };
 
@@ -49,6 +57,7 @@ export function useHandBack(): HandBack {
 export function useHandBackState(): HandBack {
   const openers = useRef(new Map<string, HTMLElement>());
   const wanted = useRef<string | null>(null);
+  const onPrices = useRef(false);
   return useMemo<HandBack>(() => ({
     register(name, node) {
       if (node) openers.current.set(name, node);
@@ -59,11 +68,18 @@ export function useHandBackState(): HandBack {
     },
     forget() {
       wanted.current = null;
+      onPrices.current = false;
+    },
+    viaPrices() {
+      onPrices.current = true;
     },
     deliver() {
-      const name = wanted.current;
-      if (name === null) return;
+      const picked = wanted.current;
+      if (picked === null) return;
       wanted.current = null;
+      // A product opened from the sheet comes back to the sheet's row, named after the same id.
+      const name = onPrices.current && picked.startsWith(PRODUCT_PREFIX) ? priceOpener(picked.slice(PRODUCT_PREFIX.length)) : picked;
+      onPrices.current = false;
       // ⚠️ THE OPENER MAY BE GONE (a product that was deleted has no row any more): «New product» is
       // always there, so the focus lands somewhere instead of dropping to the page.
       (openers.current.get(name) ?? openers.current.get(NEW_OPENER))?.focus();

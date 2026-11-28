@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FOODCOST_PATH, NO_ORIGIN, entryPath, historyPath, newForRecipePath, newPath, parseFoodcostPath, productPath,
-  resolveFoodcostPath, settingsPath, usingPath,
+  pricesPath, resolveFoodcostPath, settingsPath, usingPath,
 } from './foodcostPath';
 
 describe('parseFoodcostPath', () => {
@@ -11,6 +11,8 @@ describe('parseFoodcostPath', () => {
     ['/new', { kind: 'new' }],
     ['/new/', { kind: 'new' }],
     ['/settings', { kind: 'settings' }],
+    ['/prices', { kind: 'prices' }],
+    ['/prices/', { kind: 'prices' }],
     ['/product/abc', { kind: 'product', id: 'abc' }],
     ['/product/abc/', { kind: 'product', id: 'abc' }],
     ['/product/abc/history', { kind: 'history', id: 'abc' }],
@@ -40,7 +42,7 @@ describe('parseFoodcostPath', () => {
 
   it.each([
     '/product', '/product/', '/product/a/b', '/product/a/history/more', '/product/a/other',
-    '/new/more', '/settings/more', '/nonsense', '/product/%', '/product/%E0%A4%A',
+    '/new/more', '/settings/more', '/prices/more', '/nonsense', '/product/%', '/product/%E0%A4%A',
   ])('%s is unknown', rest => {
     expect(parseFoodcostPath(rest)).toEqual({ kind: 'unknown' });
   });
@@ -76,6 +78,7 @@ describe('resolveFoodcostPath', () => {
     expect(resolveFoodcostPath('', '?recipe=a%2Fb')).toEqual({ view: { kind: 'list' }, origin: NO_ORIGIN });
     expect(resolveFoodcostPath('', '?recipe=')).toEqual({ view: { kind: 'list' }, origin: NO_ORIGIN });
     expect(resolveFoodcostPath('/settings', '?recipe=r')).toEqual({ view: { kind: 'settings' }, origin: NO_ORIGIN });
+    expect(resolveFoodcostPath('/prices', '?cat=a&q=b&recipe=r&using=u')).toEqual({ view: { kind: 'prices' }, origin: NO_ORIGIN });
   });
 
   it('sends anything else back to the list', () => {
@@ -107,6 +110,7 @@ describe('the paths', () => {
     expect(FOODCOST_PATH).toBe('/food-cost');
     expect(newPath).toBe('/food-cost/new');
     expect(settingsPath).toBe('/food-cost/settings');
+    expect(pricesPath).toBe('/food-cost/prices');
     for (const id of ['abc', 'a/b c', '100%25', 'é']) {
       expect(parseFoodcostPath(productPath(id).slice(FOODCOST_PATH.length))).toEqual({ kind: 'product', id });
       expect(parseFoodcostPath(historyPath(id).slice(FOODCOST_PATH.length))).toEqual({ kind: 'history', id });

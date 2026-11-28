@@ -1,5 +1,6 @@
 import { useT } from '../i18n/useT';
 import { useFoodcost } from './FoodcostContext';
+import { FoodcostPrices } from './FoodcostPrices';
 import { FoodcostSettings } from './FoodcostSettings';
 import { MarginHistory } from './MarginHistory';
 import { ProductEditor } from './ProductEditor';
@@ -12,8 +13,10 @@ import styles from './FoodcostDetail.module.css';
 //
 // (No `key` on the product: the section keeps one editor from one product to the next on the
 // split, so the focus stays on the row that was pressed — see ProductEditor.)
-export function FoodcostDetail({ view, origin }: { view: ShownView; origin: Origin }) {
+export function FoodcostDetail({ view, origin, onOpenProduct }: { view: ShownView; origin: Origin; onOpenProduct: (id: string) => void }) {
   switch (view.kind) {
+    case 'prices':
+      return <FoodcostPrices onOpenProduct={onOpenProduct} />;
     case 'list':
       return <Prompt />;
     case 'entry':
