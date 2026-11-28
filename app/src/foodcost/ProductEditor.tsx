@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import type { Ref } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
 import { cakeIdOfProduct } from '@mise/shared/cake-model';
 import { draftFromRecipe } from '@mise/shared/foodcost-model';
 import type { Product } from '@mise/shared/foodcost-model';
@@ -10,12 +10,11 @@ import { useOnline } from '../shell/useOnline';
 import { FormBar } from '../ui/FormBar';
 import { useFoodcost, useFoodcostStore } from './FoodcostContext';
 import { useCopyWait } from './copyWait';
-import { FOODCOST_PATH, productPath, usingPath } from './foodcostPath';
 import type { Origin } from './foodcostPath';
-import { ScrollTopContext, useBackToRecipe, useLeave, wantsTitleFocus } from './foodcostNav';
-import { NEW_OPENER, productOpener, useHandBack } from './handBack';
+import { ScrollTopContext, wantsTitleFocus } from './foodcostNav';
 import { ProductForm } from './ProductForm';
 import { recipesOnLinesHere, waitsForTables } from './productEditorModel';
+import { useAfterFirstSave } from './productRoutes';
 import { ProductRead, summaryShows } from './ProductRead';
 import { useProductExit } from './useProductExit';
 import styles from './ProductEditor.module.css';
@@ -23,6 +22,18 @@ import styles from './ProductEditor.module.css';
 // What is on screen for one product: its READ view or the FORM. `fromRead`: the form was opened with the pencil from the read view
 // of the same product, so Back returns to it.
 type Mode = { id: string | null; edit: boolean; fromRead: boolean };
+
+// A NEW card the host (the Ricettario, step A) starts for a recipe: the recipe it is prefilled from, the id it saves under (`recipe-<rid>`,
+// or null for a random one), the rule by which the draft gives way (the products now held make it a duplicate: `yields`, then `onYield`
+// asks the host to decide again) and what the host does once the card is saved (`onCreated`; without it the card replaces the new-card
+// address, as in Food cost).
+export type NewCard = {
+  recipeId: string;
+  saveAs: string | null;
+  yields: (products: readonly Product[]) => boolean;
+  onYield?: () => void;
+  onCreated?: (id: string) => void;
+};
 
 // The product's own screen: a product by its address, or a new one.
 //
@@ -39,10 +50,12 @@ type Mode = { id: string | null; edit: boolean; fromRead: boolean };
 //    (that would take the focus off the row that was pressed), so it follows `id` itself: the form
 //    below is keyed on the id, and a form copies its product once, when it mounts;
 //  - Back hands the focus to the button that opened it (`handBack`).
-export function ProductEditor({ id, origin }: { id: string | null; origin: Origin }) {
+//  - hosted by the Ricettario (productRoutes.ts) it takes `newCard` for a new card made from a recipe and `focusTitle` (the host knows
+//    whether this is a move forward, which gives the title the focus, or a Back, which gives it to the row that opened the screen).
+export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string | null; origin: Origin; newCard?: NewCard; focusTitle?: boolean }) {
   const { t } = useT();
   const { state } = useLocation();
-  const navigate = useNavigate();
+  const afterFirstSave = useAfterFirstSave(origin);
   const { products, productsFromServer, recipes, recipesFromServer, recipesFailed, recipesLoaded, ingredientsLoaded, tables } = useFoodcost();
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
@@ -58,7 +71,7 @@ export function ProductEditor({ id, origin }: { id: string | null; origin: Origi
   // A NEW product opened from a recipe is prefilled from it (draftFromRecipe). ⚠️ It waits for the recipe
   // like a product address waits for its product: the recipe in the store's recipes, or the server's word
   // that there is none, or the deadline. A recipe still missing then is a plain empty new product.
-  const draftFor = id === null ? origin.recipe : null;
+  const draftFor = id === null ? newCard?.recipeId ?? origin.recipe : null;
   const recipeHere = draftFor !== null && recipes[draftFor] !== undefined;
 
   // ⚠️ AN EXISTING PRODUCT OPENS ON THE SERVER'S WORD, NOT ON THE LOCAL COPY ALONE (review finding):
@@ -154,7 +167,7 @@ export function ProductEditor({ id, origin }: { id: string | null; origin: Origi
   const saved = (savedId: string) => {
     switched.current = true;
     setJustSaved(savedId);
-    if (id === null) void navigate(productPath(savedId, formOrigin), { replace: true, state });
+    if (id === null) afterFirstSave(savedId, newCard?.onCreated);
     else setChosen({ id, edit: false, fromRead: false });
   };
   // ⚠️ A FIRST SAVE STILL IN THE AIR keeps a product that is missing from the list «loading», never «gone»: a stale snapshot (a cold
@@ -181,7 +194,7 @@ export function ProductEditor({ id, origin }: { id: string | null; origin: Origi
   // when the screen first appears — picking another product beside it (the split) keeps the focus on
   // the row that was pressed.
   useEffect(() => {
-    if (shown && wantsTitleFocus(state)) title.current?.focus();
+    if (shown && (focusTitle ?? wantsTitleFocus(state))) title.current?.focus();
   }, [shown]);
 
   if (waiting) {
@@ -193,6 +206,7 @@ export function ProductEditor({ id, origin }: { id: string | null; origin: Origi
   }
 
   if (gone) return <Gone titleId={titleId} titleRef={title} id={id} origin={origin} />;
+  const draftNew = newCard !== undefined && draft !== null;
 
   if (mode !== null && !mode.edit && lastSeen !== null && id !== null) {
     return (
@@ -220,6 +234,12 @@ export function ProductEditor({ id, origin }: { id: string | null; origin: Origi
       titleRef={title}
       onSaved={saved}
       onBackToRead={mode?.fromRead ? backToRead : null}
+      {...(newCard === undefined ? {} : {
+        // A host's new card with no recipe to start from (the recipe turned out not to exist) is a plain new card with a random id.
+        saveAs: draftNew ? newCard.saveAs : null,
+        yields: draftNew ? newCard.yields : () => false,
+        ...(newCard.onYield === undefined ? {} : { onYield: newCard.onYield }),
+      })}
     />
   );
 }
@@ -227,16 +247,12 @@ export function ProductEditor({ id, origin }: { id: string | null; origin: Origi
 // A product address whose product is not among the products, once the server has said so.
 function Gone({ titleId, titleRef, id, origin }: { titleId: string; titleRef: Ref<HTMLHeadingElement>; id: string | null; origin: Origin }) {
   const { t } = useT();
-  const handBack = useHandBack();
-  const leave = useLeave(origin.using === null ? FOODCOST_PATH : usingPath(origin.using), () => {
-    handBack.expect(id === null ? NEW_OPENER : productOpener(id));
-  }, origin.using !== null);
-  const backToRecipe = useBackToRecipe(origin.recipe);
+  const { goBack } = useProductExit(id, origin);
   return (
     <section className={styles.editor} aria-labelledby={titleId}>
       <FormBar
         backLabel={t('ui.back')}
-        onBack={origin.recipe === null ? leave : backToRecipe}
+        onBack={goBack}
         title={t('fc.productGone')}
         titleId={titleId}
         titleRef={titleRef}
