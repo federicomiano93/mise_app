@@ -153,6 +153,11 @@ export interface FoodcostStore {
   // on another phone is never overwritten. The live list brings the new products in; no local copy is touched.
   // `kinds` says, by recipe id, which of them are semi-finished (model 4: Federico decides each one); any other is finished.
   createProductsFromRecipes(recipes: readonly unknown[], kinds?: Readonly<Record<string, ProductKind>>): Promise<CreatedFromRecipes>;
+  // ONE card at a FIXED id (`recipe-<recipeId>`), made by a person from the recipe's Food cost screen (step A): like the products of
+  // createProductsFromRecipes it is created only after the SERVER says nothing is at that id, so offline it REJECTS (nothing queued) and a
+  // card another phone made is never overwritten. Resolves false when the id is taken (here or on the server). It writes the document only;
+  // the caller then saves normally (margin point, weighing) once it is `true`.
+  createProductIfAbsent(product: Product): Promise<boolean>;
   // Cakes' «+ New recipe» (22 Nov 2026): a Ricettario recipe with only its name AND its semi-finished card `recipe-<recipeId>`, LOCAL-FIRST,
   // both written in ONE batch. `recipeData` is the document the catalogue itself writes for that name (recipes/recipeDocument.ts); the
   // card is made exactly as «Schede dal Ricettario» makes one (productFromRecipe, toProductDocument). Returns the card's id at once. A
@@ -567,6 +572,18 @@ export function createFoodcostStore(
           else out.skipped += 1;
         }
         return out;
+      } finally {
+        inFlight -= 1;
+        changed();
+      }
+    },
+
+    async createProductIfAbsent(product) {
+      if (products.some(p => p.id === product.id)) return false;
+      inFlight += 1;
+      changed();
+      try {
+        return await source.createProductIfAbsent(product.id, toProductDocument(product));
       } finally {
         inFlight -= 1;
         changed();

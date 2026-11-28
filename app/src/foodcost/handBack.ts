@@ -25,6 +25,8 @@ export interface HandBack {
   expect(name: string): void;
   // The list comes back by a move that is not a step back: nobody is owed the focus.
   forget(): void;
+  // Is some opener owed the focus? (a screen that appears asks once, to know whether its own title may take the focus)
+  owes(): boolean;
   // Gives the focus to the opener that was expected — or, if that one is gone, to «New product» — and
   // forgets it.
   deliver(): void;
@@ -34,6 +36,7 @@ const NOTHING: HandBack = {
   register() { /* no section around: nothing to hand back to */ },
   expect() { /* ditto */ },
   forget() { /* ditto */ },
+  owes: () => false,
   deliver() { /* ditto */ },
 };
 
@@ -60,6 +63,7 @@ export function useHandBackState(): HandBack {
     forget() {
       wanted.current = null;
     },
+    owes: () => wanted.current !== null,
     deliver() {
       const name = wanted.current;
       if (name === null) return;

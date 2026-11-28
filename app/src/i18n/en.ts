@@ -355,6 +355,7 @@ export const en = {
   'fc.productGone': 'This product no longer exists.',
   'fc.recipeCards.title': 'Cards with this recipe',
   'fc.recipeCards.new': 'New product with this recipe',
+  'fc.recipeCards.already': 'This recipe already has its card',
   'fc.foodCost': 'Food cost',
   'fc.productName': 'Product name',
   'fc.removeRecipe': 'Remove recipe',

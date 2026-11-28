@@ -313,6 +313,7 @@ export const it: Messages = {
   'fc.productGone': 'Questo prodotto non esiste più.',
   'fc.recipeCards.title': 'Schede con questa ricetta',
   'fc.recipeCards.new': 'Nuovo prodotto con questa ricetta',
+  'fc.recipeCards.already': 'Questa ricetta ha già la sua scheda',
   'fc.foodCost': 'Food cost',
   'fc.productName': 'Nome del prodotto',
   'fc.removeRecipe': 'Togli la ricetta',

@@ -15,7 +15,6 @@ import { createContext, useContext } from 'react';
 // section and this one was unmounted while the person was away). The recipe screen puts the focus on the button and the scroll back once
 // its page is drawn (the data arrives after the section does).
 //
-//
 // «Order» on an ingredient row (item 32, 10 Nov 2026) is the same trip to ANOTHER section, so it is carried the same way, and the
 // place also remembers WHICH ROW opened the menu and which rows were split in two (display only, kept by their row keys): the
 // recipe comes back with the focus on that row, the scroll where it was and the splits still shown.

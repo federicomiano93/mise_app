@@ -20,7 +20,8 @@ export function recipeCostRoutes(recipeId: string, at: 'hub' | 'below', directId
   const onHub = at === 'hub';
   return {
     card: id => (onHub && id === directId ? costPath(recipeId) : costCardPath(recipeId, id)),
-    history: id => costHistoryPath(recipeId, onHub && id === directId ? null : id),
+    // Always the card's own address: the hub's card may not be the only one by the time the history is opened again.
+    history: id => costHistoryPath(recipeId, id),
     up: () => (onHub ? recipePath(recipeId) : costPath(recipeId)),
     below: COST_BELOW,
     cameFromAbove,
@@ -31,6 +32,7 @@ export function recipeCostLinks(recipeId: string): CostLinks {
   return {
     routes: (at, directId) => recipeCostRoutes(recipeId, at, directId),
     card: cardId => costCardPath(recipeId, cardId),
+    history: cardId => costHistoryPath(recipeId, cardId),
     newCard: costNewPath(recipeId),
     hub: costPath(recipeId),
   };

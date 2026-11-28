@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState } from 'react';
 import type { Ref } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { cakeIdOfProduct } from '@mise/shared/cake-model';
 import { draftFromRecipe } from '@mise/shared/foodcost-model';
 import type { Product } from '@mise/shared/foodcost-model';
@@ -33,6 +33,8 @@ export type NewCard = {
   yields: (products: readonly Product[]) => boolean;
   onYield?: () => void;
   onCreated?: (id: string) => void;
+  // The fixed id turned out to be taken on the server: the host shows that card.
+  onExists?: (id: string) => void;
 };
 
 // The product's own screen: a product by its address, or a new one.
@@ -54,8 +56,8 @@ export type NewCard = {
 //    whether this is a move forward, which gives the title the focus, or a Back, which gives it to the row that opened the screen).
 export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string | null; origin: Origin; newCard?: NewCard; focusTitle?: boolean }) {
   const { t } = useT();
-  const { state } = useLocation();
-  const afterFirstSave = useAfterFirstSave(origin);
+  const { state, pathname, search } = useLocation();
+  const navigate = useNavigate();
   const { products, productsFromServer, recipes, recipesFromServer, recipesFailed, recipesLoaded, ingredientsLoaded, tables } = useFoodcost();
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
@@ -80,8 +82,15 @@ export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string 
   // server's first answer — or, with no signal (or none after COPY_WAIT_MS), opens what this phone has.
   const answered = useCopyWait(id === null ? draftFor === null || recipeHere || recipesFromServer : productsFromServer);
   // A product just saved from the form of a NEW one is on screen at once: it was written here, nothing older can be on this phone.
-  // (Hosted by the Ricettario the editor is drawn afresh at the card's new address: the address's state says it was just saved.)
+  // (Hosted by the Ricettario the editor can be drawn afresh at the card's new address: the address's state says it was just saved.)
   const [justSaved, setJustSaved] = useState<string | null>(() => (id !== null && cameFromFirstSave(state) ? id : null));
+  // ⚠️ SAID ONCE: the mark is taken off the history entry as soon as it is read (the same address, the same state without it, a replace so
+  // nothing moves), or a reload — which keeps the entry's state — would open the card read without waiting for the server's word.
+  useEffect(() => {
+    if (!cameFromFirstSave(state)) return;
+    const { justSaved: _read, ...rest } = state as Record<string, unknown>;
+    void navigate({ pathname, search }, { replace: true, state: { ...rest, keepFocus: true } });
+  }, [cameFromFirstSave(state)]);
   // Another product picked (the split keeps this component): the one just saved is no longer forced to read when it comes back.
   // (Also New → Back: the id changes to anything but the product just saved.)
   const [lastId, setLastId] = useState<string | null>(id);
@@ -117,6 +126,8 @@ export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string 
   const draft = draftSeen ?? null;
   // The origin the form is drawn with: a recipe that turned out not to exist leaves a plain new product.
   const formOrigin = draftFor !== null && draft === null ? { recipe: null, using: null } : origin;
+  // ⚠️ THE ORIGIN IT IS DRAWN WITH: a `?recipe=` that turned out not to exist must not stay on the saved card's address.
+  const afterFirstSave = useAfterFirstSave(formOrigin);
 
   // The id whose form has been shown. A product that leaves the list while its form is open (deleted
   // on another phone) keeps the form on screen: the form decides what to do about it, because only it
@@ -240,6 +251,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string 
         saveAs: draftNew ? newCard.saveAs : null,
         yields: draftNew ? newCard.yields : () => false,
         ...(newCard.onYield === undefined ? {} : { onYield: newCard.onYield }),
+        ...(newCard.onExists === undefined ? {} : { onExists: newCard.onExists }),
       })}
     />
   );

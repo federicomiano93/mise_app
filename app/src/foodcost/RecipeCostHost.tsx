@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useNavigationType } from 'react-router';
 import type { Product } from '@mise/shared/foodcost-model';
 import { recipeProductId } from '@mise/shared/from-recipes';
@@ -11,7 +11,7 @@ import { useCopyWait } from './copyWait';
 import { messageText } from './foodcostMessages';
 import { ScrollTopContext } from './foodcostNav';
 import { NO_ORIGIN } from './foodcostPath';
-import { HandBackProvider, useHandBackState } from './handBack';
+import { HandBackProvider, NEW_OPENER, useHandBack, useHandBackState } from './handBack';
 import { MarginHistory } from './MarginHistory';
 import { ProductEditor } from './ProductEditor';
 import { ProductRoutesProvider } from './productRoutes';
@@ -45,6 +45,7 @@ export interface CostLinks {
   routes(at: 'hub' | 'below', directId: string | null): ProductRoutes;
   // The addresses the host's own screens open.
   card(cardId: string): string;
+  history(cardId: string): string;
   newCard: string;
   hub: string;
 }
@@ -79,17 +80,14 @@ function StoreMessages() {
 
 function Screens({ recipeId, screen, links, onScrollTop }: RecipeCostHostProps) {
   const handBack = useHandBackState();
-  const navigationType = useNavigationType();
-  // ⚠️ A MOVE FORWARD gives the screen's title the focus; a Back (a POP) gives it to the row or button that opened the screen.
-  const focusTitle = navigationType !== 'POP';
   return (
     <HandBackProvider value={handBack}>
       <ScrollTopContext value={onScrollTop}>
-        {screen.kind === 'hub' ? <Hub recipeId={recipeId} links={links} focusTitle={focusTitle} /> : null}
+        {screen.kind === 'hub' ? <Hub recipeId={recipeId} links={links} /> : null}
         {screen.kind === 'card' || screen.kind === 'new'
-          ? <Single recipeId={recipeId} cardId={screen.kind === 'card' ? screen.cardId : null} links={links} focusTitle={focusTitle} />
+          ? <Single recipeId={recipeId} cardId={screen.kind === 'card' ? screen.cardId : null} links={links} />
           : null}
-        {screen.kind === 'history' ? <History recipeId={recipeId} cardId={screen.cardId} links={links} focusTitle={focusTitle} /> : null}
+        {screen.kind === 'history' ? <History recipeId={recipeId} cardId={screen.cardId} links={links} /> : null}
       </ScrollTopContext>
     </HandBackProvider>
   );
@@ -117,6 +115,16 @@ function useDecision(recipeId: string): { decision: Decision | null; redecide: (
   return { decision, redecide: () => { setDecision(null); }, set: setDecision };
 }
 
+// ⚠️ THE HUB'S, ASKED ONCE WHEN IT APPEARS: a move forward gives its title the focus; a Back (a POP) gives it to the row or button that
+// opened the screen above — when one is owed it (the list row, «New product with this recipe»). A Back that owes nobody (from the history of
+// the card the hub shows) puts the focus on the title, as Food cost does. Asked once: delivering the owed focus empties the debt.
+function useFocusTitle(): boolean {
+  const type = useNavigationType();
+  const handBack = useHandBack();
+  const [focusTitle] = useState(() => type !== 'POP' || !handBack.owes());
+  return focusTitle;
+}
+
 function Loading() {
   const { t } = useT();
   return (
@@ -126,7 +134,10 @@ function Loading() {
   );
 }
 
-function Hub({ recipeId, links, focusTitle }: { recipeId: string; links: CostLinks; focusTitle: boolean }) {
+function Hub({ recipeId, links }: { recipeId: string; links: CostLinks }) {
+  const focusTitle = useFocusTitle();
+  const handBack = useHandBack();
+  const newRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(NEW_OPENER, node); }, [handBack]);
   const { products } = useFoodcost();
   const { decision, redecide, set } = useDecision(recipeId);
   const navigate = useNavigate();
@@ -134,6 +145,9 @@ function Hub({ recipeId, links, focusTitle }: { recipeId: string; links: CostLin
   const directId = decision?.mode === 'single' ? decision.id : null;
   const hubRoutes = useMemo(() => links.routes('hub', directId), [links, directId]);
   const belowRoutes = useMemo(() => links.routes('below', null), [links]);
+  // Back from «New product with this recipe» (the one card shown directly) gives the focus back to that button, once it is on screen.
+  const single = decision?.mode === 'single';
+  useLayoutEffect(() => { if (single) handBack.deliver(); }, [single, handBack]);
 
   if (decision === null) return <Loading />;
   if (decision.mode === 'list') {
@@ -162,14 +176,16 @@ function Hub({ recipeId, links, focusTitle }: { recipeId: string; links: CostLin
             yields: (held: readonly Product[]) => cardsOfRecipe(held, recipeId).length > 0,
             onYield: redecide,
             onCreated: (id: string) => { set({ mode: 'single', id }); },
+            onExists: (id: string) => { set({ mode: 'single', id }); },
           },
         } : {})}
       />
       {decision.mode === 'single' ? (
         <div className={styles.below}>
           <Button
+            ref={newRef}
             variant="secondary"
-            onPress={() => { void navigate(links.newCard, { state: belowRoutes.below }); }}
+            onPress={() => { handBack.expect(NEW_OPENER); void navigate(links.newCard, { state: belowRoutes.below }); }}
           >
             {t('fc.recipeCards.new')}
           </Button>
@@ -182,7 +198,10 @@ function Hub({ recipeId, links, focusTitle }: { recipeId: string; links: CostLin
 // A card of the list, or — `cardId` null — «New product with this recipe»: prefilled, a random id, and it never gives way to a card that is
 // already there. ⚠️ ONE COMPONENT FOR BOTH, so the editor survives the move from /cost/new to the address its first Save gives the card (it
 // remembers that the card was just saved and shows it read, as Food cost's own editor does).
-function Single({ recipeId, cardId, links, focusTitle }: { recipeId: string; cardId: string | null; links: CostLinks; focusTitle: boolean }) {
+function Single({ recipeId, cardId, links }: { recipeId: string; cardId: string | null; links: CostLinks }) {
+  // Always the title: a card is reached by a move forward, or by a Back from its history, which owes nobody anything (the debt of the row
+  // that opened the card is paid when the LIST comes back).
+  const focusTitle = true;
   const routes = useMemo(() => links.routes('below', null), [links]);
   const newCard = useMemo(() => ({ recipeId, saveAs: null, yields: () => false }), [recipeId]);
   return (
@@ -192,19 +211,22 @@ function Single({ recipeId, cardId, links, focusTitle }: { recipeId: string; car
   );
 }
 
-// A card's margin history. At `/cost/history` (no card in the address) it is the card the hub shows directly: when there is not exactly one,
-// there is nothing to show and the address goes to the hub.
-function History({ recipeId, cardId, links, focusTitle }: { recipeId: string; cardId: string | null; links: CostLinks; focusTitle: boolean }) {
+// A card's margin history, always at the card's own address. `/cost/history` (no card in it) is only an address typed by hand: it goes to
+// the history of the one card that uses the recipe, or to the hub when there is not exactly one.
+function History({ recipeId, cardId, links }: { recipeId: string; cardId: string | null; links: CostLinks }) {
+  const focusTitle = true;
   const { products, productsFromServer } = useFoodcost();
   const answered = useCopyWait(productsFromServer);
-  const only = cardId === null ? cardsOfRecipe(products, recipeId) : [];
-  const directId = cardId ?? (only.length === 1 ? only[0]?.id ?? null : null);
-  const routes = useMemo(() => (cardId === null ? links.routes('hub', directId) : links.routes('below', null)), [links, cardId, directId]);
-  if (cardId === null && !answered) return <Loading />;
-  if (directId === null) return <Navigate to={links.hub} replace state={KEEP_FOCUS} />;
+  const routes = useMemo(() => links.routes('below', null), [links]);
+  if (cardId === null) {
+    if (!answered) return <Loading />;
+    const only = cardsOfRecipe(products, recipeId);
+    const one = only.length === 1 ? only[0] : undefined;
+    return <Navigate to={one === undefined ? links.hub : links.history(one.id)} replace state={KEEP_FOCUS} />;
+  }
   return (
     <ProductRoutesProvider value={routes}>
-      <MarginHistory id={directId} origin={NO_ORIGIN} focusTitle={focusTitle} />
+      <MarginHistory id={cardId} origin={NO_ORIGIN} focusTitle={focusTitle} />
     </ProductRoutesProvider>
   );
 }

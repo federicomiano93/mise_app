@@ -85,6 +85,8 @@ type Props = {
   saveAs?: string | null;
   yields?: (products: readonly Product[]) => boolean;
   onYield?: () => void;
+  // A new card with a FIXED id (`saveAs`) is created on the server's word; the id turned out to be taken: show that card (the host decides how).
+  onExists?: (id: string) => void;
 };
 
 type Picking = { mode: PickMode; query: string; apply: (choice: Choice) => void };
@@ -130,7 +132,7 @@ const VAT_WORDS: Readonly<Record<string, MessageKey>> = {
 // ⚠️ THE COPY IS MADE ONCE, WHEN THIS FORM MOUNTS — and ProductEditor mounts it only once the product
 // is in the list (the Pastries' editor-copies-too-early trap). A product changed elsewhere afterwards
 // NEVER replaces the copy; the lines and every answer pick up new recipes and prices as they arrive.
-export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onBackToRead, saveAs = null, yields, onYield }: Props) {
+export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onBackToRead, saveAs = null, yields, onYield, onExists }: Props) {
   const { t, locale } = useT();
   const store = useFoodcostStore();
   const snap = useFoodcost();
@@ -567,6 +569,29 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
     const clean = toProduct(next, productId, name);
     // The margin point (productEditorModel.marginPointFor): only when the price or the composition changed.
     const point = marginPointFor(initial, clean, snap.tables, new Date().toISOString());
+
+    // ⚠️ A NEW CARD AT A FIXED ID (`recipe-<rid>`, the Ricettario's hub) IS CREATED ON THE SERVER'S WORD, never set from a copy that may be
+    // stale: a card another phone made there since would be overwritten whole (the store's header says why). Offline it is refused and the
+    // form stays as typed; if the id is taken nothing is written and that card is shown. Later saves of the card are ordinary ones.
+    if (id === null && saveAs !== null) {
+      asking.current = true;
+      let created = false;
+      try {
+        created = await store.createProductIfAbsent(clean);
+      } catch {
+        if (mounted.current) say(t('fc.fromBook.failed', { n: 1 }));
+        return;
+      } finally {
+        asking.current = false;
+      }
+      if (!created) {
+        leaving.current = true;
+        setDirtyBoth(false);
+        say(t('fc.recipeCards.already'));
+        onExists?.(saveAs);
+        return;
+      }
+    }
 
     // Saved: nothing is unsaved any more, so leaving asks nothing.
     leaving.current = true;

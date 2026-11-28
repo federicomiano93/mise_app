@@ -100,7 +100,8 @@ export function useAfterFirstSave(origin: Origin): (savedId: string, onCreated?:
   const { state } = useLocation();
   return (savedId, onCreated) => {
     if (onCreated !== undefined) onCreated(savedId);
-    // Hosted, the card's address is a new screen (the Ricettario draws each address afresh), so the state says it was just saved.
+    // Hosted, the editor may be drawn afresh at the card's address (the Ricettario can remount it), so the state says it was just saved; the
+    // editor takes that mark off the entry once it has read it (ProductEditor).
     else void navigate(routes === null ? productPath(savedId, origin) : routes.card(savedId), { replace: true, state: routes === null ? state : { ...(typeof state === 'object' && state !== null ? state : {}), justSaved: true } });
   };
 }
