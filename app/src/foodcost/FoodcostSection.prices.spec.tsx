@@ -22,7 +22,7 @@ const FLOUR_LINE = { kind: 'ingredient', ingredientId: 'flour', qty: 1000, unit:
 const PRODUCTS = [
   product('Focaccia', { model: 4, categoryId: 'c-pane' }),
   product('Ciabatta', { model: 4, categoryId: 'c-pane' }),
-  product('Bagel', { model: 4, categoryId: 'c-pane', vatRate: null }),
+  product('Bagel', { model: 4, categoryId: 'c-pane', vatRate: null, components: [FLOUR_LINE, SALT_LINE] }),
   product('Half', { model: 4, categoryId: 'c-pane', components: [FLOUR_LINE, SALT_LINE] }),
   // Sold by the kilo: £2 a kilo of dough, so £9.60 a kilo.
   product('Bun', { model: 4, categoryId: 'c-dolci', sellingMode: 'weight', piecesPerBatch: null }),
@@ -37,7 +37,7 @@ function source(products = PRODUCTS, words: string[] | null = WORDS) {
 }
 
 const sheet = () => screen.getByRole('region', { name: /^(Suggested prices|Prezzi consigliati)$/ });
-const group = (name: string) => within(sheet()).getByRole('region', { name });
+const group = (name: string) => within(sheet()).getByRole('heading', { level: 3, name }).parentElement as HTMLElement;
 // The names of a group's rows, in the order they are drawn.
 const namesIn = (region: HTMLElement) => within(region).getAllByRole('listitem').map(item => item.querySelector('button > span')?.firstChild?.textContent);
 const allNames = () => within(sheet()).queryAllByRole('listitem').map(item => item.querySelector('button > span')?.firstChild?.textContent);
@@ -106,6 +106,9 @@ describe('the rows', () => {
     await open();
     expect(row(/^Bagel/)).toHaveTextContent(/^Bagel—no VAT or target$/);
     expect(row(/^Bare/)).toHaveTextContent(/^Bare—no cost yet$/);
+    // Bagel is partly priced too, but a row with no price has nothing to say «higher than this» about.
+    expect(within(row(/^Bagel/)).queryByText('incomplete')).not.toBeInTheDocument();
+    expect(row(/^Bagel/)).not.toHaveAccessibleName(/right price is higher/);
   });
 
   it('tags a partly priced product «incomplete», and says what that means', async () => {
@@ -250,6 +253,55 @@ describe.each([['a phone', false], ['the tablet\'s split', true]])('a product op
     // The sheet's Back goes straight to the list: the filters wrote no entry of their own.
     await user.click(screen.getByRole('button', { name: 'Back' }));
     expect(router.state.location.pathname).toBe('/food-cost');
+  });
+
+  // From the list, not by address: the row that opened the card has the focus when Back lands on the sheet, not the sheet's heading.
+  it('gives the focus back to the row that opened the product, when the sheet was reached from the list', async () => {
+    const { user } = renderFoodcost('/food-cost', { source: source() });
+    await user.click(await screen.findByRole('button', { name: 'Suggested prices' }, LOAD));
+    await screen.findByRole('region', { name: 'Suggested prices' }, LOAD);
+    await within(sheet()).findAllByRole('listitem', undefined, LOAD);
+    await user.click(row(/^Focaccia/));
+    await user.click(await screen.findByRole('button', { name: 'Back' }, LOAD));
+    await screen.findByRole('region', { name: 'Suggested prices' }, LOAD);
+    await within(sheet()).findAllByRole('listitem', undefined, LOAD);
+    await waitFor(() => { expect(row(/^Focaccia/)).toHaveFocus(); });
+  });
+});
+
+describe('the list beside a product opened from the sheet (the split)', () => {
+  beforeEach(() => { split(); });
+
+  // The list beside the card shows «Suggested prices»: pressing it must not replace the card with a bare sheet.
+  it('steps back to the sheet with its filters instead of adding a second sheet entry', async () => {
+    const { router, user } = renderFoodcost('/food-cost', { source: source() });
+    await user.click(await screen.findByRole('button', { name: 'Suggested prices' }, LOAD));
+    await screen.findByRole('region', { name: 'Suggested prices' }, LOAD);
+    await within(sheet()).findAllByRole('listitem', undefined, LOAD);
+    await user.click(chip('Pane'));
+    await user.click(row(/^Focaccia/));
+    await screen.findByRole('button', { name: 'Back' }, LOAD);
+
+    await user.click(screen.getByRole('button', { name: 'Suggested prices' }));
+    await waitFor(() => { expect(router.state.location.pathname).toBe('/food-cost/prices'); });
+    expect(router.state.location.search).toBe('?cat=pane');
+    await screen.findByRole('region', { name: 'Suggested prices' }, LOAD);
+
+    // One sheet entry only: its Back is the list.
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(router.state.location.pathname).toBe('/food-cost');
+  });
+});
+
+describe('the browser\'s Back from the sheet to the list', () => {
+  it('gives the focus to the button that opened the sheet', async () => {
+    const { router, user } = renderFoodcost('/food-cost', { source: source() });
+    await user.click(await screen.findByRole('button', { name: 'Suggested prices' }, LOAD));
+    await screen.findByRole('region', { name: 'Suggested prices' }, LOAD);
+    await within(sheet()).findAllByRole('listitem', undefined, LOAD);
+    await router.navigate(-1);
+    await waitFor(() => { expect(router.state.location.pathname).toBe('/food-cost'); });
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Suggested prices' })).toHaveFocus(); });
   });
 });
 

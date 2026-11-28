@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { Search } from 'lucide-react';
 import type { SaleUnit } from '@mise/shared/foodcost-model';
 import { fcMoney } from '@mise/shared/fc-number';
@@ -12,7 +12,7 @@ import { CAKES_GROUP_ID, NO_CATEGORY_KEY, groupRows, grouped } from './categorie
 import { useFoodcost } from './FoodcostContext';
 import { FOODCOST_PATH } from './foodcostPath';
 import { cameFromList, useLeave } from './foodcostNav';
-import { PRICES_OPENER, priceOpener, useHandBack } from './handBack';
+import { PRICES_OPENER, SHEET_TITLE, priceOpener, useHandBack } from './handBack';
 import {
   activeCats, filterByName, filterSearch, finishedPriceRows, parseFilter, sortPriceRows, toggleCat,
 } from './pricesModel';
@@ -40,6 +40,7 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
   const { t, locale } = useT();
   const navigate = useNavigate();
   const { pathname, search, state } = useLocation();
+  const navigationType = useNavigationType();
   const handBack = useHandBack();
   const { products, productsLoaded, recipesLoaded, ingredientsLoaded, tables } = useFoodcost();
   const categories = useCardCategories();
@@ -50,9 +51,15 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
   const leave = useLeave(FOODCOST_PATH, onLeaving);
 
   // Opened from the list, the page does not move the focus (FROM_LIST): it goes to this title.
+  // ⚠️ ONLY ON ARRIVAL (a push): coming back from a product is a POP, and the row that opened it is owed the focus (handBack).
   useEffect(() => {
-    if (cameFromList(state)) title.current?.focus();
+    if (cameFromList(state) && navigationType !== 'POP') title.current?.focus();
   }, []);
+  // What the focus falls back to when the row it is owed is gone: «New product» is on the hidden list.
+  useEffect(() => {
+    handBack.register(SHEET_TITLE, title.current);
+    return () => { handBack.register(SHEET_TITLE, null); };
+  }, [handBack]);
 
   const filter = parseFilter(search);
   const [text, setText] = useState(filter.q);
@@ -150,10 +157,10 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
             ) : (
               <div className={styles.groups}>
                 {groups.map(group => (
-                  <section key={groupKey(group.id)} className={styles.group} aria-label={labelOf(group.id, group.name)}>
+                  <div key={groupKey(group.id)} className={styles.group}>
                     <h3 className={styles.groupName}>{labelOf(group.id, group.name)}</h3>
                     <ul className={styles.rows}>{group.items.map(rowOf)}</ul>
-                  </section>
+                  </div>
                 ))}
               </div>
             )}
@@ -179,7 +186,8 @@ function PriceItem({ row, onOpen }: { row: PriceRow; onOpen: () => void }) {
       <button ref={opener} type="button" className={styles.row} onClick={onOpen}>
         <span className={styles.name}>
           {product.name === '' ? t('fc.untitledProduct') : product.name}
-          {row.partial ? (
+          {/* Only beside a price: «the right price is higher than this» says nothing about a row that shows none. */}
+          {row.partial && row.price !== null ? (
             <>
               {' '}
               <span className={styles.tag}>{t('fc.prices.partial')}</span>

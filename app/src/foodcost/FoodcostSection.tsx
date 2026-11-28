@@ -14,7 +14,7 @@ import { FoodcostProvider, useFoodcostStore } from './FoodcostContext';
 import { FoodcostDetail } from './FoodcostDetail';
 import { FoodcostList } from './FoodcostList';
 import { messageText } from './foodcostMessages';
-import { FROM_LIST, ScrollTopContext, cameFromList, keepDepth, pushDepth, useBackToRecipe, withoutKeepFocus } from './foodcostNav';
+import { FROM_LIST, FROM_PRICES, ScrollTopContext, cameFromList, cameFromPrices, keepDepth, pushDepth, useBackToRecipe, withoutKeepFocus } from './foodcostNav';
 import {
   FOODCOST_PATH, historyPath, newPath, pricesPath, productPath, resolveFoodcostPath, settingsPath,
 } from './foodcostPath';
@@ -101,7 +101,7 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
     // «Suggested prices» is a screen of its own, not a detail beside the list: a product opened from it is one level down (a push), so
     // Back — the card's and the browser's — returns to the sheet with its filters, on the split too.
     if (split && view.kind !== 'list' && view.kind !== 'prices') {
-      void navigate(to, { replace: true, state: { ...(cameFromList(state) ? FROM_LIST : KEEP_FOCUS), ...keepDepth(state), ...extra } });
+      void navigate(to, { replace: true, state: { ...(cameFromList(state) ? FROM_LIST : KEEP_FOCUS), ...(cameFromPrices(state) ? FROM_PRICES : {}), ...keepDepth(state), ...extra } });
     } else {
       // On a phone the list is hidden behind what opens, and the page shrinks to it: the place in
       // the list is written down now, while the list is what is on screen.
@@ -147,6 +147,14 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
     openScreen(newPath, { newKind: kind });
   };
   const openPrices = () => {
+    // ⚠️ A product opened FROM the sheet has the sheet right behind it, filters and all: step back to it, never add or replace an entry
+    // (a replace would leave the sheet twice in the history, the second one bare).
+    if (cameFromPrices(state) && (view.kind === 'product' || view.kind === 'history')) {
+      handBack.expect(productOpener(view.id));
+      handBack.viaPrices();
+      void navigate(-1);
+      return;
+    }
     handBack.expect(PRICES_OPENER);
     openScreen(pricesPath);
   };
@@ -154,7 +162,7 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
   const openPricedProduct = (id: string) => {
     handBack.expect(productOpener(id));
     handBack.viaPrices();
-    openScreen(productPath(id));
+    openScreen(productPath(id), FROM_PRICES);
   };
   const openSettings = () => {
     // The gear of the Settings view itself (on the split): already here, nothing to open.
@@ -208,7 +216,8 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
   // takes the focus, once the list is on screen again (on a phone it was hidden behind the screen,
   // not unmounted).
   useLayoutEffect(() => {
-    if (view.kind === 'list' || view.kind === 'prices') handBack.deliver();
+    if (view.kind === 'list') handBack.deliver();
+    else if (view.kind === 'prices') handBack.deliver(true);
   }, [view.kind, handBack]);
 
   // On the split the right-hand side scrolls on its own (FoodcostSection.module.css), and it stays

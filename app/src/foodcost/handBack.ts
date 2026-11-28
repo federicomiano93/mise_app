@@ -33,9 +33,13 @@ export interface HandBack {
   // list's row of the same product, which stays mounted (hidden) behind it. Until the next deliver or forget.
   viaPrices(): void;
   // Gives the focus to the opener that was expected — or, if that one is gone, to «New product» — and
-  // forgets it.
-  deliver(): void;
+  // forgets it. `onSheet`: the prices sheet is what is on screen — it takes only a product it opened (the expectation is KEPT otherwise,
+  // for the list that is still to come back), and falls back to the sheet's own title when that row is gone.
+  deliver(onSheet?: boolean): void;
 }
+
+// The sheet's title: what the focus falls back to there, because «New product» is on the hidden list.
+export const SHEET_TITLE = 'sheet-title';
 
 const NOTHING: HandBack = {
   register() { /* no section around: nothing to hand back to */ },
@@ -73,16 +77,20 @@ export function useHandBackState(): HandBack {
     viaPrices() {
       onPrices.current = true;
     },
-    deliver() {
+    deliver(onSheet = false) {
       const picked = wanted.current;
       if (picked === null) return;
+      // The sheet arrived by a move of its own (a product's Back is the only one owed a row): what is expected waits for the list.
+      if (onSheet && !onPrices.current) return;
       wanted.current = null;
       // A product opened from the sheet comes back to the sheet's row, named after the same id.
-      const name = onPrices.current && picked.startsWith(PRODUCT_PREFIX) ? priceOpener(picked.slice(PRODUCT_PREFIX.length)) : picked;
+      const viaSheet = onSheet && onPrices.current;
+      const name = viaSheet && picked.startsWith(PRODUCT_PREFIX) ? priceOpener(picked.slice(PRODUCT_PREFIX.length)) : picked;
+      // ⚠️ ALWAYS CLEARED HERE: a flag left over from a product that was left any other way must not send the list's focus to the sheet.
       onPrices.current = false;
       // ⚠️ THE OPENER MAY BE GONE (a product that was deleted has no row any more): «New product» is
-      // always there, so the focus lands somewhere instead of dropping to the page.
-      (openers.current.get(name) ?? openers.current.get(NEW_OPENER))?.focus();
+      // always there, so the focus lands somewhere instead of dropping to the page. On the sheet «New product» is hidden: its title.
+      (openers.current.get(name) ?? openers.current.get(viaSheet ? SHEET_TITLE : NEW_OPENER))?.focus();
     },
   }), []);
 }

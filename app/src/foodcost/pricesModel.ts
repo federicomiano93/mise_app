@@ -30,7 +30,7 @@ export function finishedPriceRows(products: readonly Product[], tables: CostTabl
   return products.filter(product => kindOf(product) === 'finished').map(product => priceRow(product, tables));
 }
 
-// A–Z in the venue's language, the rows with a price first, the ones without (the «—» rows) after them.
+// A–Z in the interface language (what the list uses), the rows with a price first, the ones without (the «—» rows) after them.
 export function sortPriceRows(rows: readonly PriceRow[], locale: string): PriceRow[] {
   return [...rows].sort((a, b) => {
     const priced = Number(a.price === null) - Number(b.price === null);
@@ -47,8 +47,6 @@ export interface PricesFilter {
   // The group keys switched on, in the order they were written; none = «All».
   readonly cats: readonly string[];
 }
-
-export const NO_FILTER: PricesFilter = { q: '', cats: [] };
 
 export function parseFilter(search: string): PricesFilter {
   const params = new URLSearchParams(search);
