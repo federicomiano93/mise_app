@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Navigate, useNavigate, useNavigationType } from 'react-router';
-import { isCakeProductId } from '@mise/shared/cake-model';
-import { productsUsingRecipe } from '@mise/shared/foodcost-model';
 import type { Product } from '@mise/shared/foodcost-model';
 import { recipeProductId } from '@mise/shared/from-recipes';
 import { useT } from '../i18n/useT';
@@ -17,6 +15,8 @@ import { HandBackProvider, useHandBackState } from './handBack';
 import { MarginHistory } from './MarginHistory';
 import { ProductEditor } from './ProductEditor';
 import { ProductRoutesProvider } from './productRoutes';
+import { cardsOfRecipe } from './recipeCards';
+import { RecipeCostList } from './RecipeCostList';
 import type { ProductRoutes } from './productRoutes';
 import styles from './RecipeCostHost.module.css';
 
@@ -77,11 +77,6 @@ function StoreMessages() {
   return null;
 }
 
-// The cards that use the recipe: a cake's own card is edited in Cakes, never offered here.
-export function cardsOfRecipe(products: readonly Product[], recipeId: string): Product[] {
-  return productsUsingRecipe(products, recipeId).filter(product => !isCakeProductId(product.id));
-}
-
 function Screens({ recipeId, screen, links, onScrollTop }: RecipeCostHostProps) {
   const handBack = useHandBackState();
   const navigationType = useNavigationType();
@@ -91,8 +86,9 @@ function Screens({ recipeId, screen, links, onScrollTop }: RecipeCostHostProps) 
     <HandBackProvider value={handBack}>
       <ScrollTopContext value={onScrollTop}>
         {screen.kind === 'hub' ? <Hub recipeId={recipeId} links={links} focusTitle={focusTitle} /> : null}
-        {screen.kind === 'card' ? <Card cardId={screen.cardId} links={links} focusTitle={focusTitle} /> : null}
-        {screen.kind === 'new' ? <NewCard recipeId={recipeId} links={links} focusTitle={focusTitle} /> : null}
+        {screen.kind === 'card' || screen.kind === 'new'
+          ? <Single recipeId={recipeId} cardId={screen.kind === 'card' ? screen.cardId : null} links={links} focusTitle={focusTitle} />
+          : null}
         {screen.kind === 'history' ? <History recipeId={recipeId} cardId={screen.cardId} links={links} focusTitle={focusTitle} /> : null}
       </ScrollTopContext>
     </HandBackProvider>
@@ -140,7 +136,13 @@ function Hub({ recipeId, links, focusTitle }: { recipeId: string; links: CostLin
   const belowRoutes = useMemo(() => links.routes('below', null), [links]);
 
   if (decision === null) return <Loading />;
-  if (decision.mode === 'list') return null;
+  if (decision.mode === 'list') {
+    return (
+      <ProductRoutesProvider value={hubRoutes}>
+        <RecipeCostList recipeId={recipeId} links={links} routes={belowRoutes} focusTitle={focusTitle} />
+      </ProductRoutesProvider>
+    );
+  }
 
   // The recipe card is `recipe-<rid>` so it follows the recipe; if a card of that id is already there (one that no longer uses the recipe), the
   // new card gets a random id rather than writing over it.
@@ -177,26 +179,15 @@ function Hub({ recipeId, links, focusTitle }: { recipeId: string; links: CostLin
   );
 }
 
-function Card({ cardId, links, focusTitle }: { cardId: string; links: CostLinks; focusTitle: boolean }) {
+// A card of the list, or — `cardId` null — «New product with this recipe»: prefilled, a random id, and it never gives way to a card that is
+// already there. ⚠️ ONE COMPONENT FOR BOTH, so the editor survives the move from /cost/new to the address its first Save gives the card (it
+// remembers that the card was just saved and shows it read, as Food cost's own editor does).
+function Single({ recipeId, cardId, links, focusTitle }: { recipeId: string; cardId: string | null; links: CostLinks; focusTitle: boolean }) {
   const routes = useMemo(() => links.routes('below', null), [links]);
+  const newCard = useMemo(() => ({ recipeId, saveAs: null, yields: () => false }), [recipeId]);
   return (
     <ProductRoutesProvider value={routes}>
-      <ProductEditor id={cardId} origin={NO_ORIGIN} focusTitle={focusTitle} />
-    </ProductRoutesProvider>
-  );
-}
-
-// «New product with this recipe»: prefilled, a random id, and it never gives way to a card that is already there.
-function NewCard({ recipeId, links, focusTitle }: { recipeId: string; links: CostLinks; focusTitle: boolean }) {
-  const routes = useMemo(() => links.routes('below', null), [links]);
-  return (
-    <ProductRoutesProvider value={routes}>
-      <ProductEditor
-        id={null}
-        origin={NO_ORIGIN}
-        focusTitle={focusTitle}
-        newCard={{ recipeId, saveAs: null, yields: () => false }}
-      />
+      <ProductEditor id={cardId} origin={NO_ORIGIN} focusTitle={focusTitle} {...(cardId === null ? { newCard } : {})} />
     </ProductRoutesProvider>
   );
 }

@@ -14,7 +14,7 @@ import type { Origin } from './foodcostPath';
 import { ScrollTopContext, wantsTitleFocus } from './foodcostNav';
 import { ProductForm } from './ProductForm';
 import { recipesOnLinesHere, waitsForTables } from './productEditorModel';
-import { useAfterFirstSave } from './productRoutes';
+import { cameFromFirstSave, useAfterFirstSave } from './productRoutes';
 import { ProductRead, summaryShows } from './ProductRead';
 import { useProductExit } from './useProductExit';
 import styles from './ProductEditor.module.css';
@@ -80,7 +80,8 @@ export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string 
   // server's first answer — or, with no signal (or none after COPY_WAIT_MS), opens what this phone has.
   const answered = useCopyWait(id === null ? draftFor === null || recipeHere || recipesFromServer : productsFromServer);
   // A product just saved from the form of a NEW one is on screen at once: it was written here, nothing older can be on this phone.
-  const [justSaved, setJustSaved] = useState<string | null>(null);
+  // (Hosted by the Ricettario the editor is drawn afresh at the card's new address: the address's state says it was just saved.)
+  const [justSaved, setJustSaved] = useState<string | null>(() => (id !== null && cameFromFirstSave(state) ? id : null));
   // Another product picked (the split keeps this component): the one just saved is no longer forced to read when it comes back.
   // (Also New → Back: the id changes to anything but the product just saved.)
   const [lastId, setLastId] = useState<string | null>(id);

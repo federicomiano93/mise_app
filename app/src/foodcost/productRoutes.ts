@@ -86,6 +86,11 @@ export function useHistoryLeave(id: string, origin: Origin): () => void {
   };
 }
 
+// Was this address reached by the first Save of a new card? (hosted only: the editor is then drawn afresh and must show the card read)
+export function cameFromFirstSave(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'justSaved' in state && (state as { justSaved: unknown }).justSaved === true;
+}
+
 // A new card has been saved for the first time: it gets its own address, REPLACING the new-card entry, so Back still goes where the new
 // card came from and a reload comes back to the card. `onCreated`: the host shows the saved card itself (the hub's draft has no address
 // of its own to leave).
@@ -95,6 +100,7 @@ export function useAfterFirstSave(origin: Origin): (savedId: string, onCreated?:
   const { state } = useLocation();
   return (savedId, onCreated) => {
     if (onCreated !== undefined) onCreated(savedId);
-    else void navigate(routes === null ? productPath(savedId, origin) : routes.card(savedId), { replace: true, state });
+    // Hosted, the card's address is a new screen (the Ricettario draws each address afresh), so the state says it was just saved.
+    else void navigate(routes === null ? productPath(savedId, origin) : routes.card(savedId), { replace: true, state: routes === null ? state : { ...(typeof state === 'object' && state !== null ? state : {}), justSaved: true } });
   };
 }

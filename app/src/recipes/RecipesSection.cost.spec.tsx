@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { editorSource, recipe as costRecipe } from '../testing/foodcostEditorFixtures';
 import { product } from '../testing/renderFoodcost';
 import { entriesBehind, madeWith } from '../testing/recipeLinkHelpers';
@@ -129,5 +129,21 @@ describe('the gate', () => {
   it('an employee of a venue that shows staff the Food cost card keeps it', async () => {
     open([], { session: { role: 'staff', canManage: false, isOwner: false, location: { staffShownCards: { foodcost: true } } } });
     await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
+  });
+});
+
+describe('the listeners', () => {
+  it('Food cost’s data is listened to only while a cost screen is shown — never on the recipe page', async () => {
+    const { food, router } = open([], { entries: ['/recipes/r1'] });
+    await screen.findByRole('heading', { level: 3, name: 'Ingredients' }, LOAD);
+    expect(food.watchProducts).not.toHaveBeenCalled();
+    await act(async () => { await router.navigate('/recipes/r1/cost', { state: FROM_RECIPE }); });
+    await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
+    expect(food.watchProducts).toHaveBeenCalledTimes(1);
+    await act(async () => { await router.navigate(-1); });
+    await screen.findByRole('heading', { level: 3, name: 'Ingredients' }, LOAD);
+    await act(async () => { await router.navigate('/recipes/r1/cost', { state: FROM_RECIPE }); });
+    await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
+    expect(food.watchProducts).toHaveBeenCalledTimes(2);
   });
 });
