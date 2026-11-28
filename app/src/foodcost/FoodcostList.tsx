@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
-import { Plus, Search } from 'lucide-react';
+import { Plus, Search, Tag } from 'lucide-react';
 import { isCakeProductId } from '@mise/shared/cake-model';
 import { nameMatches, productsUsingRecipe, semiCardCost, sortByMargin } from '@mise/shared/foodcost-model';
 import type { Product, ProductKind } from '@mise/shared/foodcost-model';
@@ -17,7 +17,7 @@ import { CAKES_GROUP_ID, NO_CATEGORY_KEY, groupRows, grouped, isGroupOpen, kindO
 import type { Group } from './categoriesModel';
 import { semiFigures } from './semiWords';
 import { wantsTitleFocus } from './foodcostNav';
-import { FROM_BOOK_OPENER, NEW_OPENER, useHandBack } from './handBack';
+import { FROM_BOOK_OPENER, NEW_OPENER, PRICES_OPENER, useHandBack } from './handBack';
 import { useFoodcost } from './FoodcostContext';
 import { FromBookBox } from './FromBookBox';
 import { FromBookDialog } from './FromBookDialog';
@@ -53,6 +53,8 @@ type Props = {
   onOpenProduct: (id: string) => void;
   // The kind of card the list is showing: «New product» from «Semi-finished» opens the new card as a semi-finished one.
   onOpenNew: (kind: ProductKind) => void;
+  // «Suggested prices»: the sheet of every finished product's price (its own address, `/food-cost/prices`).
+  onOpenPrices: () => void;
   // The recipe whose products the list is narrowed to (`/food-cost?using=`), or null for the whole list.
   using: string | null;
   // «Show all» (the page stops being the recipe's) and Back (to the recipe), for the bar of a narrowed list.
@@ -62,7 +64,7 @@ type Props = {
 
 // The left column: «New product» over the products, worst food cost first. Settings is the gear beside the page's
 // title (FoodcostSection), drawn only for whoever runs the place (`canManage`): it holds a wage figure.
-export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, using, onShowAll, onBackToRecipe }: Props) {
+export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, onOpenPrices, using, onShowAll, onBackToRecipe }: Props) {
   const { t } = useT();
   const { canManage } = useSession();
   const money = useMoney();
@@ -231,6 +233,7 @@ export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, using, o
   }, [choosing, handBack]);
 
   const newRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(NEW_OPENER, node); }, [handBack]);
+  const pricesRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(PRICES_OPENER, node); }, [handBack]);
   const fromBookRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(FROM_BOOK_OPENER, node); }, [handBack]);
 
   return (
@@ -249,6 +252,12 @@ export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, using, o
           <Plus aria-hidden="true" />
           {t('fc.newProduct')}
         </Button>
+        {using === null ? (
+          <Button ref={pricesRef} variant="secondary" className={styles.add} onPress={onOpenPrices}>
+            <Tag aria-hidden="true" />
+            {t('fc.prices.open')}
+          </Button>
+        ) : null}
       </div>
 
       {/* The two lists: finished products and semi-finished cards. Not drawn while there is nothing at all to split. */}

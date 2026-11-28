@@ -16,7 +16,11 @@ import { createContext, useContext, useMemo, useRef } from 'react';
 export const NEW_OPENER = 'new';
 export const SETTINGS_OPENER = 'settings';
 export const FROM_BOOK_OPENER = 'from-book';
-export const productOpener = (id: string): string => `product:${id}`;
+const PRODUCT_PREFIX = 'product:';
+export const productOpener = (id: string): string => `${PRODUCT_PREFIX}${id}`;
+// «Suggested prices» and its rows: apart from the list's own rows, which stay mounted (hidden) behind it.
+export const PRICES_OPENER = 'prices';
+export const priceOpener = (id: string): string => `price:${id}`;
 
 export interface HandBack {
   // A button that opens a screen one level down. null when it goes away.
@@ -25,15 +29,23 @@ export interface HandBack {
   expect(name: string): void;
   // The list comes back by a move that is not a step back: nobody is owed the focus.
   forget(): void;
+  // The product about to open was picked on the prices sheet: Back hands the focus to ITS row there (the sheet's own button), not to the
+  // list's row of the same product, which stays mounted (hidden) behind it. Until the next deliver or forget.
+  viaPrices(): void;
   // Gives the focus to the opener that was expected — or, if that one is gone, to «New product» — and
-  // forgets it.
-  deliver(): void;
+  // forgets it. `onSheet`: the prices sheet is what is on screen — it takes only a product it opened (the expectation is KEPT otherwise,
+  // for the list that is still to come back), and falls back to the sheet's own title when that row is gone.
+  deliver(onSheet?: boolean): void;
 }
+
+// The sheet's title: what the focus falls back to there, because «New product» is on the hidden list.
+export const SHEET_TITLE = 'sheet-title';
 
 const NOTHING: HandBack = {
   register() { /* no section around: nothing to hand back to */ },
   expect() { /* ditto */ },
   forget() { /* ditto */ },
+  viaPrices() { /* ditto */ },
   deliver() { /* ditto */ },
 };
 
@@ -49,6 +61,7 @@ export function useHandBack(): HandBack {
 export function useHandBackState(): HandBack {
   const openers = useRef(new Map<string, HTMLElement>());
   const wanted = useRef<string | null>(null);
+  const onPrices = useRef(false);
   return useMemo<HandBack>(() => ({
     register(name, node) {
       if (node) openers.current.set(name, node);
@@ -59,14 +72,25 @@ export function useHandBackState(): HandBack {
     },
     forget() {
       wanted.current = null;
+      onPrices.current = false;
     },
-    deliver() {
-      const name = wanted.current;
-      if (name === null) return;
+    viaPrices() {
+      onPrices.current = true;
+    },
+    deliver(onSheet = false) {
+      const picked = wanted.current;
+      if (picked === null) return;
+      // The sheet arrived by a move of its own (a product's Back is the only one owed a row): what is expected waits for the list.
+      if (onSheet && !onPrices.current) return;
       wanted.current = null;
+      // A product opened from the sheet comes back to the sheet's row, named after the same id.
+      const viaSheet = onSheet && onPrices.current;
+      const name = viaSheet && picked.startsWith(PRODUCT_PREFIX) ? priceOpener(picked.slice(PRODUCT_PREFIX.length)) : picked;
+      // ⚠️ ALWAYS CLEARED HERE: a flag left over from a product that was left any other way must not send the list's focus to the sheet.
+      onPrices.current = false;
       // ⚠️ THE OPENER MAY BE GONE (a product that was deleted has no row any more): «New product» is
-      // always there, so the focus lands somewhere instead of dropping to the page.
-      (openers.current.get(name) ?? openers.current.get(NEW_OPENER))?.focus();
+      // always there, so the focus lands somewhere instead of dropping to the page. On the sheet «New product» is hidden: its title.
+      (openers.current.get(name) ?? openers.current.get(viaSheet ? SHEET_TITLE : NEW_OPENER))?.focus();
     },
   }), []);
 }

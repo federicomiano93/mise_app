@@ -14,12 +14,12 @@ import { FoodcostProvider, useFoodcostStore } from './FoodcostContext';
 import { FoodcostDetail } from './FoodcostDetail';
 import { FoodcostList } from './FoodcostList';
 import { messageText } from './foodcostMessages';
-import { FROM_LIST, ScrollTopContext, cameFromList, keepDepth, pushDepth, useBackToRecipe, withoutKeepFocus } from './foodcostNav';
+import { FROM_LIST, FROM_PRICES, ScrollTopContext, cameFromList, cameFromPrices, keepDepth, pushDepth, useBackToRecipe, withoutKeepFocus } from './foodcostNav';
 import {
-  FOODCOST_PATH, historyPath, newPath, productPath, resolveFoodcostPath, settingsPath,
+  FOODCOST_PATH, historyPath, newPath, pricesPath, productPath, resolveFoodcostPath, settingsPath,
 } from './foodcostPath';
 import type { Origin, ShownView } from './foodcostPath';
-import { HandBackProvider, NEW_OPENER, SETTINGS_OPENER, productOpener, useHandBackState } from './handBack';
+import { HandBackProvider, NEW_OPENER, PRICES_OPENER, SETTINGS_OPENER, productOpener, useHandBackState } from './handBack';
 import { ProductPreviewDialog } from './ProductPreviewDialog';
 import styles from './FoodcostSection.module.css';
 
@@ -72,7 +72,8 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
   const { pathname, search, state } = useLocation();
   // One move of the section is a new pathname OR a new query (the narrowed list and the plain one share a
   // pathname).
-  const place = pathname + search;
+  // ⚠️ The prices sheet writes its filters in the query with a replace: typing is not a move (no scroll reset, no fresh boundary).
+  const place = view.kind === 'prices' ? pathname : pathname + search;
   const split = useMediaQuery(SPLIT_QUERY);
   const handBack = useHandBackState();
   const { canManage } = useSession();
@@ -90,17 +91,22 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
   const scrollArea = useOwnScrollArea();
   // Where the list was scrolled to when a screen opened over it on a phone, until Back restores it.
   const listTop = useRef<number | null>(null);
+  // The same for the prices sheet (a push to a product, on a phone and on the split).
+  const pricesTop = useRef<number | null>(null);
 
   // A product, a new product or Settings opens one level down, so Back steps up to the list. On the
   // split, with something already open beside the list, picking another is lateral and replaces it
   // — and keeps whatever the entry it replaces knew about where Back goes.
   const openScreen = (to: string, extra: object = {}) => {
-    if (split && view.kind !== 'list') {
-      void navigate(to, { replace: true, state: { ...(cameFromList(state) ? FROM_LIST : KEEP_FOCUS), ...keepDepth(state), ...extra } });
+    // «Suggested prices» is a screen of its own, not a detail beside the list: a product opened from it is one level down (a push), so
+    // Back — the card's and the browser's — returns to the sheet with its filters, on the split too.
+    if (split && view.kind !== 'list' && view.kind !== 'prices') {
+      void navigate(to, { replace: true, state: { ...(cameFromList(state) ? FROM_LIST : KEEP_FOCUS), ...(cameFromPrices(state) ? FROM_PRICES : {}), ...keepDepth(state), ...extra } });
     } else {
       // On a phone the list is hidden behind what opens, and the page shrinks to it: the place in
       // the list is written down now, while the list is what is on screen.
       if (!split && view.kind === 'list') listTop.current = scrollArea()?.scrollTop ?? null;
+      if (view.kind === 'prices') pricesTop.current = scrollArea()?.scrollTop ?? null;
       void navigate(to, { state: { ...FROM_LIST, ...pushDepth(state), ...extra } });
     }
   };
@@ -140,6 +146,24 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
     handBack.expect(NEW_OPENER);
     openScreen(newPath, { newKind: kind });
   };
+  const openPrices = () => {
+    // ⚠️ A product opened FROM the sheet has the sheet right behind it, filters and all: step back to it, never add or replace an entry
+    // (a replace would leave the sheet twice in the history, the second one bare).
+    if (cameFromPrices(state) && (view.kind === 'product' || view.kind === 'history')) {
+      handBack.expect(productOpener(view.id));
+      handBack.viaPrices();
+      void navigate(-1);
+      return;
+    }
+    handBack.expect(PRICES_OPENER);
+    openScreen(pricesPath);
+  };
+  // A row of the prices sheet opens the product's card at once (no preview dialog: the sheet is the overview).
+  const openPricedProduct = (id: string) => {
+    handBack.expect(productOpener(id));
+    handBack.viaPrices();
+    openScreen(productPath(id), FROM_PRICES);
+  };
   const openSettings = () => {
     // The gear of the Settings view itself (on the split): already here, nothing to open.
     if (view.kind === 'settings') return;
@@ -171,7 +195,14 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
     const area = scrollArea();
     // The same address twice is StrictMode running the effect again, not a move.
     if (before === null || before.place === place || area === null) return;
-    if (split) {
+    if (view.kind === 'prices') {
+      // Back to the sheet finds its place again; arriving from the list starts at the top.
+      area.scrollTop = before.kind !== 'prices' && pricesTop.current !== null ? pricesTop.current : 0;
+      pricesTop.current = null;
+    } else if (before.kind === 'prices' && split && view.kind !== 'list') {
+      // A product opened from the sheet on the split starts at its own top.
+      area.scrollTop = 0;
+    } else if (split) {
       listTop.current = null;
     } else if (view.kind === 'list' && before.kind !== 'list' && listTop.current !== null) {
       area.scrollTop = listTop.current;
@@ -186,6 +217,7 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
   // not unmounted).
   useLayoutEffect(() => {
     if (view.kind === 'list') handBack.deliver();
+    else if (view.kind === 'prices') handBack.deliver(true);
   }, [view.kind, handBack]);
 
   // On the split the right-hand side scrolls on its own (FoodcostSection.module.css), and it stays
@@ -214,15 +246,16 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
         // ⚠️ THE GEAR IS DRAWN ONLY FOR WHOEVER RUNS THE PLACE (`canManage`): Settings holds a wage figure. The session is known before
         // this screen exists (SectionRoute), so it is never drawn and then taken away. `null` keeps the title row one white band either way.
         // On a phone the gear is the LIST's: a detail fills the page and has its own Back (on the split it stays on every view).
-        gear={canManage && (split || view.kind === 'list') ? <SettingsGear ref={gearNode} aria-current={view.kind === 'settings' ? 'true' : undefined} onPress={openSettings} /> : null}
+        gear={canManage && view.kind !== 'prices' && (split || view.kind === 'list') ? <SettingsGear ref={gearNode} aria-current={view.kind === 'settings' ? 'true' : undefined} onPress={openSettings} /> : null}
       >
-        <div className={styles.layout} data-view={view.kind === 'list' ? 'list' : 'detail'}>
+        <div className={styles.layout} data-view={view.kind === 'list' ? 'list' : view.kind === 'prices' ? 'prices' : 'detail'}>
           <div className={styles.list}>
             <PartBoundary>
               <FoodcostList
                 openProductId={view.kind === 'product' || view.kind === 'history' ? view.id : null}
                 onOpenProduct={openProduct}
                 onOpenNew={openNew}
+                onOpenPrices={openPrices}
                 using={listUsing}
                 onShowAll={showAll}
                 onBackToRecipe={backToRecipe}
@@ -231,7 +264,7 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
           </div>
           <div ref={detail} className={styles.detail}>
             <PartBoundary resetKey={place}>
-              <FoodcostDetail view={view} origin={origin} />
+              <FoodcostDetail view={view} origin={origin} onOpenProduct={openPricedProduct} />
             </PartBoundary>
           </div>
         </div>
