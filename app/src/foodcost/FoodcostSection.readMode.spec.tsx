@@ -313,7 +313,7 @@ describe('the read view is text, not a form', () => {
   it('says where to set the hourly cost, to whoever can set it — and only to them', async () => {
     const worked = product('Worked', { labourMinutes: 30, labourPeople: 1 });
     await read('Worked', editorSource([worked]), { session: MANAGER });
-    await waitFor(() => { expect(cardNamed('Work')).toHaveTextContent('Set the hourly labour cost in Settings'); }, LOAD);
+    await waitFor(() => { expect(cardNamed('Work')).toHaveTextContent('Set the hourly labour cost in the Food cost settings'); }, LOAD);
   });
 
   it('shows «Cost breakdown» once, last, closed — and no «Calculated costs» card (the figures are the summary’s)', async () => {

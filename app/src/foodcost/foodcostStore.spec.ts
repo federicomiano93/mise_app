@@ -736,6 +736,47 @@ describe('the Food cost store', () => {
     });
   });
 
+  // Step A (28 Nov 2026): a card made from a recipe is SHOWN under its recipe's name; nothing is written for it.
+  describe('a recipe card follows its recipe’s name', () => {
+    const docs = (name: string): StoredDoc[] => [{ id: 'recipe-r1', name: 'Old', components: [{ recipeId: 'r1', qtyKg: 1 }] }, { id: 'hand', name: 'Hand made' }];
+
+    test('the snapshot shows the recipe’s name, the tables too, and the raw list is what is cached', () => {
+      const { fake, store, storage } = setup();
+      store.start();
+      fake.recipes([{ id: 'r1', name: 'Focaccia' }]);
+      fake.products(docs('x'));
+      const snapshot = store.getSnapshot();
+      expect(snapshot.products.find(p => p.id === 'recipe-r1')?.name).toBe('Focaccia');
+      expect((snapshot.tables.products as Record<string, Product> | undefined)?.['recipe-r1']?.name).toBe('Focaccia');
+      const cached = JSON.parse((storage as ReturnType<typeof fakeStorage>).data.get(PRODUCTS_KEY) ?? '[]') as Product[];
+      expect(cached.find(p => p.id === 'recipe-r1')?.name).toBe('Old');
+    });
+
+    test('a recipe renamed changes the name at once, and an unrelated recipe change keeps the same list and card objects', () => {
+      const { fake, store } = setup();
+      store.start();
+      fake.recipes([{ id: 'r1', name: 'Focaccia' }, { id: 'r2', name: 'Pane' }]);
+      fake.products(docs('x'));
+      const before = store.getSnapshot();
+      fake.recipes([{ id: 'r1', name: 'Focaccia' }, { id: 'r2', name: 'Pane casareccio' }]);
+      const same = store.getSnapshot();
+      expect(same.products).toBe(before.products);
+      fake.recipes([{ id: 'r1', name: 'Focaccia barese' }, { id: 'r2', name: 'Pane' }]);
+      const after = store.getSnapshot();
+      expect(after.products.find(p => p.id === 'recipe-r1')?.name).toBe('Focaccia barese');
+      expect(after.products.find(p => p.id === 'hand')).toBe(before.products.find(p => p.id === 'hand'));
+    });
+
+    test('a recipe not held leaves the stored name, and a save writes the name it was given', () => {
+      const { fake, store } = setup();
+      store.start();
+      fake.products(docs('x'));
+      expect(store.getSnapshot().products.find(p => p.id === 'recipe-r1')?.name).toBe('Old');
+      store.saveProduct({ product: product({ id: 'recipe-r1', name: 'Shown name' }), snapshot: null, lossPatches: {} });
+      expect(fake.writes.find(w => w.kind === 'product')?.args[1]).toMatchObject({ name: 'Shown name' });
+    });
+  });
+
   // Cakes (20 Nov 2026): a cake travels in the batch of its `cake-<id>` product, so every promise of a product save covers it.
   describe('a cake as the product’s companion', () => {
     const companion = { kind: 'cake' as const, id: 'c1', data: { name: 'Sacher', model: 1 } };

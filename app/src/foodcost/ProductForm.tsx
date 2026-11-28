@@ -7,6 +7,7 @@ import type { BlockerFunction } from 'react-router';
 import {
   PACK_UNITS, cardsUsing, currentProduct, labourBatchCost, productCooking, productsUsingRecipe, totalLabourBatchCost, vatRatesFor, vatSelection,
 } from '@mise/shared/foodcost-model';
+import { followedName } from '@mise/shared/card-name';
 import { fcMoney } from '@mise/shared/fc-number';
 import { otherProductsUsing, readWeighing, weighingPatches } from '@mise/shared/foodcost-weighing';
 import type { LineUnit, PackUnit, Product, ProductDraft, ProductKind, SellingMode } from '@mise/shared/foodcost-model';
@@ -164,6 +165,8 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
   });
   // The id the card is saved under: its own, or — a new card the host gives a fixed id — that one. '' makes the store mint a random one.
   const productId = id ?? saveAs ?? '';
+  // The recipe's name when this card follows one (shared/card-name.ts): shown as text, and what a Save writes.
+  const followedNameText = followedName({ id: productId }, snap.recipes);
   // ⚠️ «NEW PRODUCT» PRESSED AGAIN FROM THE OTHER TAB (the split keeps this form mounted, the address being the same) gives an UNTOUCHED
   // new card the new kind. Typed edits are never thrown away: a touched card keeps the kind it has.
   const wantedKind = newKindOf(state);
@@ -502,7 +505,7 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
 
     // The ONE required field. Everything else may be missing — the answer panel says what, and
     // refusing the save would mean losing the work.
-    const name = working.name.trim();
+    const name = followedNameText ?? working.name.trim();
     if (name === '') {
       setShowNameError(true);
       reveal(nameBox.current);
@@ -711,19 +714,31 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
             never sit hidden. */}
         <CardSection title={t('fc.section.product')} help={t('fc.help.prod')}>
           <div className={styles.field}>
-            <label htmlFor={`${ids}-name`} className={styles.label}>{t('fc.name')}</label>
-            <NameSuggest
-              id={`${ids}-name`}
-              value={working.name}
-              invalid={nameInvalid}
-              enabled={working.components.length === 0}
-              recipes={snap.recipes}
-              inputRef={nameBox}
-              onChange={text => { edit(current => ({ ...current, name: text })); }}
-              onPick={useRecipeForName}
-              onSeeAll={seeAllRecipes}
-            />
-            <p className={styles.nameNote} aria-live="polite">{nameNote}</p>
+            {followedNameText === null ? (
+              <>
+                <label htmlFor={`${ids}-name`} className={styles.label}>{t('fc.name')}</label>
+                <NameSuggest
+                  id={`${ids}-name`}
+                  value={working.name}
+                  invalid={nameInvalid}
+                  enabled={working.components.length === 0}
+                  recipes={snap.recipes}
+                  inputRef={nameBox}
+                  onChange={text => { edit(current => ({ ...current, name: text })); }}
+                  onPick={useRecipeForName}
+                  onSeeAll={seeAllRecipes}
+                />
+                <p className={styles.nameNote} aria-live="polite">{nameNote}</p>
+              </>
+            ) : (
+              <>
+                {/* ⚠️ A CARD MADE FROM A RECIPE (`recipe-<rid>`) IS CALLED WHAT THE RECIPE IS CALLED: the name is changed in the recipe,
+                    and a Save writes the name shown. */}
+                <span className={styles.label}>{t('fc.name')}</span>
+                <p className={styles.fixedName}>{followedNameText}</p>
+                <p className={styles.nameNote}>{t('fc.nameFollowsRecipe')}</p>
+              </>
+            )}
           </div>
 
           {/* Model 4: the kind of card and its category. The caption under the kind says what the choice means. */}

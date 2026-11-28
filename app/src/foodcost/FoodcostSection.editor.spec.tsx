@@ -517,12 +517,12 @@ describe('the work time', () => {
     expect(figure('Raw materials')).toHaveTextContent('£0.20');
     expect(figure(/^Margin/)).toHaveTextContent('Margin (without VAT, before labour)');
     expect(summary()).toHaveTextContent('Labour 120.00% · everything 140.00% of the net price');
-    expect(screen.queryByText('Set the hourly labour cost in Settings to see what the work costs.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Set the hourly labour cost in the Food cost settings to see what the work costs.')).not.toBeInTheDocument();
   });
 
   it('says where the rate is set when there are minutes and no rate — to whoever can set it', async () => {
     await openProduct('Worked', editorSource([WORKED], { settings: null }));
-    expect(await screen.findByText('Set the hourly labour cost in Settings to see what the work costs.')).toBeInTheDocument();
+    expect(await screen.findByText('Set the hourly labour cost in the Food cost settings to see what the work costs.')).toBeInTheDocument();
     expect(within(summary()).queryByText('Labour')).not.toBeInTheDocument();
   });
 
@@ -534,10 +534,10 @@ describe('the work time', () => {
       return () => undefined;
     });
     await openProduct('Worked', fake);
-    expect(screen.queryByText('Set the hourly labour cost in Settings to see what the work costs.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Set the hourly labour cost in the Food cost settings to see what the work costs.')).not.toBeInTheDocument();
     act(() => { arrive(); });
     await screen.findByRole('group', { name: /^Summary/ });
-    expect(screen.queryByText('Set the hourly labour cost in Settings to see what the work costs.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Set the hourly labour cost in the Food cost settings to see what the work costs.')).not.toBeInTheDocument();
   });
 
   it('shows an employee the minutes and people but never any labour money, and never reads the rate', async () => {
@@ -547,7 +547,7 @@ describe('the work time', () => {
     expect(screen.getByRole('textbox', { name: 'People working on it' })).toHaveValue('1');
     expect(within(summary()).queryByText('Labour')).not.toBeInTheDocument();
     expect(summary()).not.toHaveTextContent('Labour 120');
-    expect(screen.queryByText('Set the hourly labour cost in Settings to see what the work costs.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Set the hourly labour cost in the Food cost settings to see what the work costs.')).not.toBeInTheDocument();
     expect(fake.watchSettings).not.toHaveBeenCalled();
   });
 });
