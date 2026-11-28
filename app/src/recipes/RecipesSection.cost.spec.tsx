@@ -147,3 +147,28 @@ describe('the listeners', () => {
     expect(food.watchProducts).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('⚠️ the trip from the recipe’s «Food cost» button and back', () => {
+  it('Back brings the recipe back as it was left: the focus on the button, the scroll where it was, the history as it was', async () => {
+    const LOAF = product('hand-made-1', { name: 'Loaf', components: madeWith('r1') });
+    const { user, router } = open([LOAF], { entries: ['/recipes/r1'] });
+    await screen.findByRole('heading', { level: 3, name: 'Ingredients' }, LOAD);
+    const area = screen.getByRole('main');
+    Object.defineProperty(area, 'scrollTop', { value: 0, writable: true });
+    area.scrollTop = 240;
+    await user.click(within(area).getByRole('button', { name: 'Food cost' }));
+    await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
+    expect(where(router)).toBe('/recipes/r1/cost');
+    await user.click(screen.getAllByRole('button', { name: 'Back' }).at(-1)!);
+    await waitFor(() => { expect(where(router)).toBe('/recipes/r1'); });
+    const door = await within(area).findByRole('button', { name: 'Food cost' }, LOAD);
+    await waitFor(() => { expect(door).toHaveFocus(); });
+    expect(area.scrollTop).toBe(240);
+    expect(await entriesBehind(router)).toBe(0);
+  });
+
+  it('a kitchen owner, who has no Food cost, is sent back to the recipe', async () => {
+    const { router } = open([], { session: { role: 'owner-kitchen', canManage: true, isOwner: false } });
+    await waitFor(() => { expect(where(router)).toBe('/recipes/r1'); }, LOAD);
+  });
+});

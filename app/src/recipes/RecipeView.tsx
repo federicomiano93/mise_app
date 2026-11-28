@@ -5,7 +5,7 @@ import { Archive, ArchiveRestore, ChartPie, Copy, Download, Import, Maximize2, P
 import { batchWarning, calculatorRefusal, formatWeight, hasDividerAfter, importFailureKey, scaleFromRow, unitOf, weighableTotalGrams } from '@mise/shared/catalogue-model';
 import type { CatalogueRecipe, RowScaleResult } from '@mise/shared/catalogue-model';
 import { titleFileName } from '@mise/shared/recipe-export';
-import { FROM_RECIPE_LINK, foodCostForRecipePath, mayOpenFoodCost, mayOpenOrders, ordersForIngredientPath } from '@mise/shared/recipe-link';
+import { FROM_RECIPE_LINK, mayOpenFoodCost, mayOpenOrders, ordersForIngredientPath } from '@mise/shared/recipe-link';
 import { orderTargetOf, rowKeysOf, splitAmount, splitBlockReason } from '@mise/shared/row-actions-model';
 import { isArchivedRecipe } from '@mise/shared/recipe-shelf';
 import { isSectionAllowed } from '@mise/shared/sections';
@@ -36,7 +36,7 @@ import { RowMenu } from './RowMenu';
 import type { RowMenuItem } from './RowMenu';
 import { FROM_DUPLICATE, carryOwner, handOver } from './photoCarry';
 import { FROM_RECIPE, cameFromGap, cameFromIngredients, cameFromList, cameFromSheet } from './recipesNav';
-import { NEW_PATH, editPath } from './recipesPath';
+import { NEW_PATH, costPath, editPath } from './recipesPath';
 import { useDeleteRecipe } from './useDeleteRecipe';
 import styles from './RecipeView.module.css';
 
@@ -275,16 +275,16 @@ function ExportAction({ recipe, scale }: { recipe: CatalogueRecipe; scale: Recip
   );
 }
 
-// «Open in Food cost»: a card like the others, with the one button. It hands Food cost the recipe in the address and
-// says in the navigation state that this recipe screen is the history entry behind it (Food cost's Back then steps
-// to it instead of piling a second copy on).
+// «Food cost»: a card like the others, with the one button. Since step A (28 Nov 2026) it opens the recipe's own Food cost screens, one level
+// below this recipe (/recipes/<id>/cost), and says in the navigation state that this recipe screen is the history entry behind it (their Back
+// then steps to it instead of piling a second copy on).
 function FoodCostCard({ recipe }: { recipe: CatalogueRecipe }) {
   const { t } = useT();
   const navigate = useNavigate();
   const recipeReturn = useRecipeReturn();
   const headingId = useId();
   const button = useRef<HTMLButtonElement>(null);
-  const path = foodCostForRecipePath(recipe.id);
+  const path = costPath(recipe.id);
 
   // ⚠️ BACK FROM FOOD COST the recipe comes back as it was left: the focus on this button and the scroll where it was
   // (recipeReturn.ts); the recipe screen then has nothing left to focus.
@@ -301,17 +301,15 @@ function FoodCostCard({ recipe }: { recipe: CatalogueRecipe }) {
     if (recipeReturn.pendingCost(recipe.id)) queueMicrotask(() => { recipeReturn.restoreScroll(recipe.id); });
   }, []);
 
-  if (path === null) return null;
   return (
     <section className={styles.card} aria-labelledby={headingId}>
       <h3 id={headingId} className={styles.cardHead}>{t('cat.fc.title')}</h3>
-      <p className={styles.note}>{t('cat.fc.note')}</p>
       <Button
         ref={button}
         variant="secondary"
         onPress={() => {
           recipeReturn.remember(recipe.id, 'cost');
-          void navigate(path, { state: FROM_RECIPE_LINK });
+          void navigate(path, { state: FROM_RECIPE });
         }}
       >
         <ChartPie aria-hidden="true" />

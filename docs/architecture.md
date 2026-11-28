@@ -252,7 +252,10 @@ Aria does not support Preact. The numbers are below.
   split from 1000px), `MonthBar`, `CountList` with `ProductRow` and `CountBox`, `StocktakeProduct`,
   `StocktakeCost`, `MonthActions`. The money comes from the venue's country through
   `session/useMoney.ts`. Its parity list is `docs/parity/stocktake.md`.
-- `foodcost/` — Food cost, the third section, built the same way: a source (`foodcostSource.ts`, a
+- `foodcost/` — Food cost, the third section. ⚠️ Step A (28 Nov 2026): its product screens can be HOSTED by the Ricettario: `productRoutes.ts` (`ProductRoutes`
+  context, null = Food cost as it was; `useProductExit`, `useOpenBelow`, `useHistoryLeave`, `useAfterFirstSave` branch on it), `RecipeCostHost.tsx` (the
+  lazy host: its own `FoodcostProvider`, hand-back and scroll context, the hub's once-only decision), `RecipeCostList.tsx`, `recipeCards.ts`; and
+  `shared/src/card-name.ts` derives the name a `recipe-<id>` card is SHOWN under (its recipe's) in `foodcostStore.build()`, with no data write. Built the same way: a source (`foodcostSource.ts`, a
   port of `js/foodcost/firebase-foodcost.js`: products written whole with their margin point in the
   same batch, a product made from the recipe book created by a transaction that reads the SERVER first — `createProductIfAbsent`, which fails offline instead of queueing —, the recipes and the ingredients with their prices read to cost a product, the suppliers read for their names only (step 4, POST-SWITCH: `watchSuppliers`, quiet, kept in the store's memory, never in the phone's storage), the hourly
   labour cost, a product's history read once), a store (`foodcostStore.ts`: local-first and never
@@ -450,7 +453,10 @@ Aria does not support Preact. The numbers are below.
   `ClientsSection.spec.tsx` pins it (no logs listener, no catalogue read, no stamp, no log written). The notification tap is `SectionRoute`
   (a hidden section whose `pageWhenRefused` is `clients.html#orders` is replaced by `/clients/orders`).
 - `recipes/` — the Recipe catalogue (section id `recipes`, step 3d, built in slices; its parity list is
-  `docs/parity/catalogue.md`). ⚠️ Since 27 Nov 2026 the NEW-recipe editor can make the recipe's empty Food cost card (`recipeCard.ts`): it
+  `docs/parity/catalogue.md`). ⚠️ Since 28 Nov 2026 (step A) the recipe's «Food cost» button opens the Food cost EDITOR here, at
+  `/recipes/<id>/cost` (the hub: a new card made from the recipe, saved as `recipe-<id>`, or the one card that uses it, or the list «Cards with this
+  recipe»), `/cost/new`, `/cost/<cardId>` and the margin history (`recipesPath.ts` `costPath`…, `CostScreen.tsx` the gate and the wait,
+  `recipeCostRoutes.ts` the addresses and Backs handed to the host). The screens are `foodcost/RecipeCostHost` (second declared import, below). ⚠️ Since 27 Nov 2026 the NEW-recipe editor can make the recipe's empty Food cost card (`recipeCard.ts`): it
   reaches Food cost only through `useDataServices().foodcost(...).createProductIfAbsent` and the shared `product-document.ts` (no import
   from `foodcost/`), after `recipesStore.whenWritten(id)` says the server acknowledged the recipe. The data layer: `recipesSource.ts` (the Firestore half, read-only so far: the
   recipes, live, while the section is open), `recipesStore.ts` (plain TypeScript: the recipes stored NORMALISED
@@ -601,7 +607,10 @@ queue and the other roads arrive in 3d-4. The usage record names the screen `rec
   already-imported invoices aside before anything is built (`readInvoiceFiles(…, alreadyImported)` → the Mise-2-only option of
   `shared/invoice-zip/build-import`). The «From invoice» tag of the lists is `suppliers/invoiceTag.ts`, derived from the keys only the
   import writes (no field, no read). Details: `docs/parity/suppliers.md`, «Import log … as built».
-  ⚠️ **The one exception to «a feature never imports another feature's folder»** (T15, «+ Add "…" as an ingredient»): `recipes/` may
+  ⚠️ **The TWO exceptions to «a feature never imports another feature's folder»**, both of `recipes/`. (2) Step A, 28 Nov 2026: `recipes/` loads
+  `../foodcost/RecipeCostHost` lazily (`recipes/CostScreen.tsx`, `lazyPart` of `shell/sectionScreens.ts`) and takes its types
+  (`recipes/recipeCostRoutes.ts`), and NOTHING else from `foodcost/` (`recipes/foodcostHost.spec.ts` fails on any other): the Food cost
+  editor drawn under the recipe at `/recipes/<id>/cost…`. (1) T15, «+ Add "…" as an ingredient»: `recipes/` may
   import `../suppliers/CreateIngredientOverlay` and NOTHING else from `suppliers/` (`RecipesSection.createIngredient.spec.tsx`
   fails on any other). The overlay draws `records/IngredientCard` hosted (`host`: no router blocker of its own, its Back handed
   to the editor through a ref) in a `FormDialog` (`phoneFull`: a card from 700px, the whole screen below). It saves through

@@ -2375,3 +2375,13 @@ Both go through the same `shrinkPhoto` (canvas re-encode, which strips EXIF and 
 - **Layout:** on a tablet the camera, gallery and read buttons share one row; on a phone (below 700px) camera and gallery are half width each and «Read the recipe» spans the row below.
 - **Keys:** `cat.photo.gallery`, `cat.photo.galleryShort`, `cat.photo.takeShort`; `cat.photo.addAnother` reworded.
 - ⚠️ `cat.photo.err.badFormat` still says «take it with the camera instead of picking it from your library»; left as is (no wording change was agreed), now slightly out of date.
+
+## The recipe's Food cost editor, inside the Ricettario — as built (28 Nov 2026, step A) — NEW IN MISE 2
+
+His decision: ALL Food cost editing moves into the Ricettario (Step B, later, makes the Food cost section view-only). The recipe's button is now «Food cost» (no note under it) and opens `/recipes/<id>/cost`.
+- **The hub decides once**, on the server's word, from the cards that use the recipe (a cake's `cake-*` card never counts): none → the new-card form prefilled from the recipe, saved as `products/recipe-<id>` (a random id if a card of that id is already there); one → that card's editor directly, whatever its id, with a small «New product with this recipe» under it; several → «Cards with this recipe» (the `recipe-<id>` card first, then by food cost). An untouched draft gives way to a card that appears; a touched one never does.
+- **Addresses:** `/cost`, `/cost/new`, `/cost/<cardId>`, `/cost/<cardId>/history`, `/cost/history` (`new` and `history` reserved). Back: the browser's Back one level when pushed from above, otherwise the address replaces itself with its parent. Usage names `recipes-cost`, `recipes-cost-history`.
+- **Gate:** exactly `mayOpenFoodCost`; the address redirects to the recipe when it says no.
+- **Name:** a `recipe-<id>` card shows its recipe's name as plain text («Il nome è quello della ricetta»); a hand-made card, and «New product with this recipe», keep their name box.
+- Leave guard, `markBusy`, lab mode, the cake read-only view and the margin history all come with the editor. `foodCostForRecipePath` and `FROM_RECIPE_LINK` stay (Food cost's entry by address, Orders).
+- `recipeReturn.remember(…, 'cost')` no longer carries the place across sections: only `'order'` does.

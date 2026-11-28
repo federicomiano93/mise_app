@@ -1649,8 +1649,7 @@ export const it: Messages = {
   'cat.itWasImportedInto': ' È stata importata nel Calcolatore — quella copia resta; se la vuoi togliere, rimuovila a parte nel Calcolatore.',
   // Step 3d-7: the links to the Calculator and Food cost (the current app’s words).
   'cat.fc.title': 'Food cost',
-  'cat.fc.note': 'Quanto costa questa ricetta si calcola nel Food cost, con il calo peso e tutto quello che entra nel prodotto.',
-  'cat.fc.open': 'Apri nel Food cost',
+  'cat.fc.open': 'Food cost',
   'cat.importIntoCalculator': 'Importa nel Calcolatore',
   'cat.linksToCalculator': 'Una volta importata, il Calcolatore segue questa ricetta: ogni modifica qui cambia anche i suoi impasti.',
   'cat.importIntoCalculator2': 'Vuoi importarla nel Calcolatore?',

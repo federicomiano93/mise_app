@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { FROM_RECIPE_LINK } from '@mise/shared/recipe-link';
 import { editorSource, recipe } from '../testing/foodcostEditorFixtures';
 import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { renderApp } from '../testing/renderApp';
@@ -7,8 +8,9 @@ import { entriesBehind, madeWith } from '../testing/recipeLinkHelpers';
 import { LOAD, product, split } from '../testing/renderFoodcost';
 import { recipe as catalogueRecipe } from '../testing/renderRecipes';
 
-// Step 3d-7, slice B: the whole trip — the recipe's «Open in Food cost» button, Food cost, Back — through the real
-// router and both sections. The current app showed TWO pages for the recipe per trip; here the history after the
+// Step 3d-7, slice B: the whole trip — a recipe, Food cost's own entry `/food-cost?recipe=`, Back — through the real
+// router and both sections. Since step A (28 Nov 2026) the recipe's button opens the recipe's own Food cost screens (RecipesSection.cost.spec.tsx),
+// so the trip is started here the way the button used to: the entry navigated with FROM_RECIPE_LINK, which Food cost still serves by address. The current app showed TWO pages for the recipe per trip; here the history after the
 // trip must be exactly what it was before it.
 
 beforeAll(async () => {
@@ -35,7 +37,7 @@ async function openTheRecipe(products: ReturnType<typeof product>[]) {
   const foodcost = editorSource(products, { recipes: [recipe('dough', { name: 'Dough' })] });
   const view = renderApp('/recipes/dough', { data: { recipes: () => recipes, foodcost: () => foodcost } });
   await screen.findByRole('heading', { level: 3, name: 'Ingredients' }, LOAD);
-  await view.user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Open in Food cost' }));
+  await act(async () => { await view.router.navigate('/food-cost?recipe=dough', { state: FROM_RECIPE_LINK }); });
   return { ...view, foodcost };
 }
 
@@ -163,25 +165,5 @@ describe('⚠️ the same trip on the split: Back counts the entries between the
     await user.click(listBack());
     await waitFor(() => { expect(where(router)).toBe('/recipes/dough'); });
     expect(await entriesBehind(router)).toBe(0);
-  });
-});
-
-describe('⚠️ Back brings the recipe back as it was left', () => {
-  it('the focus is on «Open in Food cost» and the scroll is where it was', async () => {
-    const recipes = fakeRecipesSource({ recipes: [catalogueRecipe('dough', { name: 'Dough' })] });
-    const foodcost = editorSource([LOAF, TART], { recipes: [recipe('dough', { name: 'Dough' })] });
-    const { router, user } = renderApp('/recipes/dough', { data: { recipes: () => recipes, foodcost: () => foodcost } });
-    await screen.findByRole('heading', { level: 3, name: 'Ingredients' }, LOAD);
-    const area = screen.getByRole('main');
-    Object.defineProperty(area, 'scrollTop', { value: 0, writable: true });
-    area.scrollTop = 240;
-    await user.click(within(area).getByRole('button', { name: 'Open in Food cost' }));
-    await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
-
-    await user.click(within(screen.getByRole('region', { name: 'Loaf' })).getByRole('button', { name: 'Back' }));
-    await waitFor(() => { expect(where(router)).toBe('/recipes/dough'); });
-    const door = await within(area).findByRole('button', { name: 'Open in Food cost' }, LOAD);
-    await waitFor(() => { expect(door).toHaveFocus(); });
-    expect(area.scrollTop).toBe(240);
   });
 });

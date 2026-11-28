@@ -1042,3 +1042,9 @@ A new section with no original in the current app: a cake is a Food cost price-l
 - **Group header** is `ui/CollapsibleGroup` (shared with the Ricettario's list); behaviour unchanged.
 - **No migration and no heal in the app**: the production move of categories was done separately. `snapshotWorthTaking`, the cost maths and the «Cakes» group are untouched.
 - **Not covered by specs:** the real read of `config/labels` under the rules for a Food cost-only role, and the editor's discard after a picked word.
+
+## The editor inside the Ricettario — as built (28 Nov 2026, step A)
+
+- **Hostable screens:** `ProductEditor`, `ProductRead`, `ProductForm` and `MarginHistory` take their addresses and Backs from `ProductRoutes` (`productRoutes.ts`); with no provider (Food cost, Cakes) nothing changed. New optional props: `ProductEditor` `newCard` / `focusTitle`, `ProductForm` `saveAs` / `yields` / `onYield`. A hosted editor is drawn afresh at every address, so the first Save of a new card marks the new address's state `justSaved` and the card opens read.
+- **The name follows the recipe:** `shared/src/card-name.ts`; `foodcostStore.build()` hands the screens the derived list (memoised, unchanged cards are the same objects), the raw list stays the one cached, rolled back and saved. `fc.labourSetRate` now says «the Food cost settings» (in the Ricettario «Impostazioni» is the label gear).
+- Food cost's own section is unchanged in this step; its entry `/food-cost?recipe=` still works by address.

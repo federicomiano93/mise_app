@@ -131,8 +131,9 @@ function RecipesLayout({ view }: { view: ShownView }) {
   const recipeReturn = useMemo<RecipeReturn>(() => ({
     remember(recipeId, origin = 'label', trip) {
       place.current = { id: recipeId, origin, area: scrollArea()?.scrollTop ?? null, detail: detail.current?.scrollTop ?? null, delivered: false, ...(trip === undefined ? {} : { trip }) };
-      // Food cost and Orders are other SECTIONS: this one is unmounted while the person is there.
-      if (origin === 'cost' || origin === 'order') carryPlace(place.current);
+      // Orders is another SECTION: this one is unmounted while the person is there. Food cost is not one any more — the recipe's cost screens
+      // are drawn inside this section (step A, 28 Nov 2026) — so its place stays here.
+      if (origin === 'order') carryPlace(place.current);
     },
     rememberGap(recipeId, row, carry) {
       // This recipe's own earlier entry (and anything deeper) is stale: its row is the one tapped now.

@@ -1762,8 +1762,7 @@ export const en = {
   'cat.itWasImportedInto': ' It was imported into the Calculator — that copy will stay; remove it separately in the Calculator if you want it gone.',
   // Step 3d-7: the links to the Calculator and Food cost (the current app’s words).
   'cat.fc.title': 'Food cost',
-  'cat.fc.note': 'What this recipe costs is worked out in Food cost, with the oven loss and everything else that goes into the product.',
-  'cat.fc.open': 'Open in Food cost',
+  'cat.fc.open': 'Food cost',
   'cat.importIntoCalculator': 'Import into Calculator',
   // New in Mise 2 (owner's decision, 18 Oct 2026): the import LINKS the Calculator to the recipe instead of copying it.
   'cat.linksToCalculator': 'Once imported, the Calculator follows this recipe: every change here changes its doughs too.',
