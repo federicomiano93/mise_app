@@ -54,6 +54,40 @@ describe('the figures on the Food cost card', () => {
     expect(section.querySelector('[aria-busy="true"]')).toBeNull();
   });
 
+  describe('a copy the server has not confirmed', () => {
+    const held = (cached: ReturnType<typeof costRecipe>[]) => {
+      const food = editorSource([product('recipe-r1', { name: 'Focaccia', components: madeWith('r1') })], { recipes: [costRecipe('r1', { name: 'Focaccia' })] });
+      food.holdRecipes(cached as never);
+      renderRecipes('/recipes/r1', { source: sourceWith([recipe('r1', { name: 'Focaccia' })]), data: { foodcost: () => food } });
+      return food;
+    };
+
+    it('⚠️ a copy without the recipe shows the placeholder, never «To complete»; the server’s word then shows the true figures', async () => {
+      const food = held([]);
+      const section = await card();
+      await new Promise(resolve => { setTimeout(resolve, 150); });
+      expect(within(section).queryByText('To complete')).not.toBeInTheDocument();
+      expect(within(section).queryByText('No card yet')).not.toBeInTheDocument();
+      expect(section.querySelector('[aria-busy="true"]')).not.toBeNull();
+      food.releaseRecipes();
+      const button = await within(section).findByRole('button', { name: /Open$/ }, LOAD);
+      expect(button).toHaveTextContent('20.00%');
+    });
+
+    it('after the copy wait, with no word from the server, the true state shows', async () => {
+      held([]);
+      const section = await card();
+      expect(await within(section).findByText('To complete', undefined, { timeout: 4000 })).toBeInTheDocument();
+    });
+
+    it('a complete copy shows its figures at once, without waiting for the server', async () => {
+      held([costRecipe('r1', { name: 'Focaccia' })]);
+      const section = await card();
+      const button = await within(section).findByRole('button', { name: /Open$/ }, { timeout: 900 });
+      expect(button).toHaveTextContent('20.00%');
+    });
+  });
+
   it('several cards: one row each, the recipe’s own first, three at most and «+ N more»', async () => {
     const using = (id: string, name: string, price: number) => product(id, { name, components: madeWith('r1'), sellingPrice: price });
     open([using('b', 'Bravo', 2.4), using('recipe-r1', 'Own', 1.2), using('c', 'Charlie', 1.5), using('d', 'Delta', 3), using('e', 'Echo', 3.5)]);

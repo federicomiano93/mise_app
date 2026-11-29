@@ -1,5 +1,7 @@
 import { ChevronRight } from 'lucide-react';
+import { fcMoney, fcNumber } from '@mise/shared/fc-number';
 import { useT } from '../i18n/useT';
+import { useMoney } from '../session/useMoney';
 import styles from './CostFiguresPlaceholder.module.css';
 
 // THE EMPTY FRAME OF THE «FOOD COST» CARD while its figures load (the lazy chunk, then the cards' first copy): the same structure as the one-card
@@ -10,13 +12,18 @@ import styles from './CostFiguresPlaceholder.module.css';
 // Its metrics are copied in CostFiguresPlaceholder.module.css, which must stay in step with RecipeCostFigures.module.css.
 export function CostFiguresPlaceholder() {
   const { t } = useT();
+  const money = useMoney();
+  // ⚠️ THE HIDDEN VALUES ARE AS WIDE AS REAL ONES (the venue's own layout, through the same shared formatters as the real card): the first line
+  // «Food cost 5,71% On target» wraps to two lines in the narrow split view exactly when the real one does, so the heights match there too.
+  const pct = `${fcNumber(88.88, money)}%`;
+  const price = fcMoney(88.88, money);
   return (
     <div className={styles.card} aria-busy="true">
       <div className={styles.content} aria-hidden="true">
         <span className={styles.lines}>
           <span className={styles.line}>
             <span className={styles.label}>{t('fc.foodCost')}</span>
-            <span className={styles.value}>—</span>
+            <span className={styles.value}>{pct}</span>
             <span className={styles.light}>
               <span className={styles.dot} />
               {t('fc.onTarget')}
@@ -24,11 +31,11 @@ export function CostFiguresPlaceholder() {
           </span>
           <span className={styles.line}>
             <span className={styles.label}>{t('cat.fc.costPiece')}</span>
-            <span className={styles.value}>—</span>
+            <span className={styles.value}>{price}</span>
           </span>
           <span className={styles.line}>
             <span className={styles.label}>{t('fc.suggestedPrice')}</span>
-            <span className={styles.value}>—</span>
+            <span className={styles.value}>{price}</span>
           </span>
         </span>
         <span className={styles.open}>

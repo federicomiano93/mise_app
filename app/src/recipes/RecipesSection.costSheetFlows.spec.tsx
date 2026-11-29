@@ -262,13 +262,15 @@ describe('the sheet’s focus and scroll', () => {
   });
 });
 
-describe('«Create card» held until the server answers', () => {
-  it('⚠️ a tap made while it is held is dropped when a card turns out to exist, so a later delete opens nothing', async () => {
+describe('«Create card» is not offered before the server has answered', () => {
+  it('⚠️ a copy that says «no cards» shows no «Create card» while the server is silent, so a card that exists is never offered a second one', async () => {
     // A phone that has been here before: its copy says «no cards», the server has not answered yet.
     window.localStorage.setItem('foodcost-products', '[]');
-    const { user, food, router } = open('/recipes/r1', [], {}, held => { held.hold(); });
-    const create = await screen.findByRole('button', { name: 'Create card' }, LOAD);
-    await user.click(create);
+    const { food, router } = open('/recipes/r1', [], {}, held => { held.hold(); });
+    await screen.findByRole('heading', { level: 3, name: 'Food cost' }, LOAD);
+    await act(async () => { await new Promise(resolve => { setTimeout(resolve, 150); }); });
+    expect(screen.queryByRole('button', { name: 'Create card' })).not.toBeInTheDocument();
+    expect(screen.queryByText('No card yet')).not.toBeInTheDocument();
     food.products.set('hand-made-1', LOAF);
     await act(async () => { food.release(); });
     await screen.findByRole('button', { name: /Open$/ }, LOAD);

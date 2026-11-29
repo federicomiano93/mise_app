@@ -58,7 +58,7 @@ export function CostFigures({ recipeId, slot, onOpen, onCreate, openRef, placeho
 
 function Figures({ recipeId, onOpen, onCreate, openRef, placeholder }: Omit<CostFiguresProps, 'slot'>) {
   const { t } = useT();
-  const { products, productsLoaded, productsFromServer, tables } = useFoodcost();
+  const { products, productsLoaded, productsFromServer, recipesLoaded, recipesFromServer, ingredientsLoaded, tables } = useFoodcost();
   const cards = rankedCards(products, recipeId, tables);
   // «Create card» is held until the SERVER has said no card uses the recipe (or the wait is over: offline, a slow line): the copy may be a
   // partial one, and a second card for the recipe is what that answer prevents. A tap in the meantime is remembered and acted on.
@@ -74,7 +74,16 @@ function Figures({ recipeId, onOpen, onCreate, openRef, placeholder }: Omit<Cost
     onCreate();
   }, [wanted, mayCreate, cards.length, onCreate]);
 
-  if (!productsLoaded) return placeholder;
+  // ⚠️ NEVER A NEGATIVE STATE FROM A COPY NOBODY HAS CONFIRMED. The figures read the cards AND the recipes and ingredients they are made of; until
+  // all three have arrived the sums are not the real ones, so the placeholder stays. And a copy that is empty or partial (a first visit, a
+  // half-filled local database) would flash «No card yet» / «To complete» / «Incomplete» and then change its mind when the server answers,
+  // changing the card's height under the person's eyes. So a NEGATIVE result waits for the server's word (or the copy wait: offline it still ends on
+  // «No card yet» after about 1.2 s); a complete result from the copy is shown at once.
+  const answered = useCopyWait(productsFromServer && recipesFromServer);
+  if (!productsLoaded || !recipesLoaded || !ingredientsLoaded) return placeholder;
+  const lone = cards.length === 1 ? cards[0] : undefined;
+  const negative = cards.length === 0 || (lone !== undefined && (lone.figures.todo || lone.figures.partial));
+  if (negative && !answered) return placeholder;
   if (cards.length === 0) {
     return (
       <div className={styles.empty}>
