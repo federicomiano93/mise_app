@@ -45,6 +45,13 @@
   align-self: flex-start;
 }
 
+.fieldError {
+  margin: 0;
+  color: var(--danger-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
 .pair {
   display: flex;
   flex-wrap: wrap;

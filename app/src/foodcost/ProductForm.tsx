@@ -55,6 +55,7 @@ import {
   workingFrom, workingFromDraft,
 } from './productEditorModel';
 import type { NumberField, WeightField, Working, WorkingComponent } from './productEditorModel';
+import { clearDraft, labDraftKey } from './lab/labDraft';
 import { VatGuideDialog } from './VatGuideDialog';
 import { useProductExit } from './useProductExit';
 import shell from './ProductEditor.module.css';
@@ -131,7 +132,7 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
   const store = useFoodcostStore();
   const snap = useFoodcost();
   const cardCategories = useCardCategories();
-  const { canManage, location } = useSession();
+  const { canManage, location, locationId } = useSession();
   const money = useMoney();
   const say = useStatusMessage();
   const handBack = useHandBack();
@@ -616,6 +617,8 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
     }
     leaving.current = true;
     setDirtyBoth(false);
+    // A production left open for a card that is gone could never be resumed: drop it (sign-out and a venue switch ask about drafts).
+    clearDraft(labDraftKey(locationId ?? '', id));
     store.deleteProduct(id);
     say(t('fc.productDeleted'));
     afterDelete();
@@ -856,7 +859,9 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
             </ul>
           )}
           <MadeOfFoot product={costed} tables={snap.tables} />
-          <Button ref={addLineButton} className={styles.add} onPress={addLine}>
+          {/* A LASTING LINE, not only the status message that goes away: the red section says THAT something is missing, this says what. */}
+          {linesInvalid ? <p id={`${ids}-lines-error`} className={styles.fieldError}>{t('fc.pleaseAddARecipe')}</p> : null}
+          <Button ref={addLineButton} className={styles.add} onPress={addLine} aria-describedby={linesInvalid ? `${ids}-lines-error` : undefined}>
             {t('fc.addRecipeIngredientSemi')}
           </Button>
         </CardSection>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recipeCostEditAddress } from '@mise/shared/recipe-link';
+import { recipeCostCardAddress, recipeCostEditAddress } from '@mise/shared/recipe-link';
 import { costCardPath, costEditPath, costHistoryPath, costNewPath, costPath, ALLERGENS_PATH, HACCP_PATH, INGREDIENTS_PATH, NEW_PATH, PHOTO_PATH, RECIPES_PATH, SETTINGS_PATH, editPath, haccpPath, labelPath, mixPath, parseRecipesPath, recipePath, resolveRecipesPath, stepsPath } from './recipesPath';
 
 describe('the addresses of the Recipe catalogue', () => {
@@ -243,6 +243,12 @@ describe('the editor address a Food cost card opens', () => {
   it('is the sheet’s own, for every kind of id', () => {
     for (const [recipe, card] of [['r1', 'recipe-r1'], ['a b', 'x%y'], ['é', 'c-1'], ['r', 'cake-1']] as const) {
       expect(recipeCostEditAddress(recipe, card)).toBe(costEditPath(recipe, card));
+    }
+  });
+
+  it('and so is the address of its preview, where a lab draft is resumed', () => {
+    for (const [recipe, card] of [['r1', 'recipe-r1'], ['a b', 'x%y'], ['é', 'c-1'], ['r', 'cake-1']] as const) {
+      expect(recipeCostCardAddress(recipe, card)).toBe(costCardPath(recipe, card));
     }
   });
 });

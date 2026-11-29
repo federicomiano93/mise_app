@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { editorSource, recipe as costRecipe } from '../testing/foodcostEditorFixtures';
 import { entriesBehind, madeWith } from '../testing/recipeLinkHelpers';
 import { LOAD, MANAGER, product, renderFoodcost } from '../testing/renderFoodcost';
@@ -12,7 +12,7 @@ import { carriedCard, carryCard, forgetCarriedCard } from './foodcostReturn';
 
 beforeAll(async () => { await import('./FoodcostSection'); await import('../recipes/RecipesSection'); }, 60_000);
 beforeEach(() => { window.localStorage.clear(); forgetCarriedCard(); });
-afterEach(() => { vi.unstubAllGlobals(); window.localStorage.clear(); forgetCarriedCard(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); window.localStorage.clear(); forgetCarriedCard(); });
 
 const LOAF = product('hand-made-1', { name: 'Loaf', components: madeWith('r1') });
 const CARD = '/food-cost/product/hand-made-1';
@@ -30,6 +30,18 @@ async function openCard() {
   return { ...view, food };
 }
 
+// The list on a phone, with the one card on it.
+async function openList() {
+  const food = editorSource([LOAF], { recipes: [costRecipe('r1', { name: 'Focaccia' })] });
+  const view = renderFoodcost('/food-cost', {
+    source: food,
+    session: MANAGER,
+    data: { recipes: () => recipesWith([recipe('r1', { name: 'Focaccia' })]) },
+  });
+  await screen.findByRole('button', { name: /^Loaf/ }, LOAD);
+  return { ...view, food };
+}
+
 describe('«Edit in Recipes»', () => {
   it('opens that card’s editor inside the sheet over its recipe, with the card behind it', async () => {
     const { user, router } = await openCard();
@@ -39,6 +51,22 @@ describe('«Edit in Recipes»', () => {
     expect(await within(dialog).findByRole('textbox', { name: PRICE }, LOAD)).toBeInTheDocument();
     expect(router.state.location.state).toMatchObject({ fromFoodcostCard: true });
     expect(await entriesBehind(router)).toBe(1);
+  });
+
+  it('the recipe’s heading behind the sheet does not take the focus (only the recipe’s own address does)', async () => {
+    const { user } = await openCard();
+    // The dialog takes the focus after the heading would have, so the heading is caught being ASKED for it.
+    const asked: string[] = [];
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, ...args) {
+      if (this.tagName === 'H2') asked.push(this.textContent ?? '');
+      focus.apply(this, args);
+    });
+    await user.click(screen.getByRole('button', { name: 'Edit in Recipes' }));
+    await screen.findByRole('dialog', { name: 'Food cost of Focaccia' }, LOAD);
+    await screen.findByRole('heading', { level: 2, name: 'Focaccia', hidden: true }, LOAD);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    expect(asked).not.toContain('Focaccia');
   });
 
   it('⚠️ Save returns to THIS Food cost card, with the saved price, no entry added, and the focus on the button that was pressed', async () => {
@@ -52,7 +80,7 @@ describe('«Edit in Recipes»', () => {
     await user.click(within(await screen.findByRole('alertdialog', undefined, LOAD)).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => { expect(where(router)).toBe(CARD); });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD)).toBeInTheDocument();
+    await waitFor(() => { expect(screen.getByRole('heading', { level: 2, name: 'Loaf' })).toBeInTheDocument(); }, LOAD);
     expect(food.saved.some(write => write.kind === 'product')).toBe(true);
     await waitFor(() => { expect(screen.getByRole('button', { name: 'Edit in Recipes' })).toHaveFocus(); });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -97,6 +125,26 @@ describe('«Edit in Recipes»', () => {
   });
 });
 
+describe('a card deleted from the editor, opened from the list', () => {
+  it('⚠️ the phone path: list → card → «Edit in Recipes» → Delete: back on the list, «Product deleted.», its scroll kept and the focus on the page, not lost', async () => {
+    const { user, router, food } = await openList();
+    screen.getByRole('main').scrollTop = 180;
+    await user.click(screen.getByRole('button', { name: /^Loaf/ }));
+    await user.click(await screen.findByRole('button', { name: 'Open the card' }, LOAD));
+    await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
+    await user.click(screen.getByRole('button', { name: 'Edit in Recipes' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Food cost of Focaccia' }, LOAD);
+    await user.click(await within(dialog).findByRole('button', { name: 'Delete product' }, LOAD));
+    await user.click(within(await screen.findByRole('alertdialog', undefined, LOAD)).getByRole('button', { name: 'Delete' }));
+
+    await waitFor(() => { expect(where(router)).toBe('/food-cost'); }, LOAD);
+    expect(await screen.findByText('Product deleted.', undefined, LOAD)).toBeInTheDocument();
+    expect(food.products.has('hand-made-1')).toBe(false);
+    await waitFor(() => { expect(screen.getByRole('main').scrollTop).toBe(180); });
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Suggested prices' })).toHaveFocus(); });
+  });
+});
+
 describe('«Open the recipe»', () => {
   it('opens the recipe, and the recipe’s Back returns to THIS card, the focus on the button', async () => {
     const { user, router } = await openCard();
@@ -107,17 +155,29 @@ describe('«Open the recipe»', () => {
 
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await waitFor(() => { expect(where(router)).toBe(CARD); });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD)).toBeInTheDocument();
+    await waitFor(() => { expect(screen.getByRole('heading', { level: 2, name: 'Loaf' })).toBeInTheDocument(); }, LOAD);
     await waitFor(() => { expect(screen.getByRole('button', { name: 'Open the recipe' })).toHaveFocus(); });
     expect(await entriesBehind(router)).toBe(0);
   });
 
-  it('with the card typed as an address (nothing behind it), Back from the recipe still goes back to the card', async () => {
-    const { user, router } = await openCard();
+  it('⚠️ the whole phone path: list → card → «Open the recipe» → the recipe’s Back → the card → the app’s Back → the list, at its scroll', async () => {
+    const { user, router } = await openList();
+    screen.getByRole('main').scrollTop = 180;
+    await user.click(screen.getByRole('button', { name: /^Loaf/ }));
+    await user.click(await screen.findByRole('button', { name: 'Open the card' }, LOAD));
+    await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
     await user.click(screen.getByRole('button', { name: 'Open the recipe' }));
     await screen.findByRole('heading', { level: 2, name: 'Focaccia' }, LOAD);
+
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await waitFor(() => { expect(where(router)).toBe(CARD); });
+    await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Open the recipe' })).toHaveFocus(); });
+
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => { expect(where(router)).toBe('/food-cost'); });
+    await waitFor(() => { expect(screen.getByRole('main').scrollTop).toBe(180); });
+    expect(screen.getByRole('button', { name: /^Loaf/ })).toHaveFocus();
   });
 });
 
@@ -151,6 +211,31 @@ describe('what is carried across, and what is not', () => {
     expect(food.products.size).toBe(1);
     expect(screen.getByRole('main').scrollTop).toBe(0);
     await waitFor(() => { expect(carriedCard()).toBeNull(); });
+  });
+
+  it('⚠️ the recipe deleted while the person was away: the card comes back an orphan, and the focus goes to its title, not to the page', async () => {
+    const { user, router, food } = await openCard();
+    await user.click(screen.getByRole('button', { name: 'Open the recipe' }));
+    await screen.findByRole('heading', { level: 2, name: 'Focaccia' }, LOAD);
+    food.recipes.delete('r1');
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await waitFor(() => { expect(where(router)).toBe(CARD); });
+    expect(await screen.findByText('No recipe', undefined, LOAD)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Open the recipe' })).not.toBeInTheDocument();
+    await waitFor(() => { expect(screen.getByRole('heading', { level: 2, name: 'Loaf' })).toHaveFocus(); });
+  });
+
+  it('⚠️ a place left pending (the person left the card before it drew) is not handed to the same card opened again', async () => {
+    carryCard({ id: 'hand-made-1', opener: 'edit', area: 300, detail: null, list: null });
+    const food = editorSource([LOAF], { recipes: [costRecipe('r1', { name: 'Focaccia' })] });
+    food.hold();
+    const { router } = renderFoodcost(CARD, { source: food, session: MANAGER, data: { recipes: () => recipesWith([recipe('r1', { name: 'Focaccia' })]) } });
+    await act(async () => { await router.navigate('/food-cost'); });
+    await act(async () => { await router.navigate(CARD); });
+    act(() => { food.release(); });
+    await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
+    expect(screen.getByRole('main').scrollTop).toBe(0);
+    expect(screen.getByRole('button', { name: 'Edit in Recipes' })).not.toHaveFocus();
   });
 
   it('⚠️ a card deleted on another phone while the person was away: back on the list, «Product deleted.», never a dead end', async () => {

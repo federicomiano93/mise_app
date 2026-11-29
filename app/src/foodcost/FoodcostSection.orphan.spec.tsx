@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { addAnchor, anchoredSource, editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
 import { madeWith } from '../testing/recipeLinkHelpers';
 import { bareProduct, EMPLOYEE, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
@@ -47,7 +47,7 @@ describe('Save needs a recipe line', () => {
     await intoForm(user);
     await user.type(screen.getByRole('combobox', { name: 'Name' }), 'Cornetto');
     await user.click(screen.getByRole('button', { name: 'Save' }));
-    await screen.findByText('Add at least one recipe');
+    await within(made()).findByText('Add at least one recipe');
 
     await addAnchor(user);
     await waitFor(() => { expect(made()).not.toHaveAttribute('data-invalid'); });
@@ -62,7 +62,7 @@ describe('Save needs a recipe line', () => {
     await intoForm(user);
     await user.type(screen.getByRole('combobox', { name: 'Nome' }), 'Cornetto');
     await user.click(screen.getByRole('button', { name: 'Salva' }));
-    expect(await screen.findByText('Serve almeno una ricetta')).toBeInTheDocument();
+    expect(await within(screen.getByRole('region', { name: 'Composto da' })).findByText('Serve almeno una ricetta')).toBeInTheDocument();
     expect(fake.saved).toEqual([]);
   });
 
@@ -102,6 +102,31 @@ describe('an orphan in Food cost', () => {
     expect(await screen.findByText('Product deleted.')).toBeInTheDocument();
     expect(fake.products.has('Rame')).toBe(false);
     expect(router.state.location.pathname).toBe('/food-cost');
+  });
+
+  it('says «No recipe» and offers Delete only on the SERVER’s word: not on an empty local copy, not after the recipes stream died', async () => {
+    const fake = editorSource([ORPHAN]);
+    fake.holdRecipes([]);
+    renderFoodcost('/food-cost/product/Rame', { source: fake });
+    expect(await screen.findByRole('heading', { name: 'Rame' }, LOAD)).toBeInTheDocument();
+    expect(screen.queryByText('No recipe')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete product' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit in Recipes' })).not.toBeInTheDocument();
+
+    act(() => { fake.failRecipes(); });
+    expect(screen.queryByText('No recipe')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete product' })).not.toBeInTheDocument();
+  });
+
+  it('…and the server then answering with no recipe for it makes it an orphan: the band and Delete appear', async () => {
+    const fake = editorSource([ORPHAN]);
+    fake.holdRecipes([]);
+    renderFoodcost('/food-cost/product/Rame', { source: fake });
+    await screen.findByRole('heading', { name: 'Rame' }, LOAD);
+    expect(screen.queryByText('No recipe')).not.toBeInTheDocument();
+    act(() => { fake.releaseRecipes(); });
+    expect(await screen.findByText('No recipe', undefined, LOAD)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete product' })).toBeInTheDocument();
   });
 
   it('an employee sees «No recipe», no pencil and no Delete', async () => {

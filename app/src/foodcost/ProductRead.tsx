@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router';
 import { cardsUsing, currentProduct, labourBatchCost, productionCost, totalLabourBatchCost } from '@mise/shared/foodcost-model';
 import type { CostTables, Product } from '@mise/shared/foodcost-model';
 import { countryOf } from '@mise/shared/market';
-import { FROM_FOODCOST_CARD, recipeAddress, recipeCostEditAddress } from '@mise/shared/recipe-link';
+import { FROM_FOODCOST_CARD, recipeAddress, recipeCostCardAddress, recipeCostEditAddress } from '@mise/shared/recipe-link';
 import { useT } from '../i18n/useT';
 import { KEEP_FOCUS } from '../shell/Page';
 import { useSession } from '../session/SessionContext';
@@ -19,6 +19,7 @@ import { useFoodcostReturn } from './foodcostReturn';
 import type { CardOpener } from './foodcostReturn';
 import { useOpenBelow, useProductRoutes } from './productRoutes';
 import { LabEntry } from './lab/LabEntry';
+import { clearDraft, labDraftKey } from './lab/labDraft';
 import { LabMode } from './lab/LabMode';
 import { PerKgBlock } from './PerKgBlock';
 import { SemiCostBlock, UsedInBlock } from './SemiSections';
@@ -86,7 +87,7 @@ export function ProductRead({ id, product: stored, gone, titleRef, onEdit, editW
   const store = useFoodcostStore();
   const snap = useFoodcost();
   const cardCategories = useCardCategories();
-  const { canManage, location } = useSession();
+  const { canManage, location, locationId } = useSession();
   const say = useStatusMessage();
   const [confirm, confirmDialog] = useConfirm();
   // Lab mode on screen (Food cost plan step 5). It opens from the SAVED product, so the read view — which holds no edits — is its only door.
@@ -141,12 +142,14 @@ export function ProductRead({ id, product: stored, gone, titleRef, onEdit, editW
   const foodcostReturn = useFoodcostReturn();
   const editAddress = bookRecipe === null ? null : recipeCostEditAddress(bookRecipe, id);
   const recipeLink = bookRecipe === null ? null : recipeAddress(bookRecipe);
+  // A production left open on this tablet (a lab draft) is resumed in the Ricettario's sheet of this card, where lab mode lives.
+  const labAddress = bookRecipe === null ? null : recipeCostCardAddress(bookRecipe, id);
   const openBook = (opener: CardOpener, to: string) => {
     foodcostReturn.remember(id, opener);
     void navigate(to, { state: { ...KEEP_FOCUS, ...FROM_FOODCOST_CARD } });
   };
   // The card is drawn: scroll and focus go back to where the person left them, once (a no-op unless they come back from the Ricettario).
-  useLayoutEffect(() => { foodcostReturn.arrived(id); }, [foodcostReturn, id]);
+  useLayoutEffect(() => { foodcostReturn.arrived(id, () => document.getElementById(titleId)); }, [foodcostReturn, id, titleId]);
   const bookLinks = !viewOnly || (editAddress === null && recipeLink === null) ? null : (
     <div className={shell.bookLinks}>
       {editAddress === null ? null : (
@@ -180,6 +183,8 @@ export function ProductRead({ id, product: stored, gone, titleRef, onEdit, editW
       asking.current = false;
     }
     leaving.current = true;
+    // A production left open for a card that is gone could never be resumed: drop it, or sign-out and a venue switch would ask about it.
+    clearDraft(labDraftKey(locationId ?? '', id));
     store.deleteProduct(id);
     say(t('fc.productDeleted'));
     leave();
@@ -236,6 +241,16 @@ export function ProductRead({ id, product: stored, gone, titleRef, onEdit, editW
         {semiCard ? null : <ProductSummary product={product} tables={snap.tables} />}
         {bookLinks}
         {cakeHref === null && !orphan && !viewOnly ? <LabEntry productId={id} held={waitNote} onHeld={() => say(waitNote)} onOpen={() => { setLabOpen(true); }} /> : null}
+        {viewOnly && labAddress !== null ? (
+          <LabEntry
+            productId={id}
+            held=""
+            onHeld={() => undefined}
+            viewOnly
+            resumeRef={node => { foodcostReturn.register('lab', node); }}
+            onOpen={() => { openBook('lab', labAddress); }}
+          />
+        ) : null}
         <CardSection title={t('fc.section.product')} help={t('fc.help.prod')}>
           <ReadProduct product={product} working={working} category={cardCategories.wordOf(product)} />
         </CardSection>

@@ -52,11 +52,41 @@ describe('lab mode after step B2', () => {
     expect(within(dialog).getByRole('button', { name: 'Resume' })).toBeInTheDocument();
   });
 
-  it('Food cost’s own card has neither the door nor the banner, even with a production left open', async () => {
-    openProduction();
+  it('Food cost’s own card has no door to start a production and no way to give one up', async () => {
     renderFoodcost('/food-cost/product/hand-made-1', { source: food(), session: MANAGER });
     await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
     expect(screen.queryByRole('button', { name: 'Produce in the lab' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+  });
+
+  it('⚠️ with a production left open it tells so, with «Resume», which opens the card in the Ricettario’s sheet — lab mode is never opened inside Food cost', async () => {
+    openProduction();
+    const { user, router } = renderFoodcost('/food-cost/product/hand-made-1', { source: food(), session: MANAGER, data: { recipes: () => recipesWith([recipe('r1', { name: 'Focaccia' })]) } });
+    await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
+    expect(screen.queryByRole('button', { name: 'Produce in the lab' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel production' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    expect(router.state.location.pathname).toBe('/recipes/r1/cost/hand-made-1');
+    expect(router.state.location.state).toMatchObject({ fromFoodcostCard: true });
+    const dialog = await screen.findByRole('dialog', { name: 'Food cost of Focaccia' }, LOAD);
+    expect(await within(dialog).findByRole('button', { name: 'Resume' }, LOAD)).toBeInTheDocument();
+  });
+
+  it('an orphan card (no recipe to resume it in) shows no banner', async () => {
+    openProduction();
+    renderFoodcost('/food-cost/product/hand-made-1', { source: editorSource([product('hand-made-1', { name: 'Loaf', components: madeWith('gone'), model: 3 })]), session: MANAGER });
+    await screen.findByText('No recipe', undefined, LOAD);
+    expect(screen.queryByRole('button', { name: 'Resume' })).not.toBeInTheDocument();
+  });
+
+  it('⚠️ deleting an orphan card drops its open production too, so a sign-out is not asked about a draft nobody can reach', async () => {
+    openProduction();
+    const { user } = renderFoodcost('/food-cost/product/hand-made-1', { source: editorSource([product('hand-made-1', { name: 'Loaf', components: madeWith('gone'), model: 3 })]), session: MANAGER });
+    await screen.findByText('No recipe', undefined, LOAD);
+    expect(window.localStorage.getItem(labDraftKey('bakery', 'hand-made-1'))).not.toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Delete product' }));
+    await user.click(within(await screen.findByRole('alertdialog', undefined, LOAD)).getByRole('button', { name: 'Delete' }));
+    await screen.findByText('Product deleted.', undefined, LOAD);
+    expect(window.localStorage.getItem(labDraftKey('bakery', 'hand-made-1'))).toBeNull();
   });
 });

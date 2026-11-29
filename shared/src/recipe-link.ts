@@ -92,6 +92,13 @@ export function recipeCostEditAddress(recipeId: unknown, cardId: unknown): strin
   return recipe && card && card !== 'new' && card !== 'history' ? `/recipes/${encodeURIComponent(recipe)}/cost/${encodeURIComponent(card)}/edit` : null;
 }
 
+// The PREVIEW of Food cost card `cardId` inside the Food cost sheet of recipe `recipeId` (where the card's lab draft is resumed), or null for an id
+// that cannot be one. Spelled here for the same reason as the editor's; recipesPath.spec.ts pins it against `costCardPath`.
+export function recipeCostCardAddress(recipeId: unknown, cardId: unknown): string | null {
+  const edit = recipeCostEditAddress(recipeId, cardId);
+  return edit === null ? null : edit.slice(0, -'/edit'.length);
+}
+
 // A recipe row's «Order» (Federico, 7 Nov 2026): that ingredient's supplier screen in Orders, with the recipe to go back to and the
 // ingredient whose quantity box takes the focus. Null when any of the three ids cannot be one, never half of the longer address.
 // ⚠️ THE SUPPLIER IS THE ONE THE RECIPE'S OWN COPY OF THE INGREDIENT NAMES; Orders re-checks that the ingredient is on that

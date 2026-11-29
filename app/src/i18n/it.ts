@@ -1683,7 +1683,6 @@ export const it: Messages = {
   'cat.linkedToCalculator': '“{name}” collegata al Calcolatore.',
   'cat.nowFollowedByCalculator': '“{name}” già nel Calcolatore: ora la segue.',
   'cat.itIsLinkedToCalculator': ' Il Calcolatore la usa: dopo, quella scheda non potrà più calcolare finché non le scegli un’altra ricetta.',
-  // Step 3d-7, for Food cost’s side of the recipe link (slice B).
   'fc.fromBook.failed': { one: '{n} scheda non è stata creata: serve la connessione a internet. Riprova quando sei online.', other: '{n} schede non sono state create: serve la connessione a internet. Riprova quando sei online.' },
   'recipes.notFound': 'Questa ricetta non esiste più.',
   'recipes.allergensChecking': 'Sto controllando gli allergeni…',

@@ -154,6 +154,14 @@ describe('what a Food cost card hands the Ricettario (step B2)', () => {
     expect(ported.recipeCostEditAddress('a b', 'c%d')).toBe('/recipes/a%20b/cost/c%25d/edit');
   });
 
+  test('the sheet address of a card inside its recipe: the editor’s address without its last step, null where that has none', () => {
+    expect(ported.recipeCostCardAddress('r1', 'recipe-r1')).toBe('/recipes/r1/cost/recipe-r1');
+    expect(ported.recipeCostCardAddress('a b', 'c%d')).toBe('/recipes/a%20b/cost/c%25d');
+    expect(ported.recipeCostCardAddress('r', 'new')).toBe(null);
+    expect(ported.recipeCostCardAddress('r', 'history')).toBe(null);
+    expect(ported.recipeCostCardAddress('', 'c')).toBe(null);
+  });
+
   test('an id that cannot be one, or a reserved word, gives no address', () => {
     for (const bad of [null, undefined, '', '  ', 'a/b']) {
       expect(ported.recipeCostEditAddress(bad, 'c'), String(bad)).toBe(null);
@@ -167,7 +175,7 @@ describe('what a Food cost card hands the Ricettario (step B2)', () => {
 describe('the port against the original', () => {
   const LEFT_OUT = ['recipeHash', 'foodCostHref', 'recipeHref', 'recipeSpotFromHash', 'ordersHref', 'ordersIngredientHref',
     'catalogueOriginFromHash', 'orderIngredientFromHash'];
-  const ADDED = ['FROM_RECIPE_LINK', 'FROM_FOODCOST_CARD', 'cameFromFoodcostCard', 'recipeCostEditAddress', 'ingredientCardAddress', 'ordersForIngredientPath', 'recipeAddress', 'recipeIdParam'];
+  const ADDED = ['FROM_RECIPE_LINK', 'FROM_FOODCOST_CARD', 'cameFromFoodcostCard', 'recipeCostEditAddress', 'recipeCostCardAddress', 'ingredientCardAddress', 'ordersForIngredientPath', 'recipeAddress', 'recipeIdParam'];
   const original = legacyJs as unknown as Record<string, unknown>;
   const port = ported as unknown as Record<string, unknown>;
   const shared = Object.keys(original).filter(name => !LEFT_OUT.includes(name)).sort();

@@ -19,7 +19,7 @@ import { StepsEditorScreen } from './StepsEditorScreen';
 import { useRecipes } from './RecipesContext';
 import { RecipeView } from './RecipeView';
 import { cameFromGap, cameFromList, cameFromRecipe, cameFromSheet, ingredientRowOf, useLeave } from './recipesNav';
-import { RECIPES_PATH, recipePath } from './recipesPath';
+import { RECIPES_PATH, parseRecipesPath, recipePath } from './recipesPath';
 import type { ShownView } from './recipesPath';
 import { ALLERGENS_OPENER, HACCP_OPENER, INGREDIENTS_OPENER, SETTINGS_OPENER, recipeOpener, sheetOpener, useHandBack } from './handBack';
 import { useRecipeDeletions } from './recipeDeletions';
@@ -173,7 +173,7 @@ function Prompt() {
 function RecipeScreen({ id, label }: { id: string; label: boolean }) {
   const navigate = useNavigate();
   const { t } = useT();
-  const { state } = useLocation();
+  const { state, pathname } = useLocation();
   const handBack = useHandBack();
   const recipeReturn = useRecipeReturn();
   const say = useStatusMessage();
@@ -235,7 +235,11 @@ function RecipeScreen({ id, label }: { id: string; label: boolean }) {
     if (!shown) return;
     // Back from the label: the card has put the focus on «Make a label», where the person left (recipeReturn.ts).
     if (!label && recipeReturn.wasDelivered()) return;
-    if (label ? cameFromRecipe(state) && navigationType !== 'POP' : cameFromList(state) || cameFromFoodcostCard(state)) title.current?.focus();
+    // ⚠️ A FOOD COST CARD'S marker also rides on the Food cost sheet and its editor, which stay mounted OVER this recipe: the heading behind
+    // a sheet takes no focus — only the recipe's own address does.
+    const here = parseRecipesPath(pathname.slice(RECIPES_PATH.length));
+    const atRecipe = here.kind === 'recipe' && here.id === id;
+    if (label ? cameFromRecipe(state) && navigationType !== 'POP' : cameFromList(state) || (cameFromFoodcostCard(state) && atRecipe)) title.current?.focus();
   }, [shown]);
   // A sub-recipe opened from a gap replaces the recipe on THIS same screen (the effect above ran once, for the first), so its title takes
   // the focus here. Not on Back (POP): the parent's gap row is owed it.

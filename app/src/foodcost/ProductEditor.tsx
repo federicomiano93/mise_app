@@ -87,9 +87,9 @@ export function ProductEditor({ id, newCard, focusTitle, form, viewOnly = false 
   // that there is none, or the deadline. A recipe still missing then is a plain empty new product.
   // ⚠️ AN ORPHAN (step B2): a card none of whose recipes exists any more. Nowhere could it still be edited, so Food cost shows it READ-ONLY
   // with «Delete» (managers): no form, no pencil, no lab mode. `orphanHere` (the phone's copy of the recipes) also keeps it from opening
-  // as a form before the server has answered; `orphan` (the server's word, or a recipes stream that died) is what the screen SAYS.
+  // as a form before the server has answered; `orphan` (the SERVER's word alone: a copy that lacks a recipe, or a stream that died, proves nothing) is what the screen SAYS and offers Delete on.
   const orphanHere = viewOnly && product !== null && cakeHref === null && recipesLoaded && isOrphanCard(product, recipes);
-  const orphan = orphanHere && (recipesFromServer || recipesFailed);
+  const orphan = orphanHere && recipesFromServer;
 
   const draftFor = id === null ? newCard?.recipeId ?? null : null;
   const recipeHere = draftFor !== null && recipes[draftFor] !== undefined;

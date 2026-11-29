@@ -9,7 +9,7 @@ import { createContext, useContext } from 'react';
 // the section opens on is the very card it was written for — anything else forgets it.
 
 // Which button of the card was pressed.
-export type CardOpener = 'edit' | 'recipe';
+export type CardOpener = 'edit' | 'recipe' | 'lab';
 
 export interface CardPlace {
   readonly id: string;
@@ -34,8 +34,10 @@ export interface FoodcostReturn {
   register(opener: CardOpener, node: HTMLElement | null): void;
   // Is the card `id` the one the person is coming back to?
   returningTo(id: string | null): boolean;
-  // The card is drawn: put the scroll back and hand the focus to the button that was pressed — once.
-  arrived(id: string): void;
+  // The card is drawn: put the scroll back and hand the focus to the button that was pressed — once. When that button is not there any more
+  // (the recipe was deleted in the Ricettario: the card is now an orphan, or waits to be one) the focus goes to `fallback`, the card's title,
+  // never to the page.
+  arrived(id: string, fallback?: () => HTMLElement | null): void;
 }
 
 const NOTHING: FoodcostReturn = {

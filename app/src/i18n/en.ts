@@ -1799,8 +1799,6 @@ export const en = {
   'cat.linkedToCalculator': '“{name}” linked to the Calculator.',
   'cat.nowFollowedByCalculator': '“{name}” was already in the Calculator: it now follows this recipe.',
   'cat.itIsLinkedToCalculator': ' The Calculator uses it: afterwards that tab cannot calculate until you pick another recipe for it.',
-  // Step 3d-7, for Food cost’s side of the recipe link (slice B).
-  // Products made from the recipe book (item 29; the current app's wording, 28 Oct 2026).
   'fc.fromBook.failed': { one: '{n} product was not created: this needs an internet connection. Try again when you are online.', other: '{n} products were not created: this needs an internet connection. Try again when you are online.' },
   // New in Mise 2: a recipe's address whose recipe is not among the venue's recipes (the current app has no addresses).
   'recipes.notFound': 'This recipe no longer exists.',

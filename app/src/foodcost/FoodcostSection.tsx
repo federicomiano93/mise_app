@@ -214,6 +214,12 @@ function FoodcostLayout({ view }: { view: ShownView }) {
   });
   const pendingReturn = useRef(comingBack);
   useEffect(() => { forgetCarriedCard(); }, []);
+  // ⚠️ A PLACE LEFT PENDING: the person left the card (or opened another) before it drew — nothing is owed to it any more, and the next
+  // card drawn must not be handed a scroll and a focus written for this one.
+  const openCardId = view.kind === 'product' ? view.id : null;
+  useEffect(() => {
+    if (pendingReturn.current !== null && pendingReturn.current.id !== openCardId) pendingReturn.current = null;
+  }, [openCardId]);
   const openerButtons = useRef(new Map<CardOpener, HTMLElement>());
   const cardReturn = useMemo<FoodcostReturn>(() => ({
     remember(id, opener) {
@@ -224,7 +230,7 @@ function FoodcostLayout({ view }: { view: ShownView }) {
       else openerButtons.current.delete(opener);
     },
     returningTo: id => pendingReturn.current !== null && pendingReturn.current.id === id,
-    arrived(id) {
+    arrived(id, fallback) {
       const place = pendingReturn.current;
       if (place === null || place.id !== id) return;
       pendingReturn.current = null;
@@ -238,7 +244,7 @@ function FoodcostLayout({ view }: { view: ShownView }) {
       requestAnimationFrame(restore);
       // The list behind the card on a phone comes back to where it was when the card was opened.
       listTop.current = place.list;
-      openerButtons.current.get(place.opener)?.focus({ preventScroll: true });
+      (openerButtons.current.get(place.opener) ?? fallback?.() ?? null)?.focus({ preventScroll: true });
     },
   }), [scrollArea]);
 
