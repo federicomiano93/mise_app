@@ -924,7 +924,7 @@ service cloud.firestore {
                'unitWeightKg', 'priceUpdatedAt',
                'allergens', 'mayContain', 'allergensCheckedAt', 'nutrition',
                'packIngredients', 'packUnit', 'packCount', 'supplierCode', 'supplierCodes',
-               'invoiceName'
+               'invoiceName', 'sheetStatus'
              ])
           // The supplier's own article code for this item (3 Oct 2026, invoice import): how next
           // month's invoice line finds the same ingredient even when its description changes.
@@ -1069,7 +1069,14 @@ service cloud.firestore {
           && (!('packIngredients' in request.resource.data)
               || request.resource.data.packIngredients == null
               || (request.resource.data.packIngredients is string
-                  && request.resource.data.packIngredients.size() <= 4000));
+                  && request.resource.data.packIngredients.size() <= 4000))
+          // Where the ingredient's technical sheet stands (29 Nov 2026, the owner's ask): 'waiting'
+          // = the supplier's sheet is still to come, 'verify' = the pack text was read from a photo or
+          // a translation and must be checked on the original. A REMINDER ONLY: it never declares
+          // anything and never stands in for allergensCheckedAt. Closed list; null clears it.
+          && (!('sheetStatus' in request.resource.data)
+              || request.resource.data.sheetStatus == null
+              || request.resource.data.sheetStatus in ['waiting', 'verify']);
 
         // OWNER ONLY, and this is the one that costs the most to undo: recipe
         // rows link to it, Food Cost prices through it, and its allergen

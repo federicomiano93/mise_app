@@ -303,6 +303,18 @@ async function ingredients() {
   await expectAllowed('Deactivate a pre-v1.10.0 ingredient (no brand, no weight)',
     () => mergeWrite('locations/main/ingredients/ING_LEGACY', { active: false, bakery: 'main' }));
 
+  // The technical-sheet reminder (29 Nov 2026): two values and null, nothing else.
+  await expectAllowed('mark an ingredient as waiting for its technical sheet', () =>
+    mergeWrite('locations/main/ingredients/ING_MODERN', { sheetStatus: 'waiting', bakery: 'main' }));
+  await expectAllowed('mark an ingredient as to verify on the original', () =>
+    mergeWrite('locations/main/ingredients/ING_MODERN', { sheetStatus: 'verify', bakery: 'main' }));
+  await expectAllowed('clear the technical-sheet reminder', () =>
+    mergeWrite('locations/main/ingredients/ING_MODERN', { sheetStatus: null, bakery: 'main' }));
+  await expectDenied('an unknown technical-sheet state',
+    () => mergeWrite('locations/main/ingredients/ING_MODERN', { sheetStatus: 'done', bakery: 'main' }));
+  await expectDenied('a technical-sheet state that is not a string',
+    () => mergeWrite('locations/main/ingredients/ING_MODERN', { sheetStatus: true, bakery: 'main' }));
+
   await expectAllowed('save the whole ingredient form', () =>
     mergeWrite('locations/main/ingredients/ING_MODERN', {
       name: 'Bacon', supplierId: 'SUP_MODERN', brand: 'Galbani', weight: '2.27kg',
