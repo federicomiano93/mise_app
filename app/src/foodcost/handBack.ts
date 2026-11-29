@@ -15,7 +15,6 @@ import { createContext, useContext, useMemo, useRef } from 'react';
 // The names the openers register under.
 export const NEW_OPENER = 'new';
 export const SETTINGS_OPENER = 'settings';
-export const FROM_BOOK_OPENER = 'from-book';
 const PRODUCT_PREFIX = 'product:';
 export const productOpener = (id: string): string => `${PRODUCT_PREFIX}${id}`;
 // «Suggested prices» and its rows: apart from the list's own rows, which stay mounted (hidden) behind it.

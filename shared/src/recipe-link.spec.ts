@@ -102,26 +102,19 @@ describe('the new builders and the parameter reader (Mise 2 only)', () => {
     }
   });
 
-  test('a recipe\'s Food cost and its own address, with the id encoded', () => {
-    expect(ported.foodCostForRecipePath('abc123')).toBe('/food-cost?recipe=abc123');
+  test('a recipe’s own address, with the id encoded', () => {
     expect(ported.recipeAddress('abc123')).toBe('/recipes/abc123');
-    expect(ported.foodCostForRecipePath('a b%c')).toBe('/food-cost?recipe=a%20b%25c');
     expect(ported.recipeAddress('a b%c')).toBe('/recipes/a%20b%25c');
-    expect(ported.foodCostForRecipePath('crème#1&x=2')).toBe(`/food-cost?recipe=${encodeURIComponent('crème#1&x=2')}`);
   });
 
   test('an id that cannot be a document id gives no address', () => {
     for (const bad of ['', '   ', 'a/b', 'x'.repeat(201), null, undefined]) {
-      expect(ported.foodCostForRecipePath(bad), String(bad)).toBe(null);
       expect(ported.recipeAddress(bad), String(bad)).toBe(null);
     }
-    expect(ported.foodCostForRecipePath('x'.repeat(200))).toBe(`/food-cost?recipe=${'x'.repeat(200)}`);
   });
 
   test('an id survives the trip, whatever it contains', () => {
     for (const id of ['abc123', 'a b&c=d', 'crème#1', '100%', 'x'.repeat(200)]) {
-      const path = ported.foodCostForRecipePath(id) as string;
-      expect(ported.recipeIdParam(path.slice(path.indexOf('?')), 'recipe'), id).toBe(id);
       expect(decodeURIComponent((ported.recipeAddress(id) as string).split('/')[2] as string), id).toBe(id);
     }
   });
@@ -174,7 +167,7 @@ describe('what a Food cost card hands the Ricettario (step B2)', () => {
 describe('the port against the original', () => {
   const LEFT_OUT = ['recipeHash', 'foodCostHref', 'recipeHref', 'recipeSpotFromHash', 'ordersHref', 'ordersIngredientHref',
     'catalogueOriginFromHash', 'orderIngredientFromHash'];
-  const ADDED = ['FROM_RECIPE_LINK', 'FROM_FOODCOST_CARD', 'cameFromFoodcostCard', 'recipeCostEditAddress', 'ingredientCardAddress', 'foodCostForRecipePath', 'ordersForIngredientPath', 'recipeAddress', 'recipeIdParam'];
+  const ADDED = ['FROM_RECIPE_LINK', 'FROM_FOODCOST_CARD', 'cameFromFoodcostCard', 'recipeCostEditAddress', 'ingredientCardAddress', 'ordersForIngredientPath', 'recipeAddress', 'recipeIdParam'];
   const original = legacyJs as unknown as Record<string, unknown>;
   const port = ported as unknown as Record<string, unknown>;
   const shared = Object.keys(original).filter(name => !LEFT_OUT.includes(name)).sort();
