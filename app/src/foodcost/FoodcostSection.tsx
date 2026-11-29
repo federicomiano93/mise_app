@@ -235,7 +235,10 @@ function FoodcostLayout({ view }: { view: ShownView }) {
       if (place === null || place.id !== id) return;
       pendingReturn.current = null;
       // The shell resets its scroll area at the section's entry, in an effect that may run after this one: the place is put back twice.
+      // ⚠️ ONLY WHILE A CARD IS STILL SHOWN: a card found deleted leaves for the list at once, and the second put-back (the card's scroll,
+      // 0 when it was opened from the top) would land on the list after the list's own restore and send it to the top.
       const restore = () => {
+        if (shown.current !== null && shown.current.kind !== 'product') return;
         const area = scrollArea();
         if (area !== null && place.area !== null) area.scrollTop = place.area;
         if (detail.current !== null && place.detail !== null) detail.current.scrollTop = place.detail;
