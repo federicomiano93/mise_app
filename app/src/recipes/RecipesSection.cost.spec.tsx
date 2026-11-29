@@ -133,10 +133,10 @@ describe('the gate', () => {
 });
 
 describe('the listeners', () => {
-  it('⚠️ ONE set of listeners for the whole visit: made when a cost screen is first shown, kept through the trips, never doubled', async () => {
+  it('⚠️ ONE set of listeners for the whole visit: made when a recipe page first shows its card, kept through the trips, never doubled', async () => {
     const { food, router } = open([], { entries: ['/recipes/r1'] });
     await screen.findByRole('heading', { level: 3, name: 'Ingredients' }, LOAD);
-    expect(food.watchProducts).not.toHaveBeenCalled();
+    await waitFor(() => { expect(food.watchProducts).toHaveBeenCalledTimes(1); }, LOAD);
     await act(async () => { await router.navigate('/recipes/r1/cost', { state: FROM_RECIPE }); });
     await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
     expect(food.watchProducts).toHaveBeenCalledTimes(1);
@@ -156,12 +156,12 @@ describe('⚠️ the trip from the recipe’s «Food cost» button and back', ()
     const area = screen.getByRole('main');
     Object.defineProperty(area, 'scrollTop', { value: 0, writable: true });
     area.scrollTop = 240;
-    await user.click(within(area).getByRole('button', { name: 'Food cost' }));
+    await user.click(await within(area).findByRole('button', { name: /Open$/ }, LOAD));
     await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
     expect(where(router)).toBe('/recipes/r1/cost');
     await user.click(screen.getAllByRole('button', { name: 'Back' }).at(-1)!);
     await waitFor(() => { expect(where(router)).toBe('/recipes/r1'); });
-    const door = await within(area).findByRole('button', { name: 'Food cost' }, LOAD);
+    const door = await within(area).findByRole('button', { name: /Open$/ }, LOAD);
     await waitFor(() => { expect(door).toHaveFocus(); });
     expect(area.scrollTop).toBe(240);
     expect(await entriesBehind(router)).toBe(0);

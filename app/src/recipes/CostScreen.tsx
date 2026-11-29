@@ -13,19 +13,23 @@ import { useRecipes } from './RecipesContext';
 import { recipeCostLinks } from './recipeCostRoutes';
 import { RECIPES_PATH, recipePath } from './recipesPath';
 import type { CostScreen as CostScreenView } from './recipesPath';
-import type { RecipeCostHostProps } from '../foodcost/RecipeCostHost';
+import type { CostFiguresProps, RecipeCostHostProps } from '../foodcost/RecipeCostHost';
 import styles from './RecipesDetail.module.css';
 
 // The recipe's Food cost (step A, 28 Nov 2026): the editor of Food cost drawn here, under the recipe. This file is the gate and the wait;
 // the screens are foodcost/RecipeCostHost, loaded only when somebody gets here (the one declared import from foodcost/, recipes/foodcostHost.spec.ts).
+type HostModule = { default: ComponentType<RecipeCostHostProps>; CostFigures: ComponentType<CostFiguresProps> };
+
 // ⚠️ THE ONE LOADER (step B1, F1): the Ricettario preloads the chunk at idle (`usePreloadCostHost`), so a tap finds it parsed; the lazy part and the
 // preload share this one promise, and a failed download is forgotten so the next ask tries again. It is the file's only import() of foodcost/.
-let loading: Promise<{ default: ComponentType<RecipeCostHostProps> }> | null = null;
-export function loadCostHost(): Promise<{ default: ComponentType<RecipeCostHostProps> }> {
+let loading: Promise<HostModule> | null = null;
+export function loadCostHost(): Promise<HostModule> {
   loading ??= import('../foodcost/RecipeCostHost').catch((error: unknown) => { loading = null; throw error; });
   return loading;
 }
 const Host = lazyPart<RecipeCostHostProps>(loadCostHost);
+// The figures of the recipe page's Food cost card: the same chunk, its other export (step B1).
+export const LazyCostFigures = lazyPart<CostFiguresProps>(() => loadCostHost().then(module => ({ default: module.CostFigures })));
 
 // Called once by the Ricettario for whoever may open Food cost: the chunk is downloaded and parsed while the phone is idle (0 reads), not on the tap.
 export function usePreloadCostHost(wanted: boolean): void {

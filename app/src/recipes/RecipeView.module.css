@@ -33,6 +33,11 @@
   background: var(--surface);
 }
 
+/* The Food cost card while its figures load: the height the figures have (foodcost/RecipeCostFigures.module.css), so nothing jumps. */
+.costPlaceholder {
+  min-height: calc(var(--hit) * 2 + var(--s4));
+}
+
 .cardHeadRow {
   display: flex;
   align-items: center;

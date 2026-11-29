@@ -1,0 +1,125 @@
+/* The figures on the recipe's «Food cost» card (RecipeCostFigures.tsx): one button, or «No card yet» with its button. The box has the
+   height the Ricettario's placeholder has, so the card does not jump when the figures arrive. */
+
+.box {
+  min-height: calc(var(--hit) * 2 + var(--s4));
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  width: 100%;
+  min-height: calc(var(--hit) * 2 + var(--s4));
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+  min-height: calc(var(--hit) * 2 + var(--s4));
+}
+
+.none {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.line,
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.label {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.value {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.light {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-right: var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--line-2);
+}
+
+.dot[data-status="green"] {
+  background: var(--ok);
+}
+
+.dot[data-status="amber"] {
+  background: var(--warn);
+}
+
+.dot[data-status="red"] {
+  background: var(--danger);
+}
+
+.partial {
+  align-self: flex-start;
+  padding: 0 var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+  font-size: var(--fs-sm);
+}
+
+.todo {
+  color: var(--warn-ink);
+  font-weight: 600;
+}
+
+.more {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.open {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s1);
+  color: var(--accent);
+  font-weight: 600;
+}
