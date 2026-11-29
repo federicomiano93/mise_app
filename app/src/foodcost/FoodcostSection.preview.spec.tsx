@@ -72,7 +72,7 @@ describe('the search over the list', () => {
 
   it('is not drawn while there is nothing to search', async () => {
     renderFoodcost('/food-cost', { source: editorSource([]) });
-    await screen.findByText('No products yet', undefined, LOAD);
+    await screen.findByText('No cards yet', undefined, LOAD);
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 

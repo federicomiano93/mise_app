@@ -1,21 +1,25 @@
-import { useContext, useEffect, useId, useRef, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { cakeIdOfProduct } from '@mise/shared/cake-model';
 import { draftFromRecipe } from '@mise/shared/foodcost-model';
 import type { Product } from '@mise/shared/foodcost-model';
 import { useT } from '../i18n/useT';
+import { useSession } from '../session/SessionContext';
+import { visibleSectionIds } from '../session/visibility';
 import { sectionById } from '../shell/sections';
 import { useOnline } from '../shell/useOnline';
 import { FormBar } from '../ui/FormBar';
+import { useStatusMessage } from '../ui/StatusMessage';
 import { useFoodcost, useFoodcostStore } from './FoodcostContext';
 import { useCopyWait } from './copyWait';
-import type { Origin } from './foodcostPath';
 import { ScrollTopContext, wantsTitleFocus } from './foodcostNav';
+import { useFoodcostReturn } from './foodcostReturn';
 import { ProductForm } from './ProductForm';
 import { recipesOnLinesHere, waitsForTables } from './productEditorModel';
 import { cameFromFirstSave, useAfterFirstSave, useProductRoutes } from './productRoutes';
 import { ProductRead, summaryShows } from './ProductRead';
+import { isOrphanCard, recipeOfCard } from './recipeOfCard';
 import { useProductExit } from './useProductExit';
 import styles from './ProductEditor.module.css';
 
@@ -52,9 +56,13 @@ export type NewCard = {
 //    (that would take the focus off the row that was pressed), so it follows `id` itself: the form
 //    below is keyed on the id, and a form copies its product once, when it mounts;
 //  - Back hands the focus to the button that opened it (`handBack`).
+//  - `viewOnly` (Food cost's own screen, step B2 of 29 Nov 2026): the card is ALWAYS the read view — no pencil, no lab mode, never the form, even with
+//    nothing costed and even by its typed address — and it is edited in the Ricettario, which two buttons open (`bookRecipe`). A card with no recipe
+//    left is an ORPHAN: «No recipe», and the only thing to do is Delete (whoever runs the place). The Ricettario's sheet never shows such a card, and
+//    the editor's own specs draw the editor without `viewOnly`.
 //  - hosted by the Ricettario (productRoutes.ts) it takes `newCard` for a new card made from a recipe and `focusTitle` (the host knows
 //    whether this is a move forward, which gives the title the focus, or a Back, which gives it to the row that opened the screen).
-export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: string | null; origin: Origin; newCard?: NewCard; focusTitle?: boolean; form?: boolean }) {
+export function ProductEditor({ id, newCard, focusTitle, form, viewOnly = false }: { id: string | null; newCard?: NewCard; focusTitle?: boolean; form?: boolean; viewOnly?: boolean }) {
   const routes = useProductRoutes();
   const { t } = useT();
   const { state, pathname, search } = useLocation();
@@ -62,6 +70,9 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
   const { products, productsFromServer, recipes, recipesFromServer, recipesFailed, recipesLoaded, ingredientsLoaded, tables } = useFoodcost();
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
+  const say = useStatusMessage();
+  const { location, canManage, role } = useSession();
+  const foodcostReturn = useFoodcostReturn();
 
   const product = id === null ? null : products.find(candidate => candidate.id === id) ?? null;
 
@@ -74,7 +85,13 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
   // A NEW product opened from a recipe is prefilled from it (draftFromRecipe). ⚠️ It waits for the recipe
   // like a product address waits for its product: the recipe in the store's recipes, or the server's word
   // that there is none, or the deadline. A recipe still missing then is a plain empty new product.
-  const draftFor = id === null ? newCard?.recipeId ?? origin.recipe : null;
+  // ⚠️ AN ORPHAN (step B2): a card none of whose recipes exists any more. Nowhere could it still be edited, so Food cost shows it READ-ONLY
+  // with «Delete» (managers): no form, no pencil, no lab mode. `orphanHere` (the phone's copy of the recipes) also keeps it from opening
+  // as a form before the server has answered; `orphan` (the SERVER's word alone: a copy that lacks a recipe, or a stream that died, proves nothing) is what the screen SAYS and offers Delete on.
+  const orphanHere = viewOnly && product !== null && cakeHref === null && recipesLoaded && isOrphanCard(product, recipes);
+  const orphan = orphanHere && recipesFromServer;
+
+  const draftFor = id === null ? newCard?.recipeId ?? null : null;
   const recipeHere = draftFor !== null && recipes[draftFor] !== undefined;
 
   // ⚠️ AN EXISTING PRODUCT OPENS ON THE SERVER'S WORD, NOT ON THE LOCAL COPY ALONE (review finding):
@@ -125,10 +142,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
   const [draftSeen, setDraftSeen] = useState<ReturnType<typeof draftFromRecipe> | undefined>(undefined);
   if (draftFor !== null && answered && draftSeen === undefined) setDraftSeen(draftFromRecipe(recipes[draftFor]));
   const draft = draftSeen ?? null;
-  // The origin the form is drawn with: a recipe that turned out not to exist leaves a plain new product.
-  const formOrigin = draftFor !== null && draft === null ? { recipe: null, using: null } : origin;
-  // ⚠️ THE ORIGIN IT IS DRAWN WITH: a `?recipe=` that turned out not to exist must not stay on the saved card's address.
-  const afterFirstSave = useAfterFirstSave(formOrigin);
+  const afterFirstSave = useAfterFirstSave();
 
   // The id whose form has been shown. A product that leaves the list while its form is open (deleted
   // on another phone) keeps the form on screen: the form decides what to do about it, because only it
@@ -153,7 +167,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
     : !hasForm ? null
       : justSaved !== null && justSaved === id ? { id, edit: false, fromRead: false }
         // A product whose form may not open yet is read, whatever it shows (above).
-        : { id, edit: cakeHref === null && formTrusted && (id === null || (form !== undefined ? form : product === null || !summaryShows(product, tables))), fromRead: false };
+        : { id, edit: !viewOnly && cakeHref === null && !orphanHere && formTrusted && (id === null || (form !== undefined ? form : product === null || !summaryShows(product, tables))), fromRead: false };
   if (mode !== null && mode !== chosen) setChosen(mode);
 
   // The focus follows a switch the person made (the pencil, Save, Back from the form): to the new view's own title.
@@ -167,7 +181,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
     title.current?.focus();
   }, [mode?.edit, mode?.id]);
   const edit = () => {
-    if (product === null || !formTrusted || cakeHref !== null) return;
+    if (viewOnly || product === null || !formTrusted || cakeHref !== null || orphanHere) return;
     // The Food cost sheet has an address for its editor: the form is a screen of its own, one level below the preview. Already AT that address
     // (a reload on it, the form not yet trusted: this is the read view standing in) the switch is made in place — no second entry for it.
     if (routes?.edit !== undefined && form !== true) { void navigate(routes.edit(product.id), { state: routes.below }); return; }
@@ -197,7 +211,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
   // ⚠️ A FIRST SAVE REFUSED BEFORE ITS PRODUCT WAS EVER DRAWN (the store took it back, or the stream did, in the render between the
   // save and the new address): there is no read view to say so and nothing to wait for. The store has said «… wasn't saved»; the
   // person goes to the list, like the current app.
-  const { leave } = useProductExit(id, formOrigin);
+  const { leave } = useProductExit(id);
   const refusedBeforeShown = justSaved !== null && justSaved === id && !hasForm && product === null && firstSave === 'refused';
   const left = useRef(false);
   useEffect(() => {
@@ -205,14 +219,31 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
     left.current = true;
     leave();
   }, [refusedBeforeShown, leave]);
-  const waiting = draftWaiting || (!hasForm && !gone);
+  // ⚠️ COMING BACK FROM THE RICETTARIO to a card that was deleted meanwhile (there, or on another phone): not «no longer exists» on a dead
+  // end, but the list, with «Product deleted.» (the same word as a card deleted elsewhere while it is open).
+  const comingBack = viewOnly && foodcostReturn.returningTo(id);
+  const leftGone = useRef(false);
+  useEffect(() => {
+    if (!gone || !comingBack || leftGone.current || id === null) return;
+    leftGone.current = true;
+    foodcostReturn.arrived(id);
+    say(t('fc.productDeleted'));
+    leave();
+  }, [gone, comingBack, id, foodcostReturn, say, t, leave]);
+  const waiting = draftWaiting || (!hasForm && !gone) || (gone && comingBack);
   const shown = !waiting;
+
+  // The Ricettario, for a card that has a recipe and a person who can open it: the two buttons of the read view (`bookRecipe`). Never for a cake's
+  // card (Cakes), nor for a card nothing leads back from (an orphan); nobody who is not shown the Ricettario (the sales owner) has them.
+  const mayOpenRecipes = useMemo(() => visibleSectionIds(location, canManage, role).has('recipes'), [location, canManage, role]);
+  const bookRecipe = viewOnly && mayOpenRecipes && recipesLoaded && cakeHref === null && lastSeen !== null ? recipeOfCard(lastSeen, recipes) : null;
 
   // Opened from the list, the page does not move the focus (FROM_LIST): it goes to this title. Only
   // when the screen first appears — picking another product beside it (the split) keeps the focus on
   // the row that was pressed.
   useEffect(() => {
-    if (shown && (focusTitle ?? wantsTitleFocus(state))) title.current?.focus();
+    // Not on the way back from the Ricettario: the button that was pressed there is owed the focus (foodcostReturn.ts).
+    if (shown && (focusTitle ?? (wantsTitleFocus(state) && !comingBack))) title.current?.focus();
   }, [shown]);
 
   if (waiting) {
@@ -223,7 +254,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
     );
   }
 
-  if (gone) return <Gone titleId={titleId} titleRef={title} id={id} origin={origin} />;
+  if (gone) return <Gone titleId={titleId} titleRef={title} id={id} />;
   const draftNew = newCard !== undefined && draft !== null;
 
   if (mode !== null && !mode.edit && lastSeen !== null && id !== null) {
@@ -233,12 +264,23 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
         id={id}
         product={lastSeen}
         gone={product === null}
-        origin={formOrigin}
         titleRef={title}
         onEdit={edit}
-        editWaits={formTrusted ? null : recipesFailed ? 'failed' : 'coming'}
+        editWaits={viewOnly || formTrusted ? null : recipesFailed ? 'failed' : 'coming'}
         cakeHref={cakeHref}
+        orphan={orphan}
+        viewOnly={viewOnly}
+        bookRecipe={bookRecipe}
       />
+    );
+  }
+
+  // A view-only card is never the form: what is left here (nothing, in practice) is the same wait as above.
+  if (viewOnly) {
+    return (
+      <section className={styles.editor} aria-busy="true">
+        <p className={styles.loading}>{t('session.loading')}</p>
+      </section>
     );
   }
 
@@ -248,7 +290,6 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
       id={id}
       product={product}
       draft={draft}
-      origin={formOrigin}
       titleRef={title}
       onSaved={saved}
       onBackToRead={mode?.fromRead ? backToRead : null}
@@ -264,9 +305,9 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
 }
 
 // A product address whose product is not among the products, once the server has said so.
-function Gone({ titleId, titleRef, id, origin }: { titleId: string; titleRef: Ref<HTMLHeadingElement>; id: string | null; origin: Origin }) {
+function Gone({ titleId, titleRef, id }: { titleId: string; titleRef: Ref<HTMLHeadingElement>; id: string | null }) {
   const { t } = useT();
-  const { goBack } = useProductExit(id, origin);
+  const { goBack } = useProductExit(id);
   return (
     <section className={styles.editor} aria-labelledby={titleId}>
       <FormBar

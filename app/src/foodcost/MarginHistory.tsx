@@ -5,7 +5,6 @@ import { useT } from '../i18n/useT';
 import { useMoney } from '../session/useMoney';
 import { FormBar } from '../ui/FormBar';
 import { useFoodcost, useFoodcostStore } from './FoodcostContext';
-import type { Origin } from './foodcostPath';
 import { cameFromList, cameFromProduct } from './foodcostNav';
 import { useHistoryLeave } from './productRoutes';
 import { percentText } from './productRowModel';
@@ -22,11 +21,11 @@ type Loaded =
 // ⚠️ READ ONCE, ON DEMAND, NEVER WATCHED (parity 17): a point is added by a save, and a save returns
 // to the list. A read still in the air when the screen goes away, or when another product's history
 // is asked for, is dropped — its answer must not land on the wrong product.
-export function MarginHistory({ id, origin, focusTitle }: { id: string; origin: Origin; focusTitle?: boolean }) {
+export function MarginHistory({ id, focusTitle }: { id: string; focusTitle?: boolean }) {
   const { t, locale } = useT();
   const money = useMoney();
   const { state } = useLocation();
-  const leave = useHistoryLeave(id, origin);
+  const leave = useHistoryLeave(id);
   const store = useFoodcostStore();
   const { products } = useFoodcost();
   const titleId = useId();

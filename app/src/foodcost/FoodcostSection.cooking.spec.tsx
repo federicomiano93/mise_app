@@ -1,9 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { FROM_RECIPE_LINK } from '@mise/shared/recipe-link';
-import { editorSource, halfPricedRecipe, intoForm, recipe } from '../testing/foodcostEditorFixtures';
-import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { ANCHOR_LINE, anchoredSource, editorSource, halfPricedRecipe, intoForm, recipe } from '../testing/foodcostEditorFixtures';
+import { LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
+import { recipe as bookRecipe, renderRecipes, sourceWith as bookWith } from '../testing/renderRecipes';
 
 // Step 2b: the product's own «Cottura» boxes (Federico, 10 Nov 2026: «il calo è del prodotto»). The raw box follows the lines' total
 // until a weight is typed apart; the cooked box empty is «no loss»; a heavier cooked weight is kept, in red, and never blocks Save;
@@ -52,9 +53,9 @@ async function save(user: UserEvent) {
   await screen.findByText(/^Product (saved|added)\.$/, undefined, LOAD);
 }
 
-async function openLoaf(options: Parameters<typeof renderFoodcost>[1] = {}, products = [LOAF], recipes = [DOUGH]) {
+async function openLoaf(options: Parameters<typeof renderCardEditor>[1] = {}, products = [LOAF], recipes = [DOUGH]) {
   const fake = editorSource(products, { recipes });
-  const view = renderFoodcost('/food-cost/product/Loaf', { source: fake, ...options });
+  const view = renderCardEditor('/food-cost/product/Loaf', { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
@@ -134,7 +135,7 @@ describe('the boxes and the result line', () => {
 
   it('(f) says «more than» when something on the product has no price', async () => {
     const fake = editorSource([product('Half', { components: [{ recipeId: 'Half', qtyKg: 1 }], model: 3 })], { recipes: [halfPricedRecipe('Half')] });
-    const { user } = renderFoodcost('/food-cost/product/Half', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Half', { source: fake });
     await intoForm(user);
     expect(result().textContent).toMatch(/^No oven loss: 1 kg costs more than £/);
     await type(user, cookedBox(), '500');
@@ -364,7 +365,7 @@ describe('a product made of one recipe writes the recipe’s weighing too', () =
 describe('in Italian', () => {
   it('(z) says it in the venue’s words, with the plural of the shared-loss note', async () => {
     const fake = editorSource([LOAF, ROLL], { recipes: [DOUGH] });
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake, lang: 'it' });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake, lang: 'it' });
     await intoForm(user);
     const card = screen.getByRole('region', { name: 'Cottura' });
     const cooked = within(card).getByRole('textbox', { name: 'Impasto cotto' });
@@ -378,14 +379,17 @@ describe('in Italian', () => {
 });
 
 describe('a recipe that loses weight, on a product nobody has weighed', () => {
+  // A new card made from the recipe, in the Ricettario's Food cost sheet (step B2: Food cost makes no card of its own).
   const fromRecipe = () => [
     '/recipes/Dough',
-    { pathname: '/food-cost', search: '?recipe=Dough', state: FROM_RECIPE_LINK },
+    { pathname: '/recipes/Dough/cost/new', state: { keepFocus: true, fromRecipe: true, costDraft: true } },
   ];
 
   it('(w) a NEW product from it says so, shows no loss, and typing the cooked weight replaces the hint with the loss', async () => {
-    const { user } = renderFoodcost('/food-cost', { entries: fromRecipe(), source: editorSource([], { recipes: [LOSSY] }) });
-    await screen.findByRole('combobox', { name: 'Name' }, LOAD);
+    const { user } = renderRecipes('/recipes/Dough', {
+      entries: fromRecipe(), source: bookWith([bookRecipe('Dough', { name: 'Dough' })]), data: { foodcost: () => editorSource([], { recipes: [LOSSY] }) },
+    });
+    await screen.findByRole('textbox', { name: 'Cooked dough' }, LOAD);
     // Nothing pre-filled: no kilos, no cooked weight.
     expect(cookedBox()).toHaveValue('');
     expect(within(notes()).getByText('Dough loses 10.00% in the oven: weigh the cooked dough.')).toBeInTheDocument();
@@ -403,7 +407,7 @@ describe('a recipe that loses weight, on a product nobody has weighed', () => {
       model: 3,
     });
     const fake = editorSource([both], { recipes: [recipe('Plain'), second, LOSSY] });
-    const { user } = renderFoodcost('/food-cost/product/Both', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Both', { source: fake });
     await intoForm(user);
     expect(within(notes()).getByText('Roll loses 20.00% in the oven: weigh the cooked dough.')).toBeInTheDocument();
   });
@@ -412,12 +416,12 @@ describe('a recipe that loses weight, on a product nobody has weighed', () => {
 describe('the read view', () => {
   it('(x) shows «Baking» with the cooked weight of a converted product whose recipe line was replaced by an ingredient', async () => {
     const converted = product('Loaf', {
-      components: [{ kind: 'ingredient', ingredientId: 'flour', qty: 2, unit: 'kg' }],
+      components: [{ kind: 'ingredient', ingredientId: 'flour', qty: 2, unit: 'kg' }, ANCHOR_LINE],
       cookedGrams: 1500,
       model: 3,
     });
-    const fake = editorSource([converted], { recipes: [DOUGH] });
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    const fake = anchoredSource([converted], { recipes: [DOUGH] });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     const card = baking();
     expect(within(card).getByText('Cooked dough', { selector: 'dt' }).parentElement).toHaveTextContent('1500.00 g');
@@ -433,7 +437,7 @@ describe('the read view', () => {
   });
 
   it('(x) a product with lines but no weight says «No oven loss.» in its own card', async () => {
-    renderFoodcost('/food-cost/product/Loaf', { source: editorSource([LOAF], { recipes: [DOUGH] }) });
+    renderCardEditor('/food-cost/product/Loaf', { source: editorSource([LOAF], { recipes: [DOUGH] }) });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     expect(baking()).toHaveTextContent('No oven loss.');
   });

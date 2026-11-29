@@ -2,58 +2,32 @@
 // level down cannot disagree.
 //
 //   /food-cost                       the list of products
-//   /food-cost/new                   a new product
 //   /food-cost/product/<id>          one product (the id percent-encoded)
 //   /food-cost/product/<id>/history  that product's margin history
 //   /food-cost/settings              the hourly labour cost (whoever runs the place)
 //   /food-cost/prices                the suggested selling prices of every finished product; its filters are in the query
-//                                    (?cat=<group>&q=<text>, see pricesModel.ts) and no recipe query applies
+//                                    (?cat=<group>&q=<text>, see pricesModel.ts)
 //   anything else                    unknown: the section goes back to /food-cost
 //
-// A recipe can lead here, and says so in the QUERY of the address (read with recipeIdParam; an id that
-// cannot be one is ignored, which is the plain address):
-//   /food-cost?recipe=<rid>          the ENTRY: «Loading…» that decides, once, where the recipe goes
-//   /food-cost?using=<rid>           the list narrowed to the products made with that recipe
-//   /food-cost/product/<id>?recipe=<rid>   the product the recipe opened (Back returns to the recipe)
-//   /food-cost/new?recipe=<rid>      a new product prefilled from the recipe
-//   /food-cost/product/<id>?using=<rid>    a product opened from the narrowed list (the column stays narrowed)
-// The history of a product keeps whichever of the two its product had.
+// ⚠️ FOOD COST IS VIEW-ONLY (step B2, 29 Nov 2026): a card is made and edited in the Ricettario. The addresses that used to make one here —
+// `/food-cost/new`, the recipe's entry `/food-cost?recipe=<rid>` and the narrowed list `/food-cost?using=<rid>` — now go to the list, and so
+// does a `?recipe=` or `?using=` on a card (a link somebody saved, a phone's history): nothing 404s, the query is simply gone.
 import { recipeIdParam } from '@mise/shared/recipe-link';
 
 export const FOODCOST_PATH = '/food-cost';
 
-// Where the person came from, when it was a recipe: at most one of the two is set.
-export interface Origin {
-  readonly recipe: string | null;
-  readonly using: string | null;
-}
-export const NO_ORIGIN: Origin = { recipe: null, using: null };
-
 export type FoodcostView =
   | { readonly kind: 'list' }
-  | { readonly kind: 'new' }
   | { readonly kind: 'product'; readonly id: string }
   | { readonly kind: 'history'; readonly id: string }
   | { readonly kind: 'settings' }
   | { readonly kind: 'prices' }
   | { readonly kind: 'unknown' };
 
-const queryOf = (origin: Origin): string => {
-  if (origin.recipe !== null) return `?recipe=${encodeURIComponent(origin.recipe)}`;
-  if (origin.using !== null) return `?using=${encodeURIComponent(origin.using)}`;
-  return '';
-};
-
-export const newPath = `${FOODCOST_PATH}/new`;
 export const settingsPath = `${FOODCOST_PATH}/settings`;
 export const pricesPath = `${FOODCOST_PATH}/prices`;
-export const productPath = (id: string, origin: Origin = NO_ORIGIN): string =>
-  `${FOODCOST_PATH}/product/${encodeURIComponent(id)}${queryOf(origin)}`;
-export const historyPath = (id: string, origin: Origin = NO_ORIGIN): string =>
-  `${FOODCOST_PATH}/product/${encodeURIComponent(id)}/history${queryOf(origin)}`;
-export const entryPath = (recipeId: string): string => `${FOODCOST_PATH}${queryOf({ recipe: recipeId, using: null })}`;
-export const usingPath = (recipeId: string): string => `${FOODCOST_PATH}${queryOf({ recipe: null, using: recipeId })}`;
-export const newForRecipePath = (recipeId: string): string => `${newPath}${queryOf({ recipe: recipeId, using: null })}`;
+export const productPath = (id: string): string => `${FOODCOST_PATH}/product/${encodeURIComponent(id)}`;
+export const historyPath = (id: string): string => `${FOODCOST_PATH}/product/${encodeURIComponent(id)}/history`;
 
 // A segment as it was typed, back to the id it stands for; null when it is not valid percent-
 // encoding («%», «%E0%A4%A»).
@@ -74,7 +48,6 @@ export function parseFoodcostPath(rest: string | undefined): FoodcostView {
   const parts = (rest ?? '').split('/').filter(part => part !== '');
   const [first, second, third] = parts;
   if (parts.length === 0) return { kind: 'list' };
-  if (parts.length === 1 && first === 'new') return { kind: 'new' };
   if (parts.length === 1 && first === 'settings') return { kind: 'settings' };
   if (parts.length === 1 && first === 'prices') return { kind: 'prices' };
   if (first === 'product' && second !== undefined && (parts.length === 2 || (parts.length === 3 && third === 'history'))) {
@@ -85,23 +58,19 @@ export function parseFoodcostPath(rest: string | undefined): FoodcostView {
   return { kind: 'unknown' };
 }
 
-// The views that are drawn: an unknown address is only ever a redirect. `entry` is the list's address
-// with a recipe in its query: it draws «Loading…» and replaces itself.
-export type ShownView =
-  | Exclude<FoodcostView, { readonly kind: 'unknown' }>
-  | { readonly kind: 'entry'; readonly recipeId: string };
+// The views that are drawn: an unknown address is only ever a redirect.
+export type ShownView = Exclude<FoodcostView, { readonly kind: 'unknown' }>;
 
-export type Resolved = { readonly redirect: string } | { readonly view: ShownView; readonly origin: Origin };
+export type Resolved = { readonly redirect: string } | { readonly view: ShownView };
 
-// `search` is the address's query string as it is written. A recipe wins over a «using»; settings and an
-// unknown address take no query.
+// `search` is the address's query string as it is written. The prices sheet's filters are its own query and stay; on any other view a
+// `?recipe=` or `?using=` is the old way in from a recipe, and the address is replaced by the same one without it.
 export function resolveFoodcostPath(rest: string | undefined, search: string = ''): Resolved {
   const view = parseFoodcostPath(rest);
   if (view.kind === 'unknown') return { redirect: FOODCOST_PATH };
-  if (view.kind === 'settings' || view.kind === 'prices') return { view, origin: NO_ORIGIN };
-  const recipe = recipeIdParam(search, 'recipe');
-  if (view.kind === 'list' && recipe !== null) return { view: { kind: 'entry', recipeId: recipe }, origin: { recipe, using: null } };
-  if (view.kind === 'new') return { view, origin: { recipe, using: null } };
-  if (recipe !== null) return { view, origin: { recipe, using: null } };
-  return { view, origin: { recipe: null, using: recipeIdParam(search, 'using') } };
+  if (view.kind === 'settings' || view.kind === 'prices') return { view };
+  if (recipeIdParam(search, 'recipe') !== null || recipeIdParam(search, 'using') !== null) {
+    return { redirect: view.kind === 'list' ? FOODCOST_PATH : view.kind === 'product' ? productPath(view.id) : historyPath(view.id) };
+  }
+  return { view };
 }

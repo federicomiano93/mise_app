@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, within } from '@testing-library/react';
 import { editorSource, intoForm, PACKAGING_PRICES, recipe, unpricedRecipe } from '../testing/foodcostEditorFixtures';
 import { FLOUR_PRICES, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The money under every «Made of» and packaging line, and the «Which?» list of what has no price (current app PR #485;
 // tests/foodcost-line-costs.test.mjs, item 26 of docs/mise2-port-owed.md). The figures are shared/src/foodcost-line-costs.spec.ts and
@@ -27,7 +28,7 @@ const which = () => screen.getByRole('button', { name: 'Which?' });
 
 describe('the form', () => {
   async function form(fake = editorSource([product('Green')]), id = 'Green', options = {}) {
-    const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+    const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake, ...options });
     await intoForm(view.user);
     return view;
   }
@@ -102,7 +103,7 @@ describe('the form', () => {
 
 describe('the read view', () => {
   async function read(fake: ReturnType<typeof editorSource>, id: string, options = {}) {
-    const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+    const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake, ...options });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     return view;
   }
@@ -141,7 +142,7 @@ describe('«Which?» on the card', () => {
   const salty = () => editorSource([product('Salty', { components: [FLOUR_LINE, SALT_LINE] })]);
 
   async function read(fake: ReturnType<typeof editorSource>, id: string, options = {}) {
-    const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+    const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake, ...options });
     await screen.findByRole('button', { name: /^(Edit product|Modifica il prodotto)$/ }, LOAD);
     return view;
   }
@@ -224,7 +225,7 @@ describe('«Which?» on the card', () => {
 
 describe('«Which?» keeps its state while the card is redrawn', () => {
   it('stays open while a quantity is typed in the form', async () => {
-    const view = renderFoodcost('/food-cost/product/Salty', { source: editorSource([product('Salty', { components: [FLOUR_LINE, SALT_LINE] })]) });
+    const view = renderCardEditor('/food-cost/product/Salty', { source: editorSource([product('Salty', { components: [FLOUR_LINE, SALT_LINE] })]) });
     await intoForm(view.user);
     await view.user.click(which());
     const box = within(cardNamed('Made of')).getAllByRole('textbox', { name: 'Quantity' })[0] as HTMLElement;

@@ -92,16 +92,9 @@ describe('a product by its address', () => {
 
 });
 
-describe('a new product by its address', () => {
-  it('opens a screen of its own, titled «New product»', async () => {
-    renderFoodcost('/food-cost/new', { source: sourceWith([]) });
-    expect(await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD)).toBeInTheDocument();
-  });
-});
-
 describe('the page', () => {
   it.each([
-    '/food-cost', '/food-cost/new', '/food-cost/product/Green', '/food-cost/product/Green/history', '/food-cost/settings',
+    '/food-cost', '/food-cost/product/Green', '/food-cost/product/Green/history', '/food-cost/settings',
   ])('has one h1, «Food cost», at %s', async path => {
     renderFoodcost(path, { source: sourceWith([product('Green')]) });
     expect(await screen.findByRole('heading', { level: 1, name: 'Food cost' }, LOAD)).toBeInTheDocument();

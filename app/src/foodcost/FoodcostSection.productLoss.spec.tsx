@@ -3,7 +3,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { currentProduct } from '@mise/shared/foodcost-model';
 import type { Product } from '@mise/shared/foodcost-model';
 import { editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
-import { FLOUR, FLOUR_PRICES, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { FLOUR, FLOUR_PRICES, LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 import { COPY_WAIT_MS } from './copyWait';
 
 // Product model 3: the oven loss belongs to the PRODUCT (rawGrams / cookedGrams) and a recipe line is RAW kilos. What the SCREENS do
@@ -45,7 +46,7 @@ describe('a product saved before model 3 (production today)', () => {
   it('(i) waits for the prices: loading at its address, neither the read view nor the form, then it opens', async () => {
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.holdIngredients();
-    renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    renderCardEditor('/food-cost/product/Loaf', { source: fake });
     expect((await screen.findAllByText('Loading…', undefined, LOAD)).length).toBeGreaterThan(0);
     // Give the screen every chance to open on unconverted lines.
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 300)); });
@@ -75,7 +76,7 @@ describe('a product saved before model 3 (production today)', () => {
     // The server's answer is held back; the browser's own copy, which has never heard of «Dough», comes first.
     fake.holdRecipes([]);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    renderCardEditor('/food-cost/product/Loaf', { source: fake });
     // React holds a revealed section back for a few hundred ms of its own: let the product's screen mount first.
     await act(async () => { await vi.advanceTimersByTimeAsync(600); });
     expect(screen.getAllByText('Loading…').length).toBeGreaterThan(0);
@@ -96,7 +97,7 @@ describe('a product saved before model 3 (production today)', () => {
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.holdRecipes([DOUGH]);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     await act(async () => { await vi.advanceTimersByTimeAsync(600); });
     expect(screen.queryByRole('button', { name: 'Edit product' })).not.toBeInTheDocument();
     await act(async () => { await vi.advanceTimersByTimeAsync(COPY_WAIT_MS); });
@@ -121,7 +122,7 @@ describe('a product saved before model 3 (production today)', () => {
   it('(vii) …it never hangs: a recipes stream that died reads it on what this phone has, the pencil held for a missing recipe', async () => {
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.refuse.recipes = true;
-    renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    renderCardEditor('/food-cost/product/Loaf', { source: fake });
     // No copy of «Dough» at all: nothing costed, which would open the form — it is read, the pencil held. Nothing listens
     // again until a new visit, so the sentence says that, not «once they arrive».
     const held = await pencil();
@@ -134,7 +135,7 @@ describe('a product saved before model 3 (production today)', () => {
   it('(vii) …and a stream that dies after a copy holding every recipe opens the form on that copy, all there will be', async () => {
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.holdRecipes([DOUGH]);
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     expect(await pencil()).toHaveAttribute('aria-disabled', 'true');
     act(() => { fake.failRecipes(); });
     await waitFor(() => { expect(editButton()).not.toHaveAttribute('aria-disabled', 'true'); });
@@ -145,7 +146,7 @@ describe('a product saved before model 3 (production today)', () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false });
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.holdRecipes([DOUGH]);
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     await intoForm(user);
   });
 
@@ -153,7 +154,7 @@ describe('a product saved before model 3 (production today)', () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false });
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.holdRecipes([]);
-    renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    renderCardEditor('/food-cost/product/Loaf', { source: fake });
     expect(await pencil()).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText(WAIT_NOTE)).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'Name' })).not.toBeInTheDocument();
@@ -163,7 +164,7 @@ describe('a product saved before model 3 (production today)', () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false });
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.holdRecipes([DOUGH]);
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     await intoForm(user);
     const name = screen.getByRole('combobox', { name: 'Name' });
     await user.clear(name);
@@ -176,7 +177,7 @@ describe('a product saved before model 3 (production today)', () => {
   it('(x) the signal going after the product opened frees the pencil, on a copy holding every recipe', async () => {
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.holdRecipes([DOUGH]);
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     const button = await pencil();
     expect(button).toHaveAttribute('aria-disabled', 'true');
     setOnline(false);
@@ -189,7 +190,7 @@ describe('a product saved before model 3 (production today)', () => {
     vi.stubGlobal('navigator', { ...navigator, onLine: false });
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
     fake.holdRecipes([DOUGH]);
-    renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    renderCardEditor('/food-cost/product/Loaf', { source: fake });
     const button = await pencil();
     expect(button).not.toHaveAttribute('aria-disabled', 'true');
     act(() => { button.focus(); });
@@ -199,7 +200,7 @@ describe('a product saved before model 3 (production today)', () => {
   });
 
   it('(ii) reads the line in RAW kilos, with the raw weight, the cooked weight and the loss of the product', async () => {
-    renderFoodcost('/food-cost/product/Loaf', { source: editorSource([LEGACY], { recipes: [DOUGH] }) });
+    renderCardEditor('/food-cost/product/Loaf', { source: editorSource([LEGACY], { recipes: [DOUGH] }) });
     await pencil();
     const made = cardNamed('Made of');
     // The line is the converted one, never the 0.9 kg stored: 0.9 kg of a dough that loses 10% was ONE kilo raw — the round
@@ -215,7 +216,7 @@ describe('a product saved before model 3 (production today)', () => {
 
   it('(iii)(iv) Save without changes writes model 3 with the raw kilos and the cooked weight, no flag, no margin point, and the cost does not move', async () => {
     const fake = editorSource([LEGACY], { recipes: [DOUGH] });
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     await pencil();
     const costBefore = screen.getByRole('group', { name: /^Summary/ }).textContent;
     await user.click(screen.getByRole('button', { name: 'Edit product' }));
@@ -238,7 +239,7 @@ describe('a product saved before model 3 (production today)', () => {
 describe('the cooking of a model 3 product, read', () => {
   it('(d) a cooked weight heavier than the raw one shows the red warning and no «Oven loss» row', async () => {
     const heavy = product('Heavy', { components: [{ recipeId: 'Dough', qtyKg: 1 }], cookedGrams: 1200, model: 3 });
-    renderFoodcost('/food-cost/product/Heavy', { source: editorSource([heavy], { recipes: [DOUGH] }) });
+    renderCardEditor('/food-cost/product/Heavy', { source: editorSource([heavy], { recipes: [DOUGH] }) });
     await pencil();
     const baking = cardNamed('Baking');
     const warning = within(baking).getByText('The cooked dough cannot weigh more than the raw dough.');
@@ -249,7 +250,7 @@ describe('the cooking of a model 3 product, read', () => {
 
   it('(d) the live region is on the page before the warning, so the warning is announced when a line makes it true', async () => {
     const fine = product('Fine', { components: [{ recipeId: 'Dough', qtyKg: 1 }], cookedGrams: 900, model: 3 });
-    renderFoodcost('/food-cost/product/Fine', { source: editorSource([fine], { recipes: [DOUGH] }) });
+    renderCardEditor('/food-cost/product/Fine', { source: editorSource([fine], { recipes: [DOUGH] }) });
     await pencil();
     const region = cardNamed('Baking').querySelector('[aria-live="polite"]');
     expect(region).not.toBeNull();
@@ -258,7 +259,7 @@ describe('the cooking of a model 3 product, read', () => {
 
   it('(d) in the form too: the region is there first, and lowering the dough under the cooked weight puts the warning in it', async () => {
     const fine = product('Fine', { components: [{ recipeId: 'Dough', qtyKg: 1 }], cookedGrams: 900, model: 3 });
-    const { user } = renderFoodcost('/food-cost/product/Fine', { source: editorSource([fine], { recipes: [DOUGH] }) });
+    const { user } = renderCardEditor('/food-cost/product/Fine', { source: editorSource([fine], { recipes: [DOUGH] }) });
     await intoForm(user);
     // The form's «Baking» card holds the boxes; its warning region is the one <div> (the result line above it is a <p>).
     const region = cardNamed('Baking').querySelector('div[aria-live="polite"]');
@@ -272,7 +273,7 @@ describe('the cooking of a model 3 product, read', () => {
 
   it('(d) a product with recipe lines and no cooked weight says «No oven loss.»', async () => {
     const plain = product('Plain', { components: [{ recipeId: 'Dough', qtyKg: 1 }], model: 3 });
-    renderFoodcost('/food-cost/product/Plain', { source: editorSource([plain], { recipes: [DOUGH] }) });
+    renderCardEditor('/food-cost/product/Plain', { source: editorSource([plain], { recipes: [DOUGH] }) });
     await pencil();
     expect(cardNamed('Baking')).toHaveTextContent('No oven loss.');
   });

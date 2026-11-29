@@ -1,8 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { halfPricedRecipe, editorSource, intoForm, recipe, unpricedRecipe, SALT, INACTIVE } from '../testing/foodcostEditorFixtures';
-import { bareProduct, FLOUR, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { ANCHORED, anchoredSource, halfPricedRecipe, editorSource, intoForm, recipe, unpricedRecipe, SALT, INACTIVE } from '../testing/foodcostEditorFixtures';
+import { bareProduct, FLOUR, LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The lines of a product: the chooser, the notes under each line, the name's suggestions and packaging.
 // (The per-recipe weighings and the «no weight loss» switch left the product editor with product model 3.)
@@ -32,7 +33,7 @@ async function confirmSave(user: UserEvent) {
 }
 
 async function open(path: string, fake: ReturnType<typeof editorSource>, options = {}) {
-  const view = renderFoodcost(path, { source: fake, ...options });
+  const view = renderCardEditor(path, { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
@@ -181,7 +182,7 @@ describe('packaging', () => {
   });
 
   it('removes a line with its bin, and only on the copy until Save', async () => {
-    const { user, fake } = await open('/food-cost/product/Green', editorSource([product('Green', { packaging: [{ ingredientId: 'box', qtyPcs: 1 }] })]));
+    const { user, fake } = await open('/food-cost/product/Green', anchoredSource([product('Green', { ...ANCHORED, packaging: [{ ingredientId: 'box', qtyPcs: 1 }] })]));
     await user.click(within(packaging()).getByRole('button', { name: 'Remove packaging item' }));
     expect(within(packaging()).queryByRole('textbox', { name: 'Pieces' })).not.toBeInTheDocument();
     expect(fake.saved).toEqual([]);
@@ -453,7 +454,7 @@ describe('a recipe line in grams', () => {
   });
 
   it('the warning in Italian, with the venue\'s decimal comma', async () => {
-    const { user } = renderFoodcost('/food-cost/product/Dough', {
+    const { user } = renderCardEditor('/food-cost/product/Dough', {
       source: doughWith(522), lang: 'it', session: { language: 'it', location: { country: 'IT' } },
     });
     await intoForm(user);

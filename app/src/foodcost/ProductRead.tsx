@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode, Ref } from 'react';
-import { Pencil } from 'lucide-react';
-import { Link } from 'react-router';
+import { BookOpen, Pencil } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
 import { cardsUsing, currentProduct, labourBatchCost, productionCost, totalLabourBatchCost } from '@mise/shared/foodcost-model';
 import type { CostTables, Product } from '@mise/shared/foodcost-model';
 import { countryOf } from '@mise/shared/market';
+import { FROM_FOODCOST_CARD, recipeAddress, recipeCostCardAddress, recipeCostEditAddress } from '@mise/shared/recipe-link';
 import { useT } from '../i18n/useT';
 import { KEEP_FOCUS } from '../shell/Page';
 import { useSession } from '../session/SessionContext';
@@ -14,9 +15,11 @@ import { useStatusMessage } from '../ui/StatusMessage';
 import { useConfirm } from '../ui/useConfirm';
 import { useFoodcost, useFoodcostStore } from './FoodcostContext';
 import { CardSection, CardStack } from './CardSection';
-import type { Origin } from './foodcostPath';
+import { useFoodcostReturn } from './foodcostReturn';
+import type { CardOpener } from './foodcostReturn';
 import { useOpenBelow, useProductRoutes } from './productRoutes';
 import { LabEntry } from './lab/LabEntry';
+import { clearDraft, labDraftKey } from './lab/labDraft';
 import { LabMode } from './lab/LabMode';
 import { PerKgBlock } from './PerKgBlock';
 import { SemiCostBlock, UsedInBlock } from './SemiSections';
@@ -36,7 +39,6 @@ type Props = {
   product: Product;
   // The product was deleted elsewhere while this screen was open: say so and leave.
   gone: boolean;
-  origin: Origin;
   titleRef: Ref<HTMLHeadingElement>;
   // The pencil: the SAME product, as the form.
   onEdit: () => void;
@@ -47,6 +49,15 @@ type Props = {
   // A cake's own card (its id starts with `cake-`): the address of its editor in Cakes. Set, the card is READ-ONLY here — no pencil,
   // no lab mode, no delete — and a band sends the person to Cakes, where the cake is changed. null: an ordinary card.
   cakeHref?: string | null;
+  // An ORPHAN (step B2): no recipe of the card exists any more. Read-only like a cake's card — no pencil, no lab mode — saying «No recipe»; whoever
+  // runs the place can still delete it.
+  orphan?: boolean;
+  // Food cost's own screen (step B2): nothing here edits the card — no pencil, no lab mode, no delete but an orphan's. Left out, the read view of the
+  // Ricettario's sheet (and the editor's specs).
+  viewOnly?: boolean;
+  // The recipe this card is edited in, when the person may open the Ricettario: the two buttons «Edit in Recipes» and «Open the recipe». Food cost's
+  // own screen only (`viewOnly`); null, none.
+  bookRecipe?: string | null;
   // The Food cost sheet of a recipe adds its own rows: the other cards of the recipe above the summary, «+ New card» at the foot.
   above?: ReactNode;
   foot?: ReactNode;
@@ -71,17 +82,17 @@ export function summaryShows(product: unknown, tables: CostTables): boolean {
 // split alike.
 // ⚠️ NOTHING IN IT IS A CONTROL BUT THE BAR'S BUTTONS, THE «?» OF EACH SECTION, «DETAILS», «WHICH?», «COST BREAKDOWN», HISTORY AND
 // DELETE: a box sneaking in would be a form that looks like text.
-export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdit, editWaits = null, cakeHref = null, above = null, foot = null }: Props) {
+export function ProductRead({ id, product: stored, gone, titleRef, onEdit, editWaits = null, cakeHref = null, orphan = false, viewOnly = false, bookRecipe = null, above = null, foot = null }: Props) {
   const { t } = useT();
   const store = useFoodcostStore();
   const snap = useFoodcost();
   const cardCategories = useCardCategories();
-  const { canManage, location } = useSession();
+  const { canManage, location, locationId } = useSession();
   const say = useStatusMessage();
   const [confirm, confirmDialog] = useConfirm();
   // Lab mode on screen (Food cost plan step 5). It opens from the SAVED product, so the read view — which holds no edits — is its only door.
   const [labOpen, setLabOpen] = useState(false);
-  const { leave, goBack } = useProductExit(id, origin);
+  const { leave, goBack } = useProductExit(id);
   // ⚠️ DRAWN IN THE RICETTARIO'S FOOD COST SHEET (productRoutes.ts): its bar closes the sheet and says «Edit» in words, and there is no delete here —
   // that is the editor's, at its foot.
   const hosted = useProductRoutes() !== null;
@@ -105,7 +116,7 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
     ? { own: ownLabour, semi: allLabour - ownLabour }
     : null;
   // «Used in» opens another card the way the history button does: replacing on the split, one level down on a phone.
-  const { openCard, openHistory } = useOpenBelow(origin);
+  const { openCard, openHistory } = useOpenBelow();
   const leaving = useRef(false);
   const asking = useRef(false);
   const mounted = useRef(true);
@@ -125,6 +136,37 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
     leave();
   }, [gone, say, t, leave, firstSave]);
 
+  // «Edit in Recipes» / «Open the recipe» (step B2): the Ricettario opens with THIS card behind it, so its Back — and the editor's Save — return here.
+  // The place (scroll, which button) is written down first: Food cost is unmounted while the person is there.
+  const navigate = useNavigate();
+  const foodcostReturn = useFoodcostReturn();
+  const editAddress = bookRecipe === null ? null : recipeCostEditAddress(bookRecipe, id);
+  const recipeLink = bookRecipe === null ? null : recipeAddress(bookRecipe);
+  // A production left open on this tablet (a lab draft) is resumed in the Ricettario's sheet of this card, where lab mode lives.
+  const labAddress = bookRecipe === null ? null : recipeCostCardAddress(bookRecipe, id);
+  const openBook = (opener: CardOpener, to: string) => {
+    foodcostReturn.remember(id, opener);
+    void navigate(to, { state: { ...KEEP_FOCUS, ...FROM_FOODCOST_CARD } });
+  };
+  // The card is drawn: scroll and focus go back to where the person left them, once (a no-op unless they come back from the Ricettario).
+  useLayoutEffect(() => { foodcostReturn.arrived(id, () => document.getElementById(titleId)); }, [foodcostReturn, id, titleId]);
+  const bookLinks = !viewOnly || (editAddress === null && recipeLink === null) ? null : (
+    <div className={shell.bookLinks}>
+      {editAddress === null ? null : (
+        <Button variant="secondary" ref={node => { foodcostReturn.register('edit', node); }} onPress={() => { openBook('edit', editAddress); }}>
+          <Pencil aria-hidden="true" />
+          {t('fc.editInBook')}
+        </Button>
+      )}
+      {recipeLink === null ? null : (
+        <Button variant="secondary" ref={node => { foodcostReturn.register('recipe', node); }} onPress={() => { openBook('recipe', recipeLink); }}>
+          <BookOpen aria-hidden="true" />
+          {t('fc.openRecipe')}
+        </Button>
+      )}
+    </div>
+  );
+
   async function remove() {
     if (asking.current || leaving.current) return;
     asking.current = true;
@@ -141,6 +183,8 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
       asking.current = false;
     }
     leaving.current = true;
+    // A production left open for a card that is gone could never be resumed: drop it, or sign-out and a venue switch would ask about it.
+    clearDraft(labDraftKey(locationId ?? '', id));
     store.deleteProduct(id);
     say(t('fc.productDeleted'));
     leave();
@@ -159,7 +203,7 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
         titleId={titleId}
         titleRef={titleRef}
         sub={waitNote ? <p id={waitId} className={shell.sub}>{waitNote}</p> : undefined}
-        action={cakeHref !== null ? undefined : (
+        action={cakeHref !== null || orphan || viewOnly ? undefined : (
           // ⚠️ HELD WITH aria-disabled, NEVER THE disabled ATTRIBUTE (spec and third code review, 11 Nov 2026): browsers send a
           // tap's pointer events to a disabled button, and React Aria starts a press on them that no click ever ends — the first
           // tap once the pencil was free went into finishing that press and opened nothing; and a disabled button drops the focus.
@@ -188,8 +232,25 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
             <Link to={cakeHref} state={{ ...KEEP_FOCUS, fromFoodcost: true }} className={shell.cakeOpen}>{t('fc.cakeCard.open')}</Link>
           </div>
         )}
+        {orphan ? (
+          // ⚠️ NOTHING LEADS BACK TO A RECIPE, and a card is edited from its recipe: all that is left to do here is delete it.
+          <div className={shell.cakeBand}>
+            <h3 className={shell.cakeTitle}>{t('fc.noRecipe')}</h3>
+          </div>
+        ) : null}
         {semiCard ? null : <ProductSummary product={product} tables={snap.tables} />}
-        {cakeHref === null ? <LabEntry productId={id} held={waitNote} onHeld={() => say(waitNote)} onOpen={() => { setLabOpen(true); }} /> : null}
+        {bookLinks}
+        {cakeHref === null && !orphan && !viewOnly ? <LabEntry productId={id} held={waitNote} onHeld={() => say(waitNote)} onOpen={() => { setLabOpen(true); }} /> : null}
+        {viewOnly && labAddress !== null ? (
+          <LabEntry
+            productId={id}
+            held=""
+            onHeld={() => undefined}
+            viewOnly
+            resumeRef={node => { foodcostReturn.register('lab', node); }}
+            onOpen={() => { openBook('lab', labAddress); }}
+          />
+        ) : null}
         <CardSection title={t('fc.section.product')} help={t('fc.help.prod')}>
           <ReadProduct product={product} working={working} category={cardCategories.wordOf(product)} />
         </CardSection>
@@ -231,7 +292,8 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
         <PerKgBlock product={product} tables={snap.tables} />
         <ProductActions
           onHistory={() => { openHistory(id); }}
-          onDelete={canManage && cakeHref === null && !hosted ? () => { void remove(); } : null}
+          // Food cost's own screen deletes only a card nothing leads back from; the Ricettario's editor deletes all the rest (at its foot).
+          onDelete={canManage && cakeHref === null && !hosted && (!viewOnly || orphan) ? () => { void remove(); } : null}
         />
         {foot}
       </div>

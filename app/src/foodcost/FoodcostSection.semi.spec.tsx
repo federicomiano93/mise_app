@@ -2,8 +2,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UserEvent } from '@testing-library/user-event';
-import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
-import { EMPLOYEE, LOAD, bareProduct, product, renderFoodcost, split } from '../testing/renderFoodcost';
+import { ANCHOR_LINE, addAnchor, anchoredSource, editorSource, intoForm } from '../testing/foodcostEditorFixtures';
+import { LOAD, bareProduct, product, split, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Categories and semi-finished cards (Mise 2, product model 4, 20 Nov 2026 — the cakes plan, step 1): the list in groups, the
 // categories dialog, the card type in the editor, the cost per kilo and «Used in», the chooser's semi-finished cards and what Save
@@ -23,14 +24,14 @@ const semiLine = (productId: string, qtyKg: number) => ({ kind: 'semi', productI
 const GANACHE = product('Ganache', { kind: 'semi', categoryId: 'c1', model: 4, components: [gram(1000)], labourMinutes: 30, sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null });
 // 2.00 a kilo of materials and no minutes: no labour figure.
 const ICING = product('Icing', { kind: 'semi', categoryId: 'c1', model: 4, components: [gram(1000)], sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null });
-const CAKE = product('Cake', { kind: 'finished', categoryId: 'c2', model: 4, components: [gram(1000), semiLine('Ganache', 0.5)] });
+const CAKE = product('Cake', { kind: 'finished', categoryId: 'c2', model: 4, components: [gram(1000), semiLine('Ganache', 0.5), ANCHOR_LINE] });
 // A semi-finished card that holds the cake: putting it into the cake would make a loop.
 const FILLING = product('Filling', { kind: 'semi', model: 4, components: [semiLine('Cake', 0.2)], sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null });
-const PLAIN = product('Plain', { model: 4 });
+const PLAIN = product('Plain', { model: 4, components: [gram(1000), ANCHOR_LINE] });
 const CATEGORIES = [{ id: 'c1', name: 'Semis', rank: 1 }, { id: 'c2', name: 'Cakes', rank: 2 }];
 
 const sourceOf = (products: ReturnType<typeof product>[], categories = CATEGORIES) =>
-  editorSource(products, { categories, settings: { labourCostPerHour: 12 } });
+  anchoredSource(products, { categories, settings: { labourCostPerHour: 12 } });
 const group = (name: RegExp) => screen.getByRole('button', { name });
 const madeOf = () => screen.getByRole('region', { name: 'Made of' });
 const productRegion = () => screen.getByRole('region', { name: 'Product' });
@@ -39,7 +40,7 @@ const chooser = () => screen.findByRole('dialog', undefined, LOAD);
 async function listed(products: ReturnType<typeof product>[], categories = CATEGORIES, path = '/food-cost') {
   const fake = sourceOf(products, categories);
   const view = renderFoodcost(path, { source: fake });
-  await screen.findByRole('button', { name: 'New product' }, LOAD);
+  await screen.findByRole('button', { name: 'Suggested prices' }, LOAD);
   await screen.findAllByRole('listitem', undefined, LOAD).catch(() => undefined);
   return { ...view, fake };
 }
@@ -121,7 +122,7 @@ describe('the list in groups', () => {
 
 async function openForm(path: string, products: ReturnType<typeof product>[], categories = CATEGORIES) {
   const fake = sourceOf(products, categories);
-  const view = renderFoodcost(path, { source: fake });
+  const view = renderCardEditor(path, { source: fake });
   await intoForm(view.user);
   return { ...view, fake };
 }
@@ -156,6 +157,7 @@ describe('the card type in the editor', () => {
   it('saves a semi-finished card with no price, no VAT and no way of selling: kind semi, model 4, the category chosen', async () => {
     const { user, fake } = await openForm('/food-cost/new', []);
     await user.type(screen.getByRole('combobox', { name: 'Name' }), 'Praline');
+    await addAnchor(user);
     await user.click(within(productRegion()).getByRole('radio', { name: 'Semi-finished' }));
     await user.selectOptions(within(productRegion()).getByRole('combobox', { name: 'Category' }), 'Semis');
     await confirmSave(user);
@@ -168,6 +170,7 @@ describe('the card type in the editor', () => {
   it('saves a finished product in no category by default: kind finished, categoryId null', async () => {
     const { user, fake } = await openForm('/food-cost/new', []);
     await user.type(screen.getByRole('combobox', { name: 'Name' }), 'Bun');
+    await addAnchor(user);
     await confirmSave(user);
     expect(fake.saved.find(s => s.kind === 'product')?.data).toMatchObject({ name: 'Bun', kind: 'finished', categoryId: null, model: 4 });
   });
@@ -191,7 +194,7 @@ describe('the card type in the editor', () => {
 
 describe('the cost per kg and «Used in» of a semi-finished card', () => {
   it('shows the cost per kg, split into materials and labour, and the cards that use it', async () => {
-    renderFoodcost('/food-cost/product/Ganache', { source: sourceOf([GANACHE, CAKE]) });
+    renderCardEditor('/food-cost/product/Ganache', { source: sourceOf([GANACHE, CAKE]) });
     const cost = await screen.findByRole('region', { name: 'Cost per kg' }, LOAD);
     // The total with labour is said only with its words; the two lines under it are the parts.
     expect(within(cost).getByTestId('semi-cost-total')).toHaveTextContent('£8.00/kg materials + labour');
@@ -208,7 +211,7 @@ describe('the cost per kg and «Used in» of a semi-finished card', () => {
 
   it('«Used in» is not there when nothing uses the card, and the labour is left out (never 0) without the labour rate', async () => {
     const fake = editorSource([GANACHE], { categories: CATEGORIES, settings: null });
-    renderFoodcost('/food-cost/product/Ganache', { source: fake, session: { canManage: false, isOwner: false, role: 'staff', location: { staffShownCards: { foodcost: true } } } });
+    renderCardEditor('/food-cost/product/Ganache', { source: fake, session: { canManage: false, isOwner: false, role: 'staff', location: { staffShownCards: { foodcost: true } } } });
     const cost = await screen.findByRole('region', { name: 'Cost per kg' }, LOAD);
     // Without the labour (an employee, or no rate): the headline is the materials alone and no labour word is said anywhere.
     expect(within(cost).getByTestId('semi-cost-total')).toHaveTextContent(/^£2\.00\/kg$/);
@@ -218,14 +221,14 @@ describe('the cost per kg and «Used in» of a semi-finished card', () => {
   });
 
   it('says the labour of the semi-finished cards apart from the card\'s own work', async () => {
-    renderFoodcost('/food-cost/product/Cake', { source: sourceOf([GANACHE, { ...CAKE, labourMinutes: 60 }]) });
+    renderCardEditor('/food-cost/product/Cake', { source: sourceOf([GANACHE, { ...CAKE, labourMinutes: 60 }]) });
     const labour = await screen.findByRole('region', { name: 'Work' }, LOAD);
     // 0.5 kg of ganache carries 3.00 of labour, and the cake's own hour is 12.00.
     expect(within(labour).getByText('£3.00 from semi-finished cards + £12.00 own work')).toBeInTheDocument();
   });
 
   it('is in Italian', async () => {
-    renderFoodcost('/food-cost/product/Ganache', { source: sourceOf([GANACHE, CAKE]), lang: 'it', session: { language: 'it' } });
+    renderCardEditor('/food-cost/product/Ganache', { source: sourceOf([GANACHE, CAKE]), lang: 'it', session: { language: 'it' } });
     const cost = await screen.findByRole('region', { name: 'Costo al kg' }, LOAD);
     expect(within(cost).getByTestId('semi-cost-total')).toHaveTextContent('£8.00/kg materie + lavoro');
     expect(within(cost).getByText('Nelle schede che la usano, le materie (£2.00/kg) entrano nel costo e nel food cost; il lavoro (£6.00/kg) va nella riga del lavoro.')).toBeInTheDocument();
@@ -300,7 +303,7 @@ describe('a semi-finished card in «Made of»', () => {
   });
 
   it('a card that was deleted is said in plain words on its row', async () => {
-    renderFoodcost('/food-cost/product/Cake', { source: sourceOf([{ ...CAKE, components: [gram(1000), semiLine('Gone', 0.5)] }]) });
+    renderCardEditor('/food-cost/product/Cake', { source: sourceOf([{ ...CAKE, components: [gram(1000), semiLine('Gone', 0.5)] }]) });
     await intoForm(userOf());
     expect(within(madeOf()).getByText('This card no longer exists')).toBeInTheDocument();
     expect(within(madeOf()).getByText('This card was deleted: remove the line.')).toBeInTheDocument();
@@ -332,7 +335,7 @@ describe('«Made of»: the rows add up to the total under them, and the delete s
   });
 
   it('the read view says the same: materials per kilo and for the amount, labour on its own', async () => {
-    renderFoodcost('/food-cost/product/Cake', { source: sourceOf([GANACHE, CAKE]) });
+    renderCardEditor('/food-cost/product/Cake', { source: sourceOf([GANACHE, CAKE]) });
     const made = await screen.findByRole('region', { name: 'Made of' }, LOAD);
     expect(made).toHaveTextContent('£2.00/kg · £1.00');
     expect(made).toHaveTextContent('+ labour £3.00');
@@ -353,7 +356,7 @@ describe('«Made of»: the rows add up to the total under them, and the delete s
   });
 
   it('the read view warns in the same way, in Italian too', async () => {
-    renderFoodcost('/food-cost/product/Ganache', { source: sourceOf([GANACHE, CAKE]), lang: 'it', session: { language: 'it' } });
+    renderCardEditor('/food-cost/product/Ganache', { source: sourceOf([GANACHE, CAKE]), lang: 'it', session: { language: 'it' } });
     const user = userOf();
     await user.click(await screen.findByRole('button', { name: 'Elimina prodotto' }, LOAD));
     expect(await screen.findByRole('alertdialog', undefined, LOAD))

@@ -13,7 +13,6 @@ import { FoodcostProvider, useFoodcost, useFoodcostStore } from './FoodcostConte
 import { useCopyWait } from './copyWait';
 import { rankedCards } from './cardFigures';
 import { ScrollTopContext } from './foodcostNav';
-import { NO_ORIGIN } from './foodcostPath';
 import { HandBackProvider, useHandBackState } from './handBack';
 import { useHeldCostStore } from './heldCostStore';
 import type { CostStoreSlot } from './heldCostStore';
@@ -106,13 +105,13 @@ function Sheet({ recipeId, screen, links }: Omit<RecipeCostHostProps, 'slot'>) {
           {screen.kind === 'sheet' ? <Preview recipeId={recipeId} cardId={screen.cardId} links={links} routes={sheetRoutes} below={belowRoutes} /> : null}
           {screen.kind === 'edit' ? (
             <ProductRoutesProvider value={belowRoutes}>
-              <ProductEditor id={screen.cardId} origin={NO_ORIGIN} focusTitle form />
+              <ProductEditor id={screen.cardId} focusTitle form />
             </ProductRoutesProvider>
           ) : null}
           {screen.kind === 'new' ? <NewCard recipeId={recipeId} routes={belowRoutes} /> : null}
           {screen.kind === 'history' ? (
             <ProductRoutesProvider value={belowRoutes}>
-              <MarginHistory id={screen.cardId} origin={NO_ORIGIN} focusTitle />
+              <MarginHistory id={screen.cardId} focusTitle />
             </ProductRoutesProvider>
           ) : null}
         </ScrollTopContext>
@@ -250,7 +249,6 @@ function Preview({ recipeId, cardId, links, routes, below }: { recipeId: string;
         id={id}
         product={lastSeen}
         gone={product === null}
-        origin={NO_ORIGIN}
         titleRef={title}
         onEdit={() => {
           if (!formTrusted || cakeHref !== null) return;
@@ -314,7 +312,7 @@ function NewCardForm({ recipeId, routes }: { recipeId: string; routes: ProductRo
   }), [recipeId, saveAs, draft, replaceWith, routes]);
   return (
     <ProductRoutesProvider value={routes}>
-      <ProductEditor id={null} origin={NO_ORIGIN} focusTitle newCard={newCard} />
+      <ProductEditor id={null} focusTitle newCard={newCard} />
     </ProductRoutesProvider>
   );
 }

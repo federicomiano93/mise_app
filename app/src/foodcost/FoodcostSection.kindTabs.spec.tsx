@@ -1,9 +1,9 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
-import { editorSource, recipe } from '../testing/foodcostEditorFixtures';
+import { act, cleanup, screen } from '@testing-library/react';
+import { editorSource } from '../testing/foodcostEditorFixtures';
 import { LOAD, product, renderFoodcost, split } from '../testing/renderFoodcost';
 
-// «Finished products | Semi-finished» (21 Nov 2026): two tabs under «New product» and «Categories», the list below showing the chosen kind
+// «Finished products | Semi-finished» (21 Nov 2026): two tabs under «Suggested prices», the list below showing the chosen kind
 // only. Fake data only.
 
 beforeAll(async () => { await import('./FoodcostSection'); }, 60_000);
@@ -26,7 +26,7 @@ const CAKE_CARD = product('cake-abc', { name: 'Birthday cake', kind: 'semi', mod
 
 async function listed(products: ReturnType<typeof product>[], path = '/food-cost') {
   const view = renderFoodcost(path, { source: editorSource(products, { categories: [], settings: { labourCostPerHour: 12 } }) });
-  await screen.findByRole('button', { name: 'New product' }, LOAD);
+  await screen.findByRole('button', { name: 'Suggested prices' }, LOAD);
   await screen.findAllByRole('tab', undefined, LOAD);
   return view;
 }
@@ -165,61 +165,21 @@ describe('a card of the other kind opened', () => {
   });
 });
 
-describe('«New product»', () => {
-  it('from «Finished products» opens a new finished product', async () => {
-    split();
-    const { user } = await listed([GANACHE, BUN]);
-    await user.click(screen.getByRole('button', { name: 'New product' }));
-    const kind = await screen.findByRole('radio', { name: 'Finished product' }, LOAD);
-    expect(kind).toBeChecked();
-  });
-
-  it('from «Semi-finished» opens a new card already set to semi-finished, still editable', async () => {
-    split();
-    const { user } = await listed([GANACHE, BUN]);
-    await user.click(tab('Semi-finished'));
-    await user.click(screen.getByRole('button', { name: 'New product' }));
-    const region = await screen.findByRole('region', { name: 'Product' }, LOAD);
-    expect(within(region).getByRole('radio', { name: 'Semi-finished' })).toBeChecked();
-    await user.click(within(region).getByRole('radio', { name: 'Finished product' }));
-    expect(within(region).getByRole('radio', { name: 'Finished product' })).toBeChecked();
-  });
-});
-
-describe('the list narrowed to a recipe (?using=)', () => {
-  const usingRecipe = (name: string, kind: 'finished' | 'semi') => product(name, {
-    kind, model: 4, components: [{ kind: 'recipe', recipeId: 'dough', qtyKg: 1 }],
-    ...(kind === 'semi' ? { sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null } : {}),
-  });
-
-  it('starts on «Finished products» when it has any', async () => {
-    await listed([usingRecipe('Loaf', 'finished'), usingRecipe('Starter', 'semi')], '/food-cost?using=dough');
-    expect(tab('Finished products')).toHaveAttribute('aria-selected', 'true');
-    expect(rowOf(/^Loaf/)).toBeInTheDocument();
-  });
-
-  it('starts on «Semi-finished» when it has no finished product', async () => {
-    await listed([usingRecipe('Starter', 'semi'), BUN], '/food-cost?using=dough');
-    expect(tab('Semi-finished')).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByRole('button', { name: /^Starter/ }, LOAD)).toBeInTheDocument();
-  });
-});
-
 describe('the tabs on a venue with nothing yet', () => {
-  it('are not drawn with no card at all: the «No products yet» box stands alone', async () => {
+  it('are not drawn with no card at all: the «No cards yet» box stands alone', async () => {
     renderFoodcost('/food-cost', { source: editorSource([], { categories: [], settings: {} }) });
-    expect(await screen.findByText('No products yet', undefined, LOAD)).toBeInTheDocument();
+    expect(await screen.findByText('No cards yet', undefined, LOAD)).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   });
 });
 
-// ⚠️ THE OPEN CARD'S KIND WINS over the narrowing's «start on Finished» (review, 22 Nov 2026), in either order the data arrives.
-describe('a card opened inside the narrowed list', () => {
+// ⚠️ THE OPEN CARD'S KIND MOVES THE TAB (review, 22 Nov 2026), in either order the data arrives.
+describe('a card opened beside the list', () => {
   const made = (name: string, kind: 'finished' | 'semi') => product(name, {
     name, kind, model: 4, components: [{ kind: 'recipe', recipeId: 'dough', qtyKg: 1 }],
     ...(kind === 'semi' ? { sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null } : {}),
   });
-  const path = '/food-cost/product/Starter?using=dough';
+  const path = '/food-cost/product/Starter';
 
   it('keeps the tab of a semi-finished card opened beside the list, though the list has a finished product', async () => {
     split();
@@ -240,49 +200,6 @@ describe('a card opened inside the narrowed list', () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 200)); });
     expect(tab('Semi-finished')).toHaveAttribute('aria-selected', 'true');
     expect(rowOf(/^Starter/)).toBeInTheDocument();
-  });
-});
-
-describe('Food cost’s recipe entry (/food-cost?recipe=) with several products, on the split', () => {
-  it('opens the first FINISHED product of the narrowed list, even when a semi-finished card ranks before it', async () => {
-    split();
-    const noPrice = { sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null };
-    const dough = [{ kind: 'recipe', recipeId: 'dough', qtyKg: 1 }];
-    // Neither can be costed as a margin, so they rank by name: «Aaa starter» first.
-    const fake = editorSource([
-      product('Loaf', { name: 'Loaf', kind: 'finished', model: 4, components: dough, ...noPrice }),
-      product('Aaa', { name: 'Aaa starter', kind: 'semi', model: 4, components: dough, ...noPrice }),
-    ], { recipes: [recipe('dough', { name: 'Dough' })], categories: [], settings: {} });
-    const { router } = renderFoodcost('/food-cost?recipe=dough', { source: fake });
-    expect(await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/food-cost/product/Loaf');
-  });
-});
-
-describe('«New product» pressed from the other tab, with a new card already open on the split', () => {
-  it('gives an untouched new card the new kind', async () => {
-    split();
-    const { user } = await listed([GANACHE, BUN]);
-    await user.click(screen.getByRole('button', { name: 'New product' }));
-    const region = await screen.findByRole('region', { name: 'Product' }, LOAD);
-    expect(within(region).getByRole('radio', { name: 'Finished product' })).toBeChecked();
-    await user.click(tab('Semi-finished'));
-    await user.click(screen.getByRole('button', { name: 'New product' }));
-    await waitFor(() => { expect(within(screen.getByRole('region', { name: 'Product' })).getByRole('radio', { name: 'Semi-finished' })).toBeChecked(); });
-  });
-
-  it('never throws away what was typed: a touched new card keeps its kind and its text', async () => {
-    split();
-    const { user } = await listed([GANACHE, BUN]);
-    await user.click(screen.getByRole('button', { name: 'New product' }));
-    const region = await screen.findByRole('region', { name: 'Product' }, LOAD);
-    await user.type(within(region).getByRole('combobox', { name: 'Name' }), 'Crostata');
-    await user.click(tab('Semi-finished'));
-    await user.click(screen.getByRole('button', { name: 'New product' }));
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
-    const now = screen.getByRole('region', { name: 'Product' });
-    expect(within(now).getByRole('combobox', { name: 'Name' })).toHaveValue('Crostata');
-    expect(within(now).getByRole('radio', { name: 'Finished product' })).toBeChecked();
   });
 });
 

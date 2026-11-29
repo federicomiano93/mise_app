@@ -27,7 +27,7 @@ describe('Settings on the list', () => {
   it('is not offered to an employee, who still sees the products', async () => {
     renderFoodcost('/food-cost', { session: EMPLOYEE, source: sourceWith(PRODUCTS) });
     await screen.findByRole('button', { name: /^Green/ }, LOAD);
-    expect(screen.getByRole('button', { name: 'New product' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Suggested prices' })).toBeInTheDocument();
     expect(settingsButton()).not.toBeInTheDocument();
   });
 

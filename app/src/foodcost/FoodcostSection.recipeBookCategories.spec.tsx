@@ -2,8 +2,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { recipeProductId } from '@mise/shared/from-recipes';
-import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
+import { ANCHORED, anchoredSource, intoForm } from '../testing/foodcostEditorFixtures';
 import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Food cost follows the Ricettario's categories (28 Nov 2026): the list is grouped under the recipe book's words, a card made from a
 // recipe sits in its recipe's category (read-only in its editor), any other card is matched by the name of its category document, and
@@ -23,12 +24,12 @@ const RECIPES = [
 ];
 const FOCACCIA = product(recipeProductId('r1'), { name: 'Focaccia', model: 4, categoryId: 'c-dolci' });
 const PLAIN_RECIPE_CARD = product(recipeProductId('r2'), { name: 'Plain', model: 4, categoryId: 'c-dolci' });
-const BUN = product('bun', { name: 'Bun', model: 4, categoryId: 'c-dolci' });
-const LOOSE = product('loose', { name: 'Loose', model: 4 });
+const BUN = product('bun', { ...ANCHORED, name: 'Bun', model: 4, categoryId: 'c-dolci' });
+const LOOSE = product('loose', { ...ANCHORED, name: 'Loose', model: 4 });
 const DOCS = [{ id: 'c-dolci', name: 'dolci', rank: 1 }];
 
 function sourceOf(options: { words?: string[] | null; products?: ReturnType<typeof product>[] } = {}) {
-  return editorSource(options.products ?? [FOCACCIA, PLAIN_RECIPE_CARD, BUN, LOOSE], {
+  return anchoredSource(options.products ?? [FOCACCIA, PLAIN_RECIPE_CARD, BUN, LOOSE], {
     categories: DOCS,
     recipes: RECIPES,
     recipeCategories: options.words === undefined ? WORDS : options.words,
@@ -39,13 +40,13 @@ const headers = () => screen.getAllByRole('button', { expanded: false }).map(but
 
 async function listed(fake = sourceOf(), firstGroup: RegExp = /^Dolci/) {
   const view = renderFoodcost('/food-cost', { source: fake });
-  await screen.findByRole('button', { name: 'New product' }, LOAD);
+  await screen.findByRole('button', { name: 'Suggested prices' }, LOAD);
   await screen.findByRole('button', { name: firstGroup }, LOAD);
   return { ...view, fake };
 }
 
 async function openCard(fake: ReturnType<typeof sourceOf>, id: string) {
-  const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake });
+  const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake });
   await intoForm(view.user);
   return { ...view, fake };
 }

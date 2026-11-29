@@ -2,8 +2,9 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, screen, within } from '@testing-library/react';
 import { fakeRecipesSource } from './testing/fakeRecipesSource';
 import { recipe as catalogueRecipe, renderRecipes } from './testing/renderRecipes';
-import { editorSource, intoForm, recipe as foodcostRecipe } from './testing/foodcostEditorFixtures';
-import { LOAD, product, renderFoodcost } from './testing/renderFoodcost';
+import { ANCHORED, anchoredSource, intoForm, recipe as foodcostRecipe } from './testing/foodcostEditorFixtures';
+import { LOAD, product } from './testing/renderFoodcost';
+import { renderCardEditor } from './testing/renderCardEditor';
 import { fakeSuppliersSource } from './testing/fakeSuppliersSource';
 import { item, renderSuppliers, supplier } from './testing/renderSuppliers';
 
@@ -51,8 +52,8 @@ describe('a resale and an other item, across the sections', () => {
   });
 
   it('Food cost’s ingredient chooser offers the food only', async () => {
-    const fake = editorSource([product('Green')], { recipes: [foodcostRecipe('Dough')], ingredients: [FOOD, WATER, SOAP] });
-    const view = renderFoodcost('/food-cost/product/Green', { source: fake });
+    const fake = anchoredSource([product('Green', ANCHORED)], { recipes: [foodcostRecipe('Dough')], ingredients: [FOOD, WATER, SOAP] });
+    const view = renderCardEditor('/food-cost/product/Green', { source: fake });
     await intoForm(view.user);
     await view.user.click(within(screen.getByRole('region', { name: 'Made of' })).getByRole('button', { name: '+ Add recipe, ingredient or semi-finished' }));
     const dialog = await screen.findByRole('dialog', undefined, LOAD);

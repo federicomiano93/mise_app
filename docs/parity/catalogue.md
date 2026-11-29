@@ -2397,4 +2397,10 @@ His decisions D1–D4 of 29 Nov 2026 (mockup approved). No data model change, **
 - A new card made by «Create card» still GIVES WAY (Step A's rule): while untouched it is replaced by the preview of a card that turns out to exist; once typed it never does; «+ New card» never does. A fixed id found taken shows that card. After the first save the new entry is replaced by the card's preview (stepping back over the preview it was pushed over), so Close is one step to the recipe; a delete in the editor closes the whole sheet to the recipe.
 - The store's refusals and its unsent-write marker last the whole Ricettario visit, not only while the sheet is open.
 - Step A's hub, its list of cards and its `cost` return place are gone; the Food cost section itself is unchanged in this step (B2 makes it view-only).
+
+**What step B2 changed (29 Nov 2026, Food cost view-only):**
+- A card made from a recipe (`recipe-<rid>`) with NO line yet now shows on its recipe's Food cost card and in the sheet (`cardsOfRecipe` returns it, first as always), so it can be edited there; its editor opens with the lines it has and Save refuses with «Add at least one recipe» until one is added (D8). Cakes' cards stay out.
+- Food cost's own card sends here: «Edit in Recipes» opens `/recipes/<id>/cost/<card>/edit` and «Open the recipe» opens `/recipes/<id>`, both with `FROM_FOODCOST_CARD`, so Save/Back from that editor, and the recipe's Back, return to that Food cost card (`recipeCostRoutes.ts` `cameFromAbove`; a delete steps back too and Food cost says «Product deleted.»).
+- The sheet is now the ONLY place lab mode lives («Produce in the lab» and the «Resume» banner).
+- Specs: `FoodcostSection.cardReturn.spec.tsx`, `FoodcostSection.sheetLab.spec.tsx`, `recipesPath.spec.ts` (the address Food cost spells is the sheet's own).
 - **Not driven yet:** the real tablet (SM-T550) and the measurement against the targets (`measure-mise2-recipe-cost.mjs`); lab mode stacked on the sheet.
