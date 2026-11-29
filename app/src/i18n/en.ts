@@ -1777,6 +1777,10 @@ export const en = {
   'cat.fc.open': 'Food cost',
   // Step B1 (29 Nov 2026): the figures on the recipe’s Food cost card.
   'cat.fc.openWord': 'Open',
+  'cat.fc.close': 'Close',
+  'cat.fc.cards': 'Cards:',
+  'cat.fc.newCard': '+ New card',
+  'cat.fc.sheetLabel': 'Food cost of {name}',
   'cat.fc.none': 'No card yet',
   'cat.fc.create': 'Create card',
   'cat.fc.todo': 'To complete',

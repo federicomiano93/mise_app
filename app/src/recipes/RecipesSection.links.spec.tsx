@@ -80,10 +80,10 @@ describe('the Food cost card', () => {
     expect(main().queryByRole('button', { name: 'Food cost' })).not.toBeInTheDocument();
   });
 
-  it('opens the recipe’s own Food cost, with the id encoded, and says in the state that the recipe is the entry behind', async () => {
+  it('opens the recipe’s own Food cost sheet on a new card, with the id encoded, and says in the state that the recipe is the entry behind', async () => {
     const { user, router } = await open('a b');
     await user.click(await main().findByRole('button', { name: 'Create card' }, LOAD));
-    await waitFor(() => { expect(router.state.location.pathname).toBe('/recipes/a%20b/cost'); }, LOAD);
+    await waitFor(() => { expect(router.state.location.pathname).toBe('/recipes/a%20b/cost/new'); }, LOAD);
     expect(router.state.location.state).toEqual({ keepFocus: true, fromRecipe: true });
   });
 

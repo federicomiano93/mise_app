@@ -1,22 +1,22 @@
 import { Suspense, useEffect, useMemo } from 'react';
 import type { ComponentType } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Navigate } from 'react-router';
 import { mayOpenFoodCost } from '@mise/shared/recipe-link';
 import { PartBoundary } from '../errors/PartBoundary';
+import { SheetDialog } from '../ui/SheetDialog';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
 import { KEEP_FOCUS } from '../shell/Page';
 import { lazyPart } from '../shell/sectionScreens';
-import { FormBar } from '../ui/FormBar';
 import { useCostStoreSlot } from './costStoreSlot';
 import { useRecipes } from './RecipesContext';
 import { recipeCostLinks } from './recipeCostRoutes';
-import { RECIPES_PATH, recipePath } from './recipesPath';
+import { recipePath } from './recipesPath';
 import type { CostScreen as CostScreenView } from './recipesPath';
 import type { CostFiguresProps, RecipeCostHostProps } from '../foodcost/RecipeCostHost';
 import styles from './RecipesDetail.module.css';
 
-// The recipe's Food cost (step A, 28 Nov 2026): the editor of Food cost drawn here, under the recipe. This file is the gate and the wait;
+// The recipe's Food cost SHEET (steps A and B1): Food cost's editor and read view drawn in a modal OVER the recipe. This file is the gate and the wait;
 // the screens are foodcost/RecipeCostHost, loaded only when somebody gets here (the one declared import from foodcost/, recipes/foodcostHost.spec.ts).
 type HostModule = { default: ComponentType<RecipeCostHostProps>; CostFigures: ComponentType<CostFiguresProps> };
 
@@ -51,34 +51,22 @@ export function usePreloadCostHost(wanted: boolean): void {
 // the rules allow. A gate on a door is a gate on everything later put behind it.
 //
 // ⚠️ A RECIPE ADDRESS WAITS FOR THE SERVER'S FIRST ANSWER before it says the recipe does not exist: the local copy can be a partial one.
-export function CostScreen({ id, screen, onScrollTop }: { id: string; screen: CostScreenView; onScrollTop: () => void }) {
+export function CostScreen({ id, screen }: { id: string; screen: CostScreenView }) {
   const { t } = useT();
-  const navigate = useNavigate();
   const { location, canManage, role } = useSession();
-  const { recipes, recipesFromServer, streamBroken } = useRecipes();
+  const { recipes } = useRecipes();
   const links = useMemo(() => recipeCostLinks(id), [id]);
   const slot = useCostStoreSlot();
   const recipe = recipes.find(candidate => candidate.id === id) ?? null;
 
   if (!mayOpenFoodCost(location, canManage, role) || slot === null) return <Navigate to={recipePath(id)} replace state={KEEP_FOCUS} />;
-  if (recipe === null) {
-    if (!(recipesFromServer || streamBroken)) {
-      return (
-        <section className={styles.waiting} aria-busy="true">
-          <p className={styles.loading}>{t('session.loading')}</p>
-        </section>
-      );
-    }
-    return (
-      <section className={styles.missing} aria-label={t('recipes.notFound')}>
-        <FormBar backLabel={t('ui.back')} onBack={() => { void navigate(RECIPES_PATH, { replace: true, state: KEEP_FOCUS }); }} title={t('recipes.notFound')} />
-      </section>
-    );
-  }
+  // The recipe is drawn under the sheet (RecipesDetail) and says by itself that it is loading, gone or missing: the sheet waits for it.
+  if (recipe === null) return null;
   return (
     <PartBoundary resetKey={id}>
-      <Suspense fallback={<section className={styles.waiting} aria-busy="true"><p className={styles.loading}>{t('session.loading')}</p></section>}>
-        <Host recipeId={id} slot={slot} screen={screen} links={links} onScrollTop={onScrollTop} />
+      {/* While the chunk is on its way (a tap before the idle preload finished) the frame is already there, saying so. */}
+      <Suspense fallback={<SheetDialog label={t('cat.fc.title')} dismissable={false} onClose={() => undefined}><p className={styles.loading}>{t('session.loading')}</p></SheetDialog>}>
+        <Host recipeId={id} slot={slot} screen={screen} links={links} recipeName={recipe.name} />
       </Suspense>
     </PartBoundary>
   );

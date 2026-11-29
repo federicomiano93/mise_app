@@ -39,7 +39,7 @@ import { RowMenu } from './RowMenu';
 import type { RowMenuItem } from './RowMenu';
 import { FROM_DUPLICATE, carryOwner, handOver } from './photoCarry';
 import { FROM_RECIPE, cameFromGap, cameFromIngredients, cameFromList, cameFromSheet } from './recipesNav';
-import { NEW_PATH, costPath, editPath } from './recipesPath';
+import { NEW_PATH, costNewPath, costPath, editPath } from './recipesPath';
 import { useDeleteRecipe } from './useDeleteRecipe';
 import styles from './RecipeView.module.css';
 
@@ -287,29 +287,14 @@ function FoodCostCard({ recipe }: { recipe: CatalogueRecipe }) {
   const recipeReturn = useRecipeReturn();
   const slot = useCostStoreSlot();
   const headingId = useId();
-  const delivered = useRef(false);
-  const path = costPath(recipe.id);
 
-  // ⚠️ BACK FROM FOOD COST the recipe comes back as it was left: the focus on this card's button and the scroll where it was
-  // (recipeReturn.ts); the recipe screen then has nothing left to focus. The button arrives with the lazy figures, so this runs when it does.
-  const attach = useCallback((node: HTMLButtonElement | null) => {
-    if (node === null || delivered.current || !recipeReturn.pendingCost(recipe.id)) return;
-    delivered.current = true;
-    recipeReturn.restoreScroll(recipe.id);
-    node.focus({ preventScroll: true });
-    recipeReturn.markDelivered();
-  }, [recipeReturn, recipe.id]);
-  // ⚠️ AGAIN AFTER THE SHELL'S OWN RESET: the shell puts its scroll area back at the top when the section changes, in an
-  // effect that runs after this card's. With the recipe already in the store (no wait for the data) that reset would win,
-  // so the place is put back once every effect of this commit is done.
-  useEffect(() => {
-    if (recipeReturn.pendingCost(recipe.id)) queueMicrotask(() => { recipeReturn.restoreScroll(recipe.id); });
-  }, []);
+  // The sheet is a modal over this page (which stays mounted), so closing it needs no place restored: the card's button is registered, and the
+  // section gives it the focus back (recipeReturn.focusCostCard).
+  const attach = useCallback((node: HTMLButtonElement | null) => { recipeReturn.registerCostCard(node); }, [recipeReturn]);
 
-  const open = () => {
-    recipeReturn.remember(recipe.id, 'cost');
-    void navigate(path, { state: FROM_RECIPE });
-  };
+  // The whole card opens the sheet on the recipe's first card; «Create card» opens it on a new one. Both are one move forward from this recipe.
+  const open = () => { void navigate(costPath(recipe.id), { state: FROM_RECIPE }); };
+  const create = () => { void navigate(costNewPath(recipe.id), { state: FROM_RECIPE }); };
 
   return (
     <section className={styles.card} aria-labelledby={headingId}>
@@ -317,7 +302,7 @@ function FoodCostCard({ recipe }: { recipe: CatalogueRecipe }) {
       {slot === null ? null : (
         <PartBoundary>
           <Suspense fallback={<div className={styles.costPlaceholder} aria-busy="true" />}>
-            <LazyCostFigures recipeId={recipe.id} slot={slot} onOpen={open} onCreate={open} openRef={attach} />
+            <LazyCostFigures recipeId={recipe.id} slot={slot} onOpen={open} onCreate={create} openRef={attach} />
           </Suspense>
         </PartBoundary>
       )}

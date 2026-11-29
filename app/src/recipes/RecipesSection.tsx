@@ -140,6 +140,10 @@ function RecipesLayout({ view }: { view: ShownView }) {
   // ⚠️ A gap row has taken the focus on a return (the gap stack has no `place` to carry the flag): the recipe screen must not move it to
   // its title. Cleared at every move, so it only ever speaks for the move that set it.
   const gapDelivered = useRef(false);
+  // The recipe's Food cost card button (recipeReturn.registerCostCard): it gets the focus back when the sheet closes.
+  const costCard = useRef<HTMLElement | null>(null);
+  // This move opened or closed (or moved inside) the recipe's Food cost sheet: the recipe is mounted under it and nothing of it moves.
+  const sheetMove = useRef(false);
   const recipeReturn = useMemo<RecipeReturn>(() => ({
     remember(recipeId, origin = 'label', trip) {
       place.current = { id: recipeId, origin, area: scrollArea()?.scrollTop ?? null, detail: detail.current?.scrollTop ?? null, delivered: false, ...(trip === undefined ? {} : { trip }) };
@@ -155,7 +159,8 @@ function RecipesLayout({ view }: { view: ShownView }) {
       if (carry) carryGaps(gaps.current);
     },
     pendingGap: recipeId => gaps.current.find(entry => entry.id === recipeId)?.row ?? null,
-    pendingCost: recipeId => place.current !== null && place.current.id === recipeId && place.current.origin === 'cost',
+    registerCostCard(node) { costCard.current = node; },
+    focusCostCard() { costCard.current?.focus({ preventScroll: true }); },
     pendingOrder: recipeId => (place.current !== null && place.current.id === recipeId && place.current.origin === 'order' ? place.current.trip ?? null : null),
     restoreScroll(recipeId) {
       const written = place.current !== null && place.current.id === recipeId ? place.current : gaps.current.find(entry => entry.id === recipeId) ?? null;
@@ -295,7 +300,15 @@ function RecipesLayout({ view }: { view: ShownView }) {
     const area = scrollArea();
     // The same address twice is StrictMode running the effect again, not a move.
     backFromLabel.current = null;
+    sheetMove.current = false;
     if (before === null || before.pathname === pathname) return;
+    // ⚠️ THE FOOD COST SHEET IS A MODAL OVER THE RECIPE (step B1): opening it, switching its card, its editor, closing it — none of these moves the
+    // recipe's scroll, the list's place, the written places or the gap stack.
+    const nowId = 'id' in view ? view.id : null;
+    if ((before.kind === 'recipe' || before.kind === 'cost') && (view.kind === 'recipe' || view.kind === 'cost') && before.id === nowId) {
+      sheetMove.current = true;
+      return;
+    }
     // Back from a label (or an editor) to its recipe keeps the place written down when it opened. Any other move forgets it
     // (the opening move itself, recipe → label or recipe → editor, is the one that must not).
     const written = place.current;
@@ -307,9 +320,9 @@ function RecipesLayout({ view }: { view: ShownView }) {
       const at = gaps.current.findIndex(entry => entry.id === view.id);
       if (at >= 0) gaps.current = gaps.current.slice(0, arrivedBy === 'POP' ? at + 1 : at);
     }
-    const returning = (before.kind === 'label' || before.kind === 'new' || before.kind === 'edit' || before.kind === 'steps' || before.kind === 'mix' || before.kind === 'cost') && view.kind === 'recipe' && written !== null && written.id === view.id;
+    const returning = (before.kind === 'label' || before.kind === 'new' || before.kind === 'edit' || before.kind === 'steps' || before.kind === 'mix') && view.kind === 'recipe' && written !== null && written.id === view.id;
     if (returning) backFromLabel.current = written;
-    else if (view.kind !== 'label' && view.kind !== 'new' && view.kind !== 'edit' && view.kind !== 'steps' && view.kind !== 'mix' && view.kind !== 'cost') place.current = null;
+    else if (view.kind !== 'label' && view.kind !== 'new' && view.kind !== 'edit' && view.kind !== 'steps' && view.kind !== 'mix') place.current = null;
     if (area === null) return;
     if (split) {
       listTop.current = null;
@@ -331,25 +344,19 @@ function RecipesLayout({ view }: { view: ShownView }) {
   useLayoutEffect(() => {
     const before = lastKind.current;
     lastKind.current = view.kind;
+    // The sheet closed: the focus goes back to the card's button that opened it.
+    if (before === 'cost' && view.kind === 'recipe') recipeReturn.focusCostCard();
     if (view.kind === 'list' || (view.kind === 'allergens' && before === 'recipe') || (view.kind === 'haccp' && before === 'haccpLabel')
       || (view.kind === 'ingredients' && before === 'recipe')) handBack.deliver();
-  }, [view.kind, handBack]);
+  }, [view.kind, handBack, recipeReturn]);
 
   // On the split the right-hand side scrolls on its own (RecipesSection.module.css), and it stays
   // mounted from one recipe to the next: another recipe starts at its top instead of where the last
   // one was left. On a phone it is not a scroll area and this is a no-op.
   useLayoutEffect(() => {
+    if (sheetMove.current) return;
     if (detail.current) detail.current.scrollTop = backFromLabel.current?.detail ?? 0;
   }, [pathname]);
-
-  // The Food cost screens of a recipe turn read ↔ form without changing the address, so the section's reset never sees it: they ask for the top.
-  const scrollToTop = () => {
-    if (!split) {
-      const area = scrollArea();
-      if (area !== null) area.scrollTop = 0;
-    }
-    if (detail.current) detail.current.scrollTop = 0;
-  };
 
   return (
     <HandBackProvider value={handBack}>
@@ -384,7 +391,7 @@ function RecipesLayout({ view }: { view: ShownView }) {
           </div>
           <div ref={detail} className={styles.detail}>
             <PartBoundary resetKey={pathname}>
-              <RecipesDetail view={view} onScrollTop={scrollToTop} onOpenFromSheet={openFromSheet} onOpenFromHaccp={openFromHaccp} onOpenFromIngredients={openFromIngredients} />
+              <RecipesDetail view={view} onOpenFromSheet={openFromSheet} onOpenFromHaccp={openFromHaccp} onOpenFromIngredients={openFromIngredients} />
             </PartBoundary>
           </div>
         </div>

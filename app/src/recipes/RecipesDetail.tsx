@@ -34,9 +34,8 @@ import styles from './RecipesDetail.module.css';
 // Back is the browser's Back when the entry behind is the list OR the recipe whose gap opened this one.
 const cameFromListOrGap = (state: unknown): boolean => cameFromList(state) || cameFromGap(state);
 
-export function RecipesDetail({ view, onScrollTop, onOpenFromSheet, onOpenFromHaccp, onOpenFromIngredients }: {
+export function RecipesDetail({ view, onOpenFromSheet, onOpenFromHaccp, onOpenFromIngredients }: {
   view: ShownView;
-  onScrollTop: () => void;
   onOpenFromSheet: (id: string) => void;
   onOpenFromHaccp: (id: string) => void;
   onOpenFromIngredients: (ingredientId: string, recipeId: string) => void;
@@ -58,11 +57,19 @@ export function RecipesDetail({ view, onScrollTop, onOpenFromSheet, onOpenFromHa
   if (view.kind === 'steps') return <StepsEditorScreen key="steps" id={view.id} />;
   // The guided mix (step 3d-8, slice B), one level below the recipe and full width: the section draws no list beside it.
   if (view.kind === 'mix') return <GuidedRunScreen key={`mix:${view.id}`} id={view.id} />;
-  // The recipe's Food cost (step A, 28 Nov 2026): the editor of Food cost under the recipe, one level below it.
-  if (view.kind === 'cost') return <CostScreen key={view.id} id={view.id} screen={view.screen} onScrollTop={onScrollTop} />;
-  // Keyed on the KIND, so a recipe and its label are two screens (each puts the focus on its own title when it opens)
-  // while another recipe picked beside an open one stays the same screen, as before.
-  return <RecipeScreen key={view.kind} id={view.id} label={view.kind === 'label'} />;
+  // ⚠️ THE RECIPE STAYS MOUNTED UNDER ITS FOOD COST SHEET (step B1, 29 Nov 2026): the sheet is a modal over it, so closing it finds the recipe
+  // exactly as it was left — its scroll, its focus, what was typed in its batch box — with nothing to restore. The two share one element
+  // position, so going from the recipe to the sheet and back never remounts it.
+  if (view.kind === 'recipe' || view.kind === 'cost') {
+    return (
+      <>
+        <RecipeScreen key="recipe" id={view.id} label={false} />
+        {view.kind === 'cost' ? <CostScreen key={view.id} id={view.id} screen={view.screen} /> : null}
+      </>
+    );
+  }
+  // Keyed on the KIND, so a recipe and its label are two screens (each puts the focus on its own title when it opens).
+  return <RecipeScreen key={view.kind} id={view.id} label />;
 }
 
 // The Allergen sheet (its gate, allergens on, is checked by the section before it gets here). Back steps up to the list

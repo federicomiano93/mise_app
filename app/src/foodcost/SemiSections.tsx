@@ -73,7 +73,8 @@ export function SemiCostBlock({ product, tables, labourNote }: CostProps) {
 type UsedProps = {
   // The card's id: only a saved card can be used anywhere.
   cardId: string;
-  onOpen: (id: string) => void;
+  // null: the cards are named, not opened (the Food cost sheet of a recipe: a card of another recipe is not one of its screens).
+  onOpen: ((id: string) => void) | null;
 };
 
 // «Used in»: the cards that hold this one on a line, each with its kilos, each a button that opens it. Hidden when nothing uses it.
@@ -91,14 +92,16 @@ export function UsedInBlock({ cardId, onOpen }: UsedProps) {
       <ul className={styles.used}>
         {uses.map(use => (
           <li key={use.product.id}>
-            <button
-              type="button"
-              className={styles.link}
-              aria-label={t('fc.semi.openCard', { name: use.product.name })}
-              onClick={() => { onOpen(use.product.id); }}
-            >
-              {t('fc.semi.usedInRow', { name: use.product.name, kg: fcWeight(use.qtyKg, money) })}
-            </button>
+            {onOpen === null ? <span>{t('fc.semi.usedInRow', { name: use.product.name, kg: fcWeight(use.qtyKg, money) })}</span> : (
+              <button
+                type="button"
+                className={styles.link}
+                aria-label={t('fc.semi.openCard', { name: use.product.name })}
+                onClick={() => { onOpen(use.product.id); }}
+              >
+                {t('fc.semi.usedInRow', { name: use.product.name, kg: fcWeight(use.qtyKg, money) })}
+              </button>
+            )}
           </li>
         ))}
       </ul>

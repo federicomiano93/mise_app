@@ -19,6 +19,8 @@ export interface ProductRoutes {
   // The address of a card's screen, and of its margin history, from where the screen is.
   card(id: string): string;
   history(id: string): string;
+  // The address of a card's editor (the Food cost sheet has one of its own; the screens that decide read ↔ form themselves leave it out).
+  edit?(id: string): string;
   // One level up from the screen of card `id` (`null`: the form of a new card): the address a screen reached by its address alone
   // REPLACES itself with.
   up(id: string | null): string;
