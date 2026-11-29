@@ -84,7 +84,7 @@ describe('the Food cost card', () => {
     const { user, router } = await open('a b');
     await user.click(await main().findByRole('button', { name: 'Create card' }, LOAD));
     await waitFor(() => { expect(router.state.location.pathname).toBe('/recipes/a%20b/cost/new'); }, LOAD);
-    expect(router.state.location.state).toEqual({ keepFocus: true, fromRecipe: true });
+    expect(router.state.location.state).toEqual({ keepFocus: true, fromRecipe: true, costDraft: true });
   });
 
   it('speaks Italian with the current app’s words', async () => {
