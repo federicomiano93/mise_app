@@ -1043,6 +1043,15 @@ A new section with no original in the current app: a cake is a Food cost price-l
 - **No migration and no heal in the app**: the production move of categories was done separately. `snapshotWorthTaking`, the cost maths and the «Cakes» group are untouched.
 - **Not covered by specs:** the real read of `config/labels` under the rules for a Food cost-only role, and the editor's discard after a picked word.
 
+## Suggested prices list — as built (28 Nov 2026)
+
+- A new screen, `/food-cost/prices` (button «Suggested prices» / «Prezzi consigliati» beside «New product», hidden while the list is narrowed to a recipe; same gate as the list). Reads only what the store holds; no rules, no writes, no storage keys.
+- Rows: finished products only (`kindOf`, cake cards included), the name and the suggested gross price with its unit (`pricesModel.priceRow`, the same sum as `SuggestedPrice.tsx`). No price: «—» with «no cost yet» or «no VAT or target», after the priced rows. A partly priced product carries an amber «incomplete» tag (its accessible name says the right price is higher).
+- Groups and order as the list (`groupRows`): the Ricettario's words, «Cakes», «No category»; priced rows A to Z in the interface language, then the «—» rows. No categories: one flat list, no chips.
+- Filters live in the address (`?cat=<group>&cat=…&q=…`, written with replace and KEEP_FOCUS): search by name, chips «All» + one per group (several on at once; none on = «All»), a polite count. Unknown category keys are ignored.
+- Back: opened from the list it steps back with `navigate(-1)` (`useLeave`); a product opened from the sheet is pushed with `FROM_LIST` on the phone AND on the split (the split's lateral replace is skipped for this view), so Back returns to the sheet with the same filters and the focus on the row. The split hides the list column for this view (`data-view="prices"`).
+- **Not covered by specs:** the real two-column flow of the groups on a tablet (jsdom has no layout); the scroll place restored on Back.
+
 ## The editor inside the Ricettario — as built (28 Nov 2026, step A)
 
 - **Hostable screens:** `ProductEditor`, `ProductRead`, `ProductForm` and `MarginHistory` take their addresses and Backs from `ProductRoutes` (`productRoutes.ts`); with no provider (Food cost, Cakes) nothing changed. New optional props: `ProductEditor` `newCard` / `focusTitle`, `ProductForm` `saveAs` / `yields` / `onYield`. A hosted editor is drawn afresh at every address, so the first Save of a new card marks the new address's state `justSaved` and the card opens read.

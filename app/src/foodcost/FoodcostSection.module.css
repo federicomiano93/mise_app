@@ -30,6 +30,11 @@
   }
 }
 
+/* «Suggested prices» (below, at the end) is a sheet, not a detail: the list is never beside it, on a phone or on the split. It stays mounted. */
+.layout[data-view="prices"] .list {
+  display: none;
+}
+
 @media (min-width: 1000px) {
   .layout {
     grid-template-columns: var(--list-w) minmax(0, 1fr);
@@ -51,5 +56,20 @@
     top: var(--s4);
     max-height: calc(var(--vh100) - var(--topbar-h) - 2 * var(--s4));
     overflow-y: auto;
+  }
+}
+
+/* «Suggested prices» is a summary sheet, not a detail beside the list: it takes the whole width, on a phone and on the split, and the
+   list is not drawn beside it (it stays mounted, so its search and its place are still there on Back). On the split the sheet is not the
+   sticky, self-scrolling pane either: it scrolls with the page. */
+@media (min-width: 1000px) {
+  .layout[data-view="prices"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .layout[data-view="prices"] .detail {
+    position: static;
+    max-height: none;
+    overflow: visible;
   }
 }
