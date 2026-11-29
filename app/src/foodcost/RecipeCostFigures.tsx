@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { fcMoney } from '@mise/shared/fc-number';
 import type { MessageKey } from '../i18n/en';
@@ -41,18 +41,22 @@ export interface CostFiguresProps {
   onCreate: () => void;
   // The card's button, so the Ricettario can give it the focus back when the sheet closes.
   openRef: Ref<HTMLButtonElement>;
+  // Drawn until the cards' first copy is here: the Ricettario's empty frame (recipes/CostFiguresPlaceholder), the SAME one it shows while this
+  // chunk downloads, so the card is one steady block from the first frame to the figures. It comes in as a prop because recipes/ owns it and
+  // foodcost/ may not import recipes/.
+  placeholder: ReactNode;
 }
 
-export function CostFigures({ recipeId, slot, onOpen, onCreate, openRef }: CostFiguresProps) {
+export function CostFigures({ recipeId, slot, onOpen, onCreate, openRef, placeholder }: CostFiguresProps) {
   const store = useHeldCostStore(slot);
   return (
     <FoodcostProvider held={store} quiet>
-      <Figures recipeId={recipeId} onOpen={onOpen} onCreate={onCreate} openRef={openRef} />
+      <Figures recipeId={recipeId} onOpen={onOpen} onCreate={onCreate} openRef={openRef} placeholder={placeholder} />
     </FoodcostProvider>
   );
 }
 
-function Figures({ recipeId, onOpen, onCreate, openRef }: Omit<CostFiguresProps, 'slot'>) {
+function Figures({ recipeId, onOpen, onCreate, openRef, placeholder }: Omit<CostFiguresProps, 'slot'>) {
   const { t } = useT();
   const { products, productsLoaded, productsFromServer, tables } = useFoodcost();
   const cards = rankedCards(products, recipeId, tables);
@@ -70,7 +74,7 @@ function Figures({ recipeId, onOpen, onCreate, openRef }: Omit<CostFiguresProps,
     onCreate();
   }, [wanted, mayCreate, cards.length, onCreate]);
 
-  if (!productsLoaded) return <div className={styles.box} aria-busy="true" />;
+  if (!productsLoaded) return placeholder;
   if (cards.length === 0) {
     return (
       <div className={styles.empty}>

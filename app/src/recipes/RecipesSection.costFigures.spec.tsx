@@ -30,6 +30,30 @@ describe('the figures on the Food cost card', () => {
     expect(button).toHaveTextContent('Suggested price');
   });
 
+  it('until the figures are there the card shows the empty frame (busy, words hidden); then the figures replace it', async () => {
+    // The frame is there only for a moment, so it is caught as it is drawn.
+    let sawFrame = false;
+    let hidden = false;
+    let figuresAlready = false;
+    const watch = new MutationObserver(() => {
+      const frame = document.querySelector('[aria-busy="true"] > [aria-hidden="true"]');
+      if (frame === null) return;
+      sawFrame = true;
+      hidden = frame.textContent?.includes('Food cost') === true;
+      if (document.querySelector('button[class*="card"]') !== null) figuresAlready = true;
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    open([product('recipe-r1', { name: 'Focaccia', components: madeWith('r1') })]);
+    const section = await card();
+    const button = await within(section).findByRole('button', { name: /Open$/ }, LOAD);
+    expect(button).toHaveTextContent('20.00%');
+    watch.disconnect();
+    expect(sawFrame).toBe(true);
+    expect(hidden).toBe(true);
+    expect(figuresAlready).toBe(false);
+    expect(section.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+
   it('several cards: one row each, the recipe’s own first, three at most and «+ N more»', async () => {
     const using = (id: string, name: string, price: number) => product(id, { name, components: madeWith('r1'), sellingPrice: price });
     open([using('b', 'Bravo', 2.4), using('recipe-r1', 'Own', 1.2), using('c', 'Charlie', 1.5), using('d', 'Delta', 3), using('e', 'Echo', 3.5)]);

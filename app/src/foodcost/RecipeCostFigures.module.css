@@ -1,9 +1,7 @@
-/* The figures on the recipe's «Food cost» card (RecipeCostFigures.tsx): one button, or «No card yet» with its button. The box has the
-   height the Ricettario's placeholder has, so the card does not jump when the figures arrive. */
-
-.box {
-  min-height: calc(var(--hit) * 2 + var(--s4));
-}
+/* The figures on the recipe's «Food cost» card (RecipeCostFigures.tsx): one button, or «No card yet» with its button. ⚠️ The one-card
+   metrics (.card, .lines, .line, .label, .value, .light, .dot, .open) are COPIED in recipes/CostFiguresPlaceholder.module.css, the empty
+   frame drawn while these figures load: the two files MUST STAY IN STEP, or the page jumps when the figures arrive (the driver
+   drive-mise2-cost-sheet.mjs checks that what is under the card moves by 1px at most). */
 
 .card {
   display: flex;

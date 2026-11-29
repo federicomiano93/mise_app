@@ -26,6 +26,7 @@ import { BatchCard } from './BatchCard';
 import { DeclarationCard } from './DeclarationCard';
 import { ProcedureCard } from './ProcedureCard';
 import { LazyCostFigures } from './CostScreen';
+import { CostFiguresPlaceholder } from './CostFiguresPlaceholder';
 import { useCostStoreSlot } from './costStoreSlot';
 import { useRecipes, useRecipesStore } from './RecipesContext';
 import { amountNumber, amountText, recipeAmounts, unitWord, wholeNumber } from './recipeAmounts';
@@ -280,7 +281,8 @@ function ExportAction({ recipe, scale }: { recipe: CatalogueRecipe; scale: Recip
 
 // «Food cost»: a card like the others. Since step A (28 Nov 2026) it opens the recipe's own Food cost screens, and since step B1 (29 Nov 2026) it
 // SHOWS the card's figures at once (D2): the figures are a lazy part (foodcost/RecipeCostFigures, the chunk preloaded at idle) over the visit's one
-// Food cost store, with a placeholder of the same height until they are there, so the page does not jump. The whole card is one button.
+// Food cost store, with an empty frame of the one-card height (CostFiguresPlaceholder) until they are there, so the page does not jump. The same
+// frame is the Suspense fallback and what the figures draw until the cards' first copy arrives. The whole card is one button.
 function FoodCostCard({ recipe }: { recipe: CatalogueRecipe }) {
   const { t } = useT();
   const navigate = useNavigate();
@@ -302,8 +304,8 @@ function FoodCostCard({ recipe }: { recipe: CatalogueRecipe }) {
       <h3 id={headingId} className={styles.cardHead}>{t('cat.fc.title')}</h3>
       {slot === null ? null : (
         <PartBoundary>
-          <Suspense fallback={<div className={styles.costPlaceholder} aria-busy="true" />}>
-            <LazyCostFigures recipeId={recipe.id} slot={slot} onOpen={open} onCreate={create} openRef={attach} />
+          <Suspense fallback={<CostFiguresPlaceholder />}>
+            <LazyCostFigures recipeId={recipe.id} slot={slot} onOpen={open} onCreate={create} openRef={attach} placeholder={<CostFiguresPlaceholder />} />
           </Suspense>
         </PartBoundary>
       )}
