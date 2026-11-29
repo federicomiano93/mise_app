@@ -156,7 +156,7 @@ describe('the first-save mark', () => {
 });
 
 describe('the listeners', () => {
-  it('the products stream is stopped when the cost screen is left', async () => {
+  it('the products stream is stopped when the Ricettario is left, not before', async () => {
     const food = editorSource([], { recipes: [costRecipe('r1', { name: 'Focaccia' })] });
     const stopped = vi.fn();
     const original = food.watchProducts;
@@ -173,6 +173,8 @@ describe('the listeners', () => {
     expect(stopped).not.toHaveBeenCalled();
     await user.click(back());
     await waitFor(() => { expect(where(router)).toBe('/recipes/r1'); });
+    expect(stopped).not.toHaveBeenCalled();
+    await act(async () => { await router.navigate('/orders'); });
     await waitFor(() => { expect(stopped).toHaveBeenCalledTimes(1); });
   });
 

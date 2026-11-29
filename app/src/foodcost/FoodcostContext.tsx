@@ -15,27 +15,40 @@ import type { FoodcostDeps, FoodcostSnapshot, FoodcostStore } from './foodcostSt
 // role: it is read once, here, and decides only whether the labour rate is asked for.
 const FoodcostContext = createContext<FoodcostStore | null>(null);
 
-export function FoodcostProvider({ children, deps }: { children: ReactNode; deps?: FoodcostDeps }) {
+//
+// `held` (the Ricettario, 29 Nov 2026): a store somebody else owns — it is started and stopped by its owner, never here — so the recipe's
+// figures and its Food cost sheet read ONE set of listeners for the whole visit to the Ricettario (recipes/costStoreSlot.ts). `quiet`
+// leaves out the two guards below (the unsent-write marker, the orphan lab drafts): they belong to whoever can WRITE, one holder is enough.
+export function FoodcostProvider({ children, deps, held, quiet = false }: { children: ReactNode; deps?: FoodcostDeps; held?: FoodcostStore; quiet?: boolean }) {
   const services = useDataServices();
   const { locationId, canManage } = useSession();
   // Food cost is drawn only for a ready session (SectionRoute), so a venue is always open here.
   if (!locationId) throw new Error('Food cost needs an open venue.');
-  const [store] = useState(() => createFoodcostStore(
+  const [store] = useState(() => held ?? createFoodcostStore(
     services.foodcost(locationId), { canManage }, deps ?? browserFoodcostDeps(),
   ));
 
   useEffect(() => {
+    if (held !== undefined) return undefined;
     store.start();
     return () => store.stop();
-  }, [store]);
+  }, [store, held]);
 
   return (
     <FoodcostContext.Provider value={store}>
-      <BusyWhileUnsent />
-      <DropOrphanLabDrafts locationId={locationId} />
+      {quiet ? null : <BusyWhileUnsent />}
+      {quiet ? null : <DropOrphanLabDrafts locationId={locationId} />}
       {children}
     </FoodcostContext.Provider>
   );
+}
+
+// The store the Ricettario's slot holds, made the way `FoodcostProvider` makes its own.
+export function useMakeHeldStore(): () => FoodcostStore {
+  const services = useDataServices();
+  const { locationId, canManage } = useSession();
+  if (!locationId) throw new Error('Food cost needs an open venue.');
+  return () => createFoodcostStore(services.foodcost(locationId), { canManage }, browserFoodcostDeps());
 }
 
 // ⚠️ A SAVE NOT YET ANSWERED IS AN UNSAVED EDIT (architecture rule 2): Firestore is loaded lazily,

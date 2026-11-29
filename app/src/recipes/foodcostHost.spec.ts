@@ -19,7 +19,7 @@ describe('the one import from foodcost/', () => {
     }
     expect(offenders).toEqual([]);
     // The guard finds the imports that exist (the lazy load and the type, the type of the routes), so it is not blind.
-    expect([...new Set(allowed)].sort()).toEqual(['CostScreen.tsx', 'recipeCostRoutes.ts']);
-    expect(allowed.length).toBe(3);
+    expect([...new Set(allowed)].sort()).toEqual(['CostScreen.tsx', 'costStoreSlot.ts', 'recipeCostRoutes.ts']);
+    expect(allowed.length).toBe(4);
   });
 });

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { mayOpenFoodCost } from '@mise/shared/recipe-link';
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { allergensOn } from '@mise/shared/venue-features';
 import { PartBoundary } from '../errors/PartBoundary';
@@ -11,6 +12,8 @@ import { SPLIT_QUERY } from '../ui/split';
 import { StatusMessageProvider, useStatusMessage } from '../ui/StatusMessage';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import { CreateIngredientProvider } from '../suppliers/CreateIngredientOverlay';
+import { usePreloadCostHost } from './CostScreen';
+import { CostStoreSlotProvider, createCostStoreSlot } from './costStoreSlot';
 import { RecipesProvider, useRecipesStore } from './RecipesContext';
 import { RecipesDetail } from './RecipesDetail';
 import { RecipesList } from './RecipesList';
@@ -39,7 +42,15 @@ import styles from './RecipesSection.module.css';
 // screen, and printed through the system's own dialog) and the label Settings. Step 3d-6 writes them: a «New recipe» button
 // above the list, «Edit» on a recipe, and delete (docs/parity/catalogue.md).
 export default function RecipesSection() {
+  // ⚠️ THE FOOD COST STORE OF THIS VISIT (step B1, F2): held in a slot the lazy Food cost module fills the first time a recipe page shows its
+  // card; the slot stops it when this section goes (sign-out, venue switch, leaving the Ricettario), so no listener outlives the visit (P14).
+  const slot = useMemo(createCostStoreSlot, []);
+  useEffect(() => () => { slot.close(); }, [slot]);
+  const { location, canManage, role } = useSession();
+  // The Food cost chunk is fetched while the phone is idle, only for whoever may open Food cost (the same gate as the card).
+  usePreloadCostHost(mayOpenFoodCost(location, canManage, role));
   return (
+    <CostStoreSlotProvider value={slot}>
     <RecipesProvider>
       <StatusMessageProvider>
         <StoreMessages />
@@ -52,6 +63,7 @@ export default function RecipesSection() {
         </CreateIngredientProvider>
       </StatusMessageProvider>
     </RecipesProvider>
+    </CostStoreSlotProvider>
   );
 }
 

@@ -133,7 +133,7 @@ describe('the gate', () => {
 });
 
 describe('the listeners', () => {
-  it('Food cost’s data is listened to only while a cost screen is shown — never on the recipe page', async () => {
+  it('⚠️ ONE set of listeners for the whole visit: made when a cost screen is first shown, kept through the trips, never doubled', async () => {
     const { food, router } = open([], { entries: ['/recipes/r1'] });
     await screen.findByRole('heading', { level: 3, name: 'Ingredients' }, LOAD);
     expect(food.watchProducts).not.toHaveBeenCalled();
@@ -144,7 +144,7 @@ describe('the listeners', () => {
     await screen.findByRole('heading', { level: 3, name: 'Ingredients' }, LOAD);
     await act(async () => { await router.navigate('/recipes/r1/cost', { state: FROM_RECIPE }); });
     await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
-    expect(food.watchProducts).toHaveBeenCalledTimes(2);
+    expect(food.watchProducts).toHaveBeenCalledTimes(1);
   });
 });
 
