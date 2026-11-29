@@ -168,8 +168,9 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
   }, [mode?.edit, mode?.id]);
   const edit = () => {
     if (product === null || !formTrusted || cakeHref !== null) return;
-    // The Food cost sheet has an address for its editor: the form is a screen of its own, one level below the preview.
-    if (routes?.edit !== undefined) { void navigate(routes.edit(product.id), { state: routes.below }); return; }
+    // The Food cost sheet has an address for its editor: the form is a screen of its own, one level below the preview. Already AT that address
+    // (a reload on it, the form not yet trusted: this is the read view standing in) the switch is made in place — no second entry for it.
+    if (routes?.edit !== undefined && form !== true) { void navigate(routes.edit(product.id), { state: routes.below }); return; }
     switched.current = true;
     setChosen({ id, edit: true, fromRead: true });
   };

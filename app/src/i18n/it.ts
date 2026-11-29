@@ -1660,7 +1660,6 @@ export const it: Messages = {
   'cat.itWasImportedInto': ' È stata importata nel Calcolatore — quella copia resta; se la vuoi togliere, rimuovila a parte nel Calcolatore.',
   // Step 3d-7: the links to the Calculator and Food cost (the current app’s words).
   'cat.fc.title': 'Food cost',
-  'cat.fc.open': 'Food cost',
   'cat.fc.openWord': 'Apri',
   'cat.fc.close': 'Chiudi',
   'cat.fc.cards': 'Schede:',

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Ref } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { fcMoney } from '@mise/shared/fc-number';
@@ -60,10 +60,13 @@ function Figures({ recipeId, onOpen, onCreate, openRef }: Omit<CostFiguresProps,
   // partial one, and a second card for the recipe is what that answer prevents. A tap in the meantime is remembered and acted on.
   const mayCreate = useCopyWait(productsFromServer);
   const [wanted, setWanted] = useState(false);
-  const created = useRef(false);
+  // ⚠️ A REMEMBERED TAP IS ACTED ON ONCE AND THEN FORGOTTEN: when a card turns out to exist it is dropped (the person asked for a card that was not
+  // there), so a card deleted later never opens a form out of a tap made minutes before.
   useEffect(() => {
-    if (!wanted || !mayCreate || created.current || cards.length > 0) return;
-    created.current = true;
+    if (!wanted) return;
+    if (cards.length > 0) { setWanted(false); return; }
+    if (!mayCreate) return;
+    setWanted(false);
     onCreate();
   }, [wanted, mayCreate, cards.length, onCreate]);
 

@@ -25,6 +25,11 @@ export function recipeCostRoutes(recipeId: string, at: 'sheet' | 'below'): Produ
     up: id => (at === 'sheet' ? recipePath(recipeId) : id === null ? costPath(recipeId) : costCardPath(recipeId, id)),
     below: COST_BELOW,
     cameFromAbove,
+    // The editor pushed from a preview that sits right above the recipe (opened by its card) is two entries from it: a delete goes straight there.
+    pushState: state => (typeof state === 'object' && state !== null && 'fromRecipe' in state ? { ...COST_BELOW, toRecipe: 2 } : COST_BELOW),
+    deleteExit: state => (typeof state === 'object' && state !== null && 'toRecipe' in state && typeof state.toRecipe === 'number'
+      ? { steps: state.toRecipe }
+      : { to: recipePath(recipeId) }),
   };
 }
 

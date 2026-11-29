@@ -28,6 +28,11 @@ export interface ProductRoutes {
   readonly below: Readonly<Record<string, unknown>>;
   // Does this state say that the entry behind is the screen one level up, so that Back is the browser's Back?
   cameFromAbove(state: unknown): boolean;
+  // Where a card DELETED from its editor goes: that many entries back, or to an address (replacing the editor). Left out: one level up.
+  // The navigation state of a push one level down from the screen whose own state is `state` (the sheet's editor remembers how far the recipe is, so a
+  // delete can close the whole sheet). Left out: `below`.
+  pushState?(state: unknown): Readonly<Record<string, unknown>>;
+  deleteExit?(state: unknown): { readonly steps: number } | { readonly to: string };
 }
 
 const ProductRoutesContext = createContext<ProductRoutes | null>(null);
@@ -106,4 +111,17 @@ export function useAfterFirstSave(origin: Origin): (savedId: string, onCreated?:
     // editor takes that mark off the entry once it has read it (ProductEditor).
     else void navigate(routes === null ? productPath(savedId, origin) : routes.card(savedId), { replace: true, state: routes === null ? state : { ...(typeof state === 'object' && state !== null ? state : {}), justSaved: true } });
   };
+}
+
+// After a card is deleted from its editor: hosted by the Ricettario the whole sheet closes to the recipe (the card the editor was on is gone, and
+// the preview under it would show the next card or an empty sheet). Otherwise the screen's one step up.
+export function useAfterDelete(routes: ProductRoutes | null, up: () => void): () => void {
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  return useCallback(() => {
+    const exit = routes?.deleteExit?.(state);
+    if (exit === undefined) up();
+    else if ('steps' in exit) void navigate(-exit.steps);
+    else void navigate(exit.to, { replace: true, state: KEEP_FOCUS });
+  }, [navigate, routes, state, up]);
 }

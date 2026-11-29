@@ -1774,7 +1774,6 @@ export const en = {
   'cat.itWasImportedInto': ' It was imported into the Calculator — that copy will stay; remove it separately in the Calculator if you want it gone.',
   // Step 3d-7: the links to the Calculator and Food cost (the current app’s words).
   'cat.fc.title': 'Food cost',
-  'cat.fc.open': 'Food cost',
   // Step B1 (29 Nov 2026): the figures on the recipe’s Food cost card.
   'cat.fc.openWord': 'Open',
   'cat.fc.close': 'Close',

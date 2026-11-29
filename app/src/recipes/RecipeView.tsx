@@ -294,7 +294,8 @@ function FoodCostCard({ recipe }: { recipe: CatalogueRecipe }) {
 
   // The whole card opens the sheet on the recipe's first card; «Create card» opens it on a new one. Both are one move forward from this recipe.
   const open = () => { void navigate(costPath(recipe.id), { state: FROM_RECIPE }); };
-  const create = () => { void navigate(costNewPath(recipe.id), { state: FROM_RECIPE }); };
+  // `costDraft`: a card made by «Create card» gives way, while untouched, to one that turns out to exist (RecipeCostHost, NewCard).
+  const create = () => { void navigate(costNewPath(recipe.id), { state: { ...FROM_RECIPE, costDraft: true } }); };
 
   return (
     <section className={styles.card} aria-labelledby={headingId}>

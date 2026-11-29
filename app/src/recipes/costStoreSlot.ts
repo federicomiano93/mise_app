@@ -11,6 +11,7 @@ import type { CostStoreSlot } from '../foodcost/RecipeCostHost';
 export function createCostStoreSlot(): CostStoreSlot {
   let held: { value: unknown; stop: () => void } | null = null;
   return {
+    voice: { current: null },
     obtain(make) {
       held ??= make();
       return held.value;

@@ -18,7 +18,7 @@ const FoodcostContext = createContext<FoodcostStore | null>(null);
 //
 // `held` (the Ricettario, 29 Nov 2026): a store somebody else owns — it is started and stopped by its owner, never here — so the recipe's
 // figures and its Food cost sheet read ONE set of listeners for the whole visit to the Ricettario (recipes/costStoreSlot.ts). `quiet`
-// leaves out the two guards below (the unsent-write marker, the orphan lab drafts): they belong to whoever can WRITE, one holder is enough.
+// leaves out the orphan-lab-drafts guard (one holder is enough); a held store's unsent-write marker is its owner's (heldCostStore.ts).
 export function FoodcostProvider({ children, deps, held, quiet = false }: { children: ReactNode; deps?: FoodcostDeps; held?: FoodcostStore; quiet?: boolean }) {
   const services = useDataServices();
   const { locationId, canManage } = useSession();
@@ -36,7 +36,7 @@ export function FoodcostProvider({ children, deps, held, quiet = false }: { chil
 
   return (
     <FoodcostContext.Provider value={store}>
-      {quiet ? null : <BusyWhileUnsent />}
+      {quiet || held !== undefined ? null : <BusyWhileUnsent />}
       {quiet ? null : <DropOrphanLabDrafts locationId={locationId} />}
       {children}
     </FoodcostContext.Provider>

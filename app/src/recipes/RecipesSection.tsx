@@ -13,7 +13,7 @@ import { StatusMessageProvider, useStatusMessage } from '../ui/StatusMessage';
 import { useMediaQuery } from '../ui/useMediaQuery';
 import { CreateIngredientProvider } from '../suppliers/CreateIngredientOverlay';
 import { usePreloadCostHost } from './CostScreen';
-import { CostStoreSlotProvider, createCostStoreSlot } from './costStoreSlot';
+import { CostStoreSlotProvider, createCostStoreSlot, useCostStoreSlot } from './costStoreSlot';
 import { RecipesProvider, useRecipesStore } from './RecipesContext';
 import { RecipesDetail } from './RecipesDetail';
 import { RecipesList } from './RecipesList';
@@ -72,7 +72,15 @@ function StoreMessages() {
   const { t } = useT();
   const store = useRecipesStore();
   const say = useStatusMessage();
+  const slot = useCostStoreSlot();
   useEffect(() => store.onMessage(message => { say(messageText(t, message)); }), [store, say, t]);
+  // The Food cost store of this visit says what it reports through the same status message, for as long as the Ricettario is on screen.
+  useEffect(() => {
+    if (slot === null) return undefined;
+    const voice = { say, t };
+    slot.voice.current = voice;
+    return () => { if (slot.voice.current === voice) slot.voice.current = null; };
+  }, [slot, say, t]);
   return null;
 }
 
