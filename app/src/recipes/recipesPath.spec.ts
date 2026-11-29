@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costCardPath, costHistoryPath, costNewPath, costPath, ALLERGENS_PATH, HACCP_PATH, INGREDIENTS_PATH, NEW_PATH, PHOTO_PATH, RECIPES_PATH, SETTINGS_PATH, editPath, haccpPath, labelPath, mixPath, parseRecipesPath, recipePath, resolveRecipesPath, stepsPath } from './recipesPath';
+import { costCardPath, costEditPath, costHistoryPath, costNewPath, costPath, ALLERGENS_PATH, HACCP_PATH, INGREDIENTS_PATH, NEW_PATH, PHOTO_PATH, RECIPES_PATH, SETTINGS_PATH, editPath, haccpPath, labelPath, mixPath, parseRecipesPath, recipePath, resolveRecipesPath, stepsPath } from './recipesPath';
 
 describe('the addresses of the Recipe catalogue', () => {
   it('has the list at /recipes and a recipe at /recipes/<id>', () => {
@@ -154,35 +154,42 @@ describe('the guided mix address (step 3d-8, slice B)', () => {
   });
 });
 
-describe('the recipe’s Food cost addresses (step A, 28 Nov 2026)', () => {
-  it('builds the five addresses, ids written whole', () => {
+describe('the recipe’s Food cost sheet addresses (step B1, 29 Nov 2026)', () => {
+  it('builds the addresses, ids written whole', () => {
     expect(costPath('abc')).toBe('/recipes/abc/cost');
     expect(costNewPath('abc')).toBe('/recipes/abc/cost/new');
     expect(costCardPath('abc', 'recipe-abc')).toBe('/recipes/abc/cost/recipe-abc');
+    expect(costEditPath('abc', 'p1')).toBe('/recipes/abc/cost/p1/edit');
     expect(costHistoryPath('abc', 'p1')).toBe('/recipes/abc/cost/p1/history');
-    expect(costHistoryPath('abc', null)).toBe('/recipes/abc/cost/history');
   });
 
   it('reads each of them back, with encoded ids split before they are decoded', () => {
-    expect(parseRecipesPath('/abc/cost')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'hub' } });
-    expect(parseRecipesPath('/abc/cost/')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'hub' } });
+    expect(parseRecipesPath('/abc/cost')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'sheet', cardId: null } });
+    expect(parseRecipesPath('/abc/cost/')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'sheet', cardId: null } });
     expect(parseRecipesPath('/abc/cost/new')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'new' } });
-    expect(parseRecipesPath('/abc/cost/history')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'history', cardId: null } });
-    expect(parseRecipesPath('/abc/cost/p1')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'card', cardId: 'p1' } });
+    expect(parseRecipesPath('/abc/cost/p1')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'sheet', cardId: 'p1' } });
+    expect(parseRecipesPath('/abc/cost/p1/edit')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'edit', cardId: 'p1' } });
     expect(parseRecipesPath('/abc/cost/p1/history')).toEqual({ kind: 'cost', id: 'abc', screen: { kind: 'history', cardId: 'p1' } });
     for (const id of ['a/b c', '100%', 'é', 'x?y#z']) {
-      expect(parseRecipesPath(costPath(id).slice(RECIPES_PATH.length))).toEqual({ kind: 'cost', id, screen: { kind: 'hub' } });
-      expect(parseRecipesPath(costCardPath('r', id).slice(RECIPES_PATH.length))).toEqual({ kind: 'cost', id: 'r', screen: { kind: 'card', cardId: id } });
+      expect(parseRecipesPath(costPath(id).slice(RECIPES_PATH.length))).toEqual({ kind: 'cost', id, screen: { kind: 'sheet', cardId: null } });
+      expect(parseRecipesPath(costCardPath('r', id).slice(RECIPES_PATH.length))).toEqual({ kind: 'cost', id: 'r', screen: { kind: 'sheet', cardId: id } });
+      expect(parseRecipesPath(costEditPath('r', id).slice(RECIPES_PATH.length))).toEqual({ kind: 'cost', id: 'r', screen: { kind: 'edit', cardId: id } });
       expect(parseRecipesPath(costHistoryPath(id, id).slice(RECIPES_PATH.length))).toEqual({ kind: 'cost', id, screen: { kind: 'history', cardId: id } });
     }
-    expect(resolveRecipesPath('/abc/cost/p1')).toEqual({ view: { kind: 'cost', id: 'abc', screen: { kind: 'card', cardId: 'p1' } } });
+    expect(resolveRecipesPath('/abc/cost/p1')).toEqual({ view: { kind: 'cost', id: 'abc', screen: { kind: 'sheet', cardId: 'p1' } } });
+  });
+
+  it('the retired /cost/history redirects to the sheet', () => {
+    expect(resolveRecipesPath('/abc/cost/history')).toEqual({ redirect: '/recipes/abc/cost' });
   });
 
   it('keeps «new» and «history» as reserved card ids, and the reserved recipe words out', () => {
     expect(parseRecipesPath('/abc/cost/new/history')).toEqual({ kind: 'unknown' });
     expect(parseRecipesPath('/abc/cost/history/history')).toEqual({ kind: 'unknown' });
+    expect(parseRecipesPath('/abc/cost/new/edit')).toEqual({ kind: 'unknown' });
     expect(parseRecipesPath('/abc/cost/new/x')).toEqual({ kind: 'unknown' });
     expect(parseRecipesPath('/abc/cost/p1/x')).toEqual({ kind: 'unknown' });
+    expect(parseRecipesPath('/abc/cost/p1/edit/x')).toEqual({ kind: 'unknown' });
     expect(parseRecipesPath('/abc/cost/p1/history/x')).toEqual({ kind: 'unknown' });
     expect(parseRecipesPath('/abc/cost/%')).toEqual({ kind: 'unknown' });
     expect(parseRecipesPath('/abc/Cost')).toEqual({ kind: 'unknown' });

@@ -1,7 +1,7 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, Suspense, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Archive, ArchiveRestore, ChartPie, Copy, Download, Import, Maximize2, Pencil, Trash2, Undo2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Copy, Download, Import, Maximize2, Pencil, Trash2, Undo2 } from 'lucide-react';
 import { batchWarning, calculatorRefusal, formatWeight, hasDividerAfter, importFailureKey, scaleFromRow, unitOf, weighableTotalGrams } from '@mise/shared/catalogue-model';
 import type { CatalogueRecipe, RowScaleResult } from '@mise/shared/catalogue-model';
 import { titleFileName } from '@mise/shared/recipe-export';
@@ -9,6 +9,7 @@ import { FROM_RECIPE_LINK, mayOpenFoodCost, mayOpenOrders, ordersForIngredientPa
 import { orderTargetOf, rowKeysOf, splitAmount, splitBlockReason } from '@mise/shared/row-actions-model';
 import { isArchivedRecipe } from '@mise/shared/recipe-shelf';
 import { isSectionAllowed } from '@mise/shared/sections';
+import { PartBoundary } from '../errors/PartBoundary';
 import { useT } from '../i18n/useT';
 import { markBusy } from '../session/busy';
 import { useSession } from '../session/SessionContext';
@@ -24,6 +25,9 @@ import { AllergenCard } from './AllergenCard';
 import { BatchCard } from './BatchCard';
 import { DeclarationCard } from './DeclarationCard';
 import { ProcedureCard } from './ProcedureCard';
+import { LazyCostFigures } from './CostScreen';
+import { CostFiguresPlaceholder } from './CostFiguresPlaceholder';
+import { useCostStoreSlot } from './costStoreSlot';
 import { useRecipes, useRecipesStore } from './RecipesContext';
 import { amountNumber, amountText, recipeAmounts, unitWord, wholeNumber } from './recipeAmounts';
 import { recipeExportModel } from './recipeExportModel';
@@ -36,7 +40,7 @@ import { RowMenu } from './RowMenu';
 import type { RowMenuItem } from './RowMenu';
 import { FROM_DUPLICATE, carryOwner, handOver } from './photoCarry';
 import { FROM_RECIPE, cameFromGap, cameFromIngredients, cameFromList, cameFromSheet } from './recipesNav';
-import { NEW_PATH, costPath, editPath } from './recipesPath';
+import { NEW_PATH, costNewPath, costPath, editPath } from './recipesPath';
 import { useDeleteRecipe } from './useDeleteRecipe';
 import styles from './RecipeView.module.css';
 
@@ -275,46 +279,36 @@ function ExportAction({ recipe, scale }: { recipe: CatalogueRecipe; scale: Recip
   );
 }
 
-// «Food cost»: a card like the others, with the one button. Since step A (28 Nov 2026) it opens the recipe's own Food cost screens, one level
-// below this recipe (/recipes/<id>/cost), and says in the navigation state that this recipe screen is the history entry behind it (their Back
-// then steps to it instead of piling a second copy on).
+// «Food cost»: a card like the others. Since step A (28 Nov 2026) it opens the recipe's own Food cost screens, and since step B1 (29 Nov 2026) it
+// SHOWS the card's figures at once (D2): the figures are a lazy part (foodcost/RecipeCostFigures, the chunk preloaded at idle) over the visit's one
+// Food cost store, with an empty frame of the one-card height (CostFiguresPlaceholder) until they are there, so the page does not jump. The same
+// frame is the Suspense fallback and what the figures draw until the cards' first copy arrives. The whole card is one button.
 function FoodCostCard({ recipe }: { recipe: CatalogueRecipe }) {
   const { t } = useT();
   const navigate = useNavigate();
   const recipeReturn = useRecipeReturn();
+  const slot = useCostStoreSlot();
   const headingId = useId();
-  const button = useRef<HTMLButtonElement>(null);
-  const path = costPath(recipe.id);
 
-  // ⚠️ BACK FROM FOOD COST the recipe comes back as it was left: the focus on this button and the scroll where it was
-  // (recipeReturn.ts); the recipe screen then has nothing left to focus.
-  useLayoutEffect(() => {
-    if (!recipeReturn.pendingCost(recipe.id) || button.current === null) return;
-    recipeReturn.restoreScroll(recipe.id);
-    button.current.focus({ preventScroll: true });
-    recipeReturn.markDelivered();
-  }, []);
-  // ⚠️ AGAIN AFTER THE SHELL'S OWN RESET: the shell puts its scroll area back at the top when the section changes, in an
-  // effect that runs after this card's. With the recipe already in the store (no wait for the data) that reset would win,
-  // so the place is put back once every effect of this commit is done.
-  useEffect(() => {
-    if (recipeReturn.pendingCost(recipe.id)) queueMicrotask(() => { recipeReturn.restoreScroll(recipe.id); });
-  }, []);
+  // The sheet is a modal over this page (which stays mounted), so closing it needs no place restored: the card's button is registered, and the
+  // section gives it the focus back (recipeReturn.focusCostCard).
+  const attach = useCallback((node: HTMLButtonElement | null) => { recipeReturn.registerCostCard(node); }, [recipeReturn]);
+
+  // The whole card opens the sheet on the recipe's first card; «Create card» opens it on a new one. Both are one move forward from this recipe.
+  const open = () => { void navigate(costPath(recipe.id), { state: FROM_RECIPE }); };
+  // `costDraft`: a card made by «Create card» gives way, while untouched, to one that turns out to exist (RecipeCostHost, NewCard).
+  const create = () => { void navigate(costNewPath(recipe.id), { state: { ...FROM_RECIPE, costDraft: true } }); };
 
   return (
     <section className={styles.card} aria-labelledby={headingId}>
       <h3 id={headingId} className={styles.cardHead}>{t('cat.fc.title')}</h3>
-      <Button
-        ref={button}
-        variant="secondary"
-        onPress={() => {
-          recipeReturn.remember(recipe.id, 'cost');
-          void navigate(path, { state: FROM_RECIPE });
-        }}
-      >
-        <ChartPie aria-hidden="true" />
-        {t('cat.fc.open')}
-      </Button>
+      {slot === null ? null : (
+        <PartBoundary>
+          <Suspense fallback={<CostFiguresPlaceholder />}>
+            <LazyCostFigures recipeId={recipe.id} slot={slot} onOpen={open} onCreate={create} openRef={attach} placeholder={<CostFiguresPlaceholder />} />
+          </Suspense>
+        </PartBoundary>
+      )}
     </section>
   );
 }

@@ -14,7 +14,7 @@ import type { Origin } from './foodcostPath';
 import { ScrollTopContext, wantsTitleFocus } from './foodcostNav';
 import { ProductForm } from './ProductForm';
 import { recipesOnLinesHere, waitsForTables } from './productEditorModel';
-import { cameFromFirstSave, useAfterFirstSave } from './productRoutes';
+import { cameFromFirstSave, useAfterFirstSave, useProductRoutes } from './productRoutes';
 import { ProductRead, summaryShows } from './ProductRead';
 import { useProductExit } from './useProductExit';
 import styles from './ProductEditor.module.css';
@@ -54,7 +54,8 @@ export type NewCard = {
 //  - Back hands the focus to the button that opened it (`handBack`).
 //  - hosted by the Ricettario (productRoutes.ts) it takes `newCard` for a new card made from a recipe and `focusTitle` (the host knows
 //    whether this is a move forward, which gives the title the focus, or a Back, which gives it to the row that opened the screen).
-export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string | null; origin: Origin; newCard?: NewCard; focusTitle?: boolean }) {
+export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: string | null; origin: Origin; newCard?: NewCard; focusTitle?: boolean; form?: boolean }) {
+  const routes = useProductRoutes();
   const { t } = useT();
   const { state, pathname, search } = useLocation();
   const navigate = useNavigate();
@@ -152,7 +153,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string 
     : !hasForm ? null
       : justSaved !== null && justSaved === id ? { id, edit: false, fromRead: false }
         // A product whose form may not open yet is read, whatever it shows (above).
-        : { id, edit: cakeHref === null && formTrusted && (id === null || product === null || !summaryShows(product, tables)), fromRead: false };
+        : { id, edit: cakeHref === null && formTrusted && (id === null || (form !== undefined ? form : product === null || !summaryShows(product, tables))), fromRead: false };
   if (mode !== null && mode !== chosen) setChosen(mode);
 
   // The focus follows a switch the person made (the pencil, Save, Back from the form): to the new view's own title.
@@ -167,6 +168,9 @@ export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string 
   }, [mode?.edit, mode?.id]);
   const edit = () => {
     if (product === null || !formTrusted || cakeHref !== null) return;
+    // The Food cost sheet has an address for its editor: the form is a screen of its own, one level below the preview. Already AT that address
+    // (a reload on it, the form not yet trusted: this is the read view standing in) the switch is made in place — no second entry for it.
+    if (routes?.edit !== undefined && form !== true) { void navigate(routes.edit(product.id), { state: routes.below }); return; }
     switched.current = true;
     setChosen({ id, edit: true, fromRead: true });
   };
@@ -180,6 +184,8 @@ export function ProductEditor({ id, origin, newCard, focusTitle }: { id: string 
     switched.current = true;
     setJustSaved(savedId);
     if (id === null) afterFirstSave(savedId, newCard?.onCreated);
+    // The sheet's editor is its own address: a Save steps back up to the preview, which shows the saved figures.
+    else if (form !== undefined) leave();
     else setChosen({ id, edit: false, fromRead: false });
   };
   // ⚠️ A FIRST SAVE STILL IN THE AIR keeps a product that is missing from the list «loading», never «gone»: a stale snapshot (a cold

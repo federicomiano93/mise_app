@@ -208,7 +208,7 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
 
   // Delete leaves for the list — the narrowed one when that is where the product was opened from. Back, though, returns to the
   // recipe when the recipe opened this screen.
-  const { leave, goBack } = useProductExit(id, origin);
+  const { leave, goBack, afterDelete } = useProductExit(id, origin);
 
   // ── What is typed, and what it costs ───────────────────────────────────────────────────────────
   const [showNameError, setShowNameError] = useState(false);
@@ -627,7 +627,7 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
     setDirtyBoth(false);
     store.deleteProduct(id);
     say(t('fc.productDeleted'));
-    leave();
+    afterDelete();
   }
 
   // ── What is drawn ──────────────────────────────────────────────────────────────────────────────

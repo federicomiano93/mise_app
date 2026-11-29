@@ -56,7 +56,7 @@ describe('the Food cost card', () => {
     await open();
     const heading = main().getByRole('heading', { level: 3, name: 'Food cost' });
     const card = heading.closest('section')!;
-    expect(within(card).getByRole('button', { name: 'Food cost' })).toBeInTheDocument();
+    expect(await within(card).findByRole('button', { name: 'Create card' }, LOAD)).toBeInTheDocument();
   });
 
   it('⚠️ is absent — not disabled — for an employee where the card is hidden from staff', async () => {
@@ -67,7 +67,7 @@ describe('the Food cost card', () => {
 
   it('is there for an employee in a venue that shows them Food cost', async () => {
     await open('r1', { session: { ...EMPLOYEE, location: { staffShownCards: { foodcost: true } } } });
-    expect(main().getByRole('button', { name: 'Food cost' })).toBeInTheDocument();
+    expect(await main().findByRole('button', { name: 'Create card' }, LOAD)).toBeInTheDocument();
   });
 
   it('⚠️ is absent for everybody when the venue does not use Food cost', async () => {
@@ -80,17 +80,17 @@ describe('the Food cost card', () => {
     expect(main().queryByRole('button', { name: 'Food cost' })).not.toBeInTheDocument();
   });
 
-  it('opens the recipe’s own Food cost, with the id encoded, and says in the state that the recipe is the entry behind', async () => {
+  it('opens the recipe’s own Food cost sheet on a new card, with the id encoded, and says in the state that the recipe is the entry behind', async () => {
     const { user, router } = await open('a b');
-    await user.click(main().getByRole('button', { name: 'Food cost' }));
-    await waitFor(() => { expect(router.state.location.pathname).toBe('/recipes/a%20b/cost'); });
-    expect(router.state.location.state).toEqual({ keepFocus: true, fromRecipe: true });
+    await user.click(await main().findByRole('button', { name: 'Create card' }, LOAD));
+    await waitFor(() => { expect(router.state.location.pathname).toBe('/recipes/a%20b/cost/new'); }, LOAD);
+    expect(router.state.location.state).toEqual({ keepFocus: true, fromRecipe: true, costDraft: true });
   });
 
   it('speaks Italian with the current app’s words', async () => {
     renderRecipes('/recipes/r1', { source: sourceWith([FOCACCIA]), lang: 'it', session: { language: 'it' } });
     await screen.findByRole('heading', { level: 3, name: 'Ingredienti' }, LOAD);
-    expect(main().getByRole('button', { name: 'Food cost' })).toBeInTheDocument();
+    expect(await main().findByRole('button', { name: 'Crea scheda' }, LOAD)).toBeInTheDocument();
     expect(main().getByRole('button', { name: 'Importa nel Calcolatore' })).toBeInTheDocument();
   });
 });

@@ -254,7 +254,7 @@ Aria does not support Preact. The numbers are below.
   `session/useMoney.ts`. Its parity list is `docs/parity/stocktake.md`.
 - `foodcost/` — Food cost, the third section. ⚠️ Step A (28 Nov 2026): its product screens can be HOSTED by the Ricettario: `productRoutes.ts` (`ProductRoutes`
   context, null = Food cost as it was; `useProductExit`, `useOpenBelow`, `useHistoryLeave`, `useAfterFirstSave` branch on it), `RecipeCostHost.tsx` (the
-  lazy host: its own `FoodcostProvider`, hand-back and scroll context, the hub's once-only decision), `RecipeCostList.tsx`, `recipeCards.ts`; and
+  lazy host, since step B1 (29 Nov 2026) the Food cost SHEET of a recipe: the CONTENT of the modal `recipes/CostScreen` draws with `ui/SheetDialog` — the preview through `ProductRead` with its sheet bar, the editor through `ProductEditor form`, a new card, the margin history — over the ONE store of the Ricettario visit, no `FoodcostProvider` of its own), `RecipeCostFigures.tsx` + `cardFigures.ts` (the figures of the recipe page's card, the models' numbers only), `heldCostStore.ts` (the slot's store: made once per visit, its messages and its unsent-write marker held for the whole visit), `recipeCards.ts` (`RecipeCostList.tsx` is gone); `ProductRoutes` also carries `edit`, `pushState` and `deleteExit` for the sheet; and
   `shared/src/card-name.ts` derives the name a `recipe-<id>` card is SHOWN under (its recipe's) in `foodcostStore.build()`, with no data write. Built the same way: a source (`foodcostSource.ts`, a
   port of `js/foodcost/firebase-foodcost.js`: products written whole with their margin point in the
   same batch, a product made from the recipe book created by a transaction that reads the SERVER first — `createProductIfAbsent`, which fails offline instead of queueing —, the recipes and the ingredients with their prices read to cost a product, the suppliers read for their names only (step 4, POST-SWITCH: `watchSuppliers`, quiet, kept in the store's memory, never in the phone's storage), the hourly
@@ -454,10 +454,12 @@ Aria does not support Preact. The numbers are below.
   `ClientsSection.spec.tsx` pins it (no logs listener, no catalogue read, no stamp, no log written). The notification tap is `SectionRoute`
   (a hidden section whose `pageWhenRefused` is `clients.html#orders` is replaced by `/clients/orders`).
 - `recipes/` — the Recipe catalogue (section id `recipes`, step 3d, built in slices; its parity list is
-  `docs/parity/catalogue.md`). ⚠️ Since 28 Nov 2026 (step A) the recipe's «Food cost» button opens the Food cost EDITOR here, at
-  `/recipes/<id>/cost` (the hub: a new card made from the recipe, saved as `recipe-<id>`, or the one card that uses it, or the list «Cards with this
-  recipe»), `/cost/new`, `/cost/<cardId>` and the margin history (`recipesPath.ts` `costPath`…, `CostScreen.tsx` the gate and the wait,
-  `recipeCostRoutes.ts` the addresses and Backs handed to the host). The screens are `foodcost/RecipeCostHost` (second declared import, below). ⚠️ Since 27 Nov 2026 the NEW-recipe editor can make the recipe's empty Food cost card (`recipeCard.ts`): it
+  `docs/parity/catalogue.md`). ⚠️ Since 29 Nov 2026 (step B1) the recipe's «Food cost» card shows the card's figures at once (a lazy part over the visit's one store) and opens a
+  SHEET over the recipe, which stays mounted (`RecipesDetail`): `/recipes/<id>/cost` (the first card, or «No card yet»), `/cost/<cardId>` (a card; switching
+  REPLACES the entry), `/cost/<cardId>/edit`, `/cost/new` and `/cost/<cardId>/history`; the retired `/cost/history` redirects (`recipesPath.ts` `costPath`…,
+  `CostScreen.tsx` the gate, the ONE modal frame and the chunk's loader — also preloaded at idle by `usePreloadCostHost` —, `costStoreSlot.ts` the slot of the
+  visit's store, `recipeCostRoutes.ts` the addresses and Backs handed to the host). `recipeReturn` has no `cost` place any more, only `registerCostCard` /
+  `focusCostCard`. The screens are `foodcost/RecipeCostHost` (second declared import, below). ⚠️ Since 27 Nov 2026 the NEW-recipe editor can make the recipe's empty Food cost card (`recipeCard.ts`): it
   reaches Food cost only through `useDataServices().foodcost(...).createProductIfAbsent` and the shared `product-document.ts` (no import
   from `foodcost/`), after `recipesStore.whenWritten(id)` says the server acknowledged the recipe. The data layer: `recipesSource.ts` (the Firestore half, read-only so far: the
   recipes, live, while the section is open), `recipesStore.ts` (plain TypeScript: the recipes stored NORMALISED
@@ -509,7 +511,7 @@ queue and the other roads arrive in 3d-4. The usage record names the screen `rec
 - `ui/` — the shared controls: `CollapsibleGroup` (28 Nov 2026: one group of a grouped list, a framed card with a header button `aria-expanded` that opens and closes its rows, `hidden` while closed; the open state lives in the list; used by Food cost's card list and the Ricettario's recipe list), `HelpToggle` (`HelpHead`: a section title with its «?», a bare 44px button that opens the explanation under it, closed at mount, never stored), `Button`, `Dialog` and `useConfirm` (a question that waits for an
   answer; never the browser's `confirm()`; an optional third value, `dismiss`, closes a question the world made pointless), `StatusMessage` (one short message at a time, in a
   live region that exists before it speaks), `FormBar` (Back, title, the one primary action: the
-  top of an editor), `SettingSwitch` (an on/off switch, shared by the Calculator's and the Recipe catalogue's Settings and Settings' «Sections for employees»), `FormDialog` (a whole form in a modal above the screen that opened it; no Escape, the form asks `Discard changes?` itself), `useMediaQuery` (only for attributes that must agree with a stylesheet's
+  top of an editor), `SettingSwitch` (an on/off switch, shared by the Calculator's and the Recipe catalogue's Settings and Settings' «Sections for employees»), `FormDialog` (a whole form in a modal above the screen that opened it; no Escape, the form asks `Discard changes?` itself), `SheetDialog` (a sheet over the screen that opened it, ~640px on a scrim from 700px and the whole screen below; closable by Escape and the scrim only while `dismissable`, i.e. while it holds no form: the recipe's Food cost), `useMediaQuery` (only for attributes that must agree with a stylesheet's
   media query; layout is always CSS).
   `wakeLock.ts` is the Screen Wake Lock counted by owner (a port of `js/wake-lock.js`: `guided-mix`, `foodcost-lab`, `kiosk`), with
   #406's `refreshWakeLock()` since staff slice 5 (a lock the browser dropped without hiding the page, or a refused request, is asked

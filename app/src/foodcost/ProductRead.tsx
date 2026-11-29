@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Pencil } from 'lucide-react';
 import { Link } from 'react-router';
 import { cardsUsing, currentProduct, labourBatchCost, productionCost, totalLabourBatchCost } from '@mise/shared/foodcost-model';
@@ -15,7 +15,7 @@ import { useConfirm } from '../ui/useConfirm';
 import { useFoodcost, useFoodcostStore } from './FoodcostContext';
 import { CardSection, CardStack } from './CardSection';
 import type { Origin } from './foodcostPath';
-import { useOpenBelow } from './productRoutes';
+import { useOpenBelow, useProductRoutes } from './productRoutes';
 import { LabEntry } from './lab/LabEntry';
 import { LabMode } from './lab/LabMode';
 import { PerKgBlock } from './PerKgBlock';
@@ -47,6 +47,9 @@ type Props = {
   // A cake's own card (its id starts with `cake-`): the address of its editor in Cakes. Set, the card is READ-ONLY here — no pencil,
   // no lab mode, no delete — and a band sends the person to Cakes, where the cake is changed. null: an ordinary card.
   cakeHref?: string | null;
+  // The Food cost sheet of a recipe adds its own rows: the other cards of the recipe above the summary, «+ New card» at the foot.
+  above?: ReactNode;
+  foot?: ReactNode;
 };
 
 // Whether the summary has anything to show: something is costed. A fault in the cost model counts as «nothing».
@@ -68,7 +71,7 @@ export function summaryShows(product: unknown, tables: CostTables): boolean {
 // split alike.
 // ⚠️ NOTHING IN IT IS A CONTROL BUT THE BAR'S BUTTONS, THE «?» OF EACH SECTION, «DETAILS», «WHICH?», «COST BREAKDOWN», HISTORY AND
 // DELETE: a box sneaking in would be a form that looks like text.
-export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdit, editWaits = null, cakeHref = null }: Props) {
+export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdit, editWaits = null, cakeHref = null, above = null, foot = null }: Props) {
   const { t } = useT();
   const store = useFoodcostStore();
   const snap = useFoodcost();
@@ -79,6 +82,9 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
   // Lab mode on screen (Food cost plan step 5). It opens from the SAVED product, so the read view — which holds no edits — is its only door.
   const [labOpen, setLabOpen] = useState(false);
   const { leave, goBack } = useProductExit(id, origin);
+  // ⚠️ DRAWN IN THE RICETTARIO'S FOOD COST SHEET (productRoutes.ts): its bar closes the sheet and says «Edit» in words, and there is no delete here —
+  // that is the editor's, at its foot.
+  const hosted = useProductRoutes() !== null;
   const titleId = useId();
   const waitId = useId();
   const country = countryOf(location);
@@ -146,7 +152,8 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
   return (
     <section className={shell.editor} aria-labelledby={titleId}>
       <FormBar
-        backLabel={t('ui.back')}
+        backLabel={hosted ? t('cat.fc.close') : t('ui.back')}
+        backIcon={hosted ? 'close' : 'back'}
         onBack={goBack}
         title={product.name || t('fc.untitledProduct')}
         titleId={titleId}
@@ -159,17 +166,19 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
           // Held, it stays where it was, says why under the name and, tapped, in the status line (ProductEditor refuses it too).
           <Button
             variant="primary"
-            aria-label={t('fc.editProduct')}
+            {...(hosted ? {} : { 'aria-label': t('fc.editProduct') })}
             aria-describedby={waitNote ? waitId : undefined}
             aria-disabled={waitNote !== ''}
             onPress={waitNote ? () => say(waitNote) : onEdit}
           >
             <Pencil aria-hidden="true" />
+            {hosted ? t('ui.edit') : null}
           </Button>
         )}
       />
 
       <div className={shell.body}>
+        {above}
         {cakeHref === null ? null : (
           // ⚠️ THE CAKE'S OWN CARD IS A VIEW OF THE CAKE: Cakes writes both, and an edit here would be overwritten by the next cake
           // Save. The link carries `fromFoodcost` so Back from the cake returns to this card.
@@ -206,7 +215,7 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
         {semiCard ? (
           <>
             <SemiCostBlock product={product} tables={snap.tables} labourNote={labourNeedsRate ? t('fc.labourSetRate') : ''} />
-            <UsedInBlock cardId={id} onOpen={openCard} />
+            <UsedInBlock cardId={id} onOpen={hosted ? null : openCard} />
             <CardSection title={t('fc.section.price')} help={t('fc.help.price')}>
               <p>{t('fc.semi.noPriceSection')}</p>
             </CardSection>
@@ -222,8 +231,9 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
         <PerKgBlock product={product} tables={snap.tables} />
         <ProductActions
           onHistory={() => { openHistory(id); }}
-          onDelete={canManage && cakeHref === null ? () => { void remove(); } : null}
+          onDelete={canManage && cakeHref === null && !hosted ? () => { void remove(); } : null}
         />
+        {foot}
       </div>
       {confirmDialog}
       {labOpen ? <LabMode productId={id} onClose={() => { setLabOpen(false); }} /> : null}
