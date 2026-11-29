@@ -2385,3 +2385,14 @@ His decision: ALL Food cost editing moves into the Ricettario (Step B, later, ma
 - **Name:** a `recipe-<id>` card shows its recipe's name as plain text («Il nome è quello della ricetta»); a hand-made card, and «New product with this recipe», keep their name box.
 - Leave guard, `markBusy`, lab mode, the cake read-only view and the margin history all come with the editor. `foodCostForRecipePath` and `FROM_RECIPE_LINK` stay (Food cost's entry by address, Orders).
 - `recipeReturn.remember(…, 'cost')` no longer carries the place across sections: only `'order'` does.
+
+## The Food cost sheet in the recipe — as built (29 Nov 2026, step B1) — NEW IN MISE 2
+
+His decisions D1–D4 of 29 Nov 2026 (mockup approved). No data model change, **no Firestore rules change**, no new storage key.
+
+- **The card** on the recipe page shows the figures at once, from the phone's own copy: one card → «Food cost» % with its light and word, cost per piece / kg / pack, suggested price (a semi-finished card: cost per kg; partial: «incomplete»; nothing costed: «To complete»); several cards → one row each, the recipe's own card first then worst food cost first, three at most and «+ N more»; none → «No card yet» and «Create card» (held until the server has said no card uses the recipe; a tap meanwhile is remembered). The whole card is one button. Same gate as the door (`mayOpenFoodCost`); the numbers are the Food cost models' (`cardFigures.ts`), never recomputed.
+- **The sheet** (`/recipes/<id>/cost`) is a modal over the recipe, which stays mounted: closing is instant, the scroll and focus are where they were (the focus goes back to the card's button). Phone: whole screen; tablet: a ~640px card on a scrim. Bar: Close · card name · Edit. «Cards:» row when there are several (switching REPLACES the entry), «+ New card» at the foot, «Margin history» inside the sheet.
+- **Back:** preview Close / Escape / scrim / phone Back → the recipe (one step); editor and history → the preview; Save → the preview with the new figures; delete (in the editor, managers) → the recipe; opened by its address, Close replaces the sheet with the recipe. Escape and the scrim do NOT close the sheet while the form is open: the form's own leave guard asks (P20).
+- **Speed:** the Food cost chunk is preloaded at idle (one loader, `CostScreen.loadCostHost`); ONE Food cost store per Ricettario visit (made by the lazy module the first time a recipe page shows the card, stopped when the Ricettario closes, so no listener outlives the visit). Only the form and the creation of a card wait for the server's word.
+- Step A's hub, its list of cards and its `cost` return place are gone; the Food cost section itself is unchanged in this step (B2 makes it view-only).
+- **Not driven yet:** the real tablet (SM-T550) and the measurement against the targets (`measure-mise2-recipe-cost.mjs`); lab mode stacked on the sheet.

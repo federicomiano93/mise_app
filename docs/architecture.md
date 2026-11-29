@@ -253,6 +253,7 @@ Aria does not support Preact. The numbers are below.
   `StocktakeCost`, `MonthActions`. The money comes from the venue's country through
   `session/useMoney.ts`. Its parity list is `docs/parity/stocktake.md`.
 - `foodcost/` — Food cost, the third section. ⚠️ Step A (28 Nov 2026): its product screens can be HOSTED by the Ricettario: `productRoutes.ts` (`ProductRoutes`
+  ⚠️ Step B1 (29 Nov 2026): `RecipeCostHost.tsx` is now the Food cost SHEET (one `ui/SheetDialog` modal over the recipe: preview via `ProductRead` with its sheet bar, editor via `ProductEditor form`, new card, history), `RecipeCostFigures.tsx` + `cardFigures.ts` the figures of the recipe page's card (the models' numbers only), `heldCostStore.ts` the ONE store of a Ricettario visit (slot owned by `recipes/costStoreSlot.ts`); `RecipeCostList.tsx` is gone. `ProductRoutes.edit` is the sheet's editor address.
   context, null = Food cost as it was; `useProductExit`, `useOpenBelow`, `useHistoryLeave`, `useAfterFirstSave` branch on it), `RecipeCostHost.tsx` (the
   lazy host: its own `FoodcostProvider`, hand-back and scroll context, the hub's once-only decision), `RecipeCostList.tsx`, `recipeCards.ts`; and
   `shared/src/card-name.ts` derives the name a `recipe-<id>` card is SHOWN under (its recipe's) in `foodcostStore.build()`, with no data write. Built the same way: a source (`foodcostSource.ts`, a
@@ -454,6 +455,7 @@ Aria does not support Preact. The numbers are below.
   `ClientsSection.spec.tsx` pins it (no logs listener, no catalogue read, no stamp, no log written). The notification tap is `SectionRoute`
   (a hidden section whose `pageWhenRefused` is `clients.html#orders` is replaced by `/clients/orders`).
 - `recipes/` — the Recipe catalogue (section id `recipes`, step 3d, built in slices; its parity list is
+  ⚠️ Step B1 (29 Nov 2026) replaced the hub: the card shows the figures at once (lazy part, store of the visit) and opens a SHEET over the recipe, which stays mounted (`RecipesDetail`); addresses `/cost`, `/cost/<pid>` (switch = replace), `/cost/<pid>/edit`, `/cost/new`, `/cost/<pid>/history` (`/cost/history` redirects); `recipeReturn` no longer has a `cost` place, only `registerCostCard`/`focusCostCard`; `usePreloadCostHost` fetches the chunk at idle.
   `docs/parity/catalogue.md`). ⚠️ Since 28 Nov 2026 (step A) the recipe's «Food cost» button opens the Food cost EDITOR here, at
   `/recipes/<id>/cost` (the hub: a new card made from the recipe, saved as `recipe-<id>`, or the one card that uses it, or the list «Cards with this
   recipe»), `/cost/new`, `/cost/<cardId>` and the margin history (`recipesPath.ts` `costPath`…, `CostScreen.tsx` the gate and the wait,
