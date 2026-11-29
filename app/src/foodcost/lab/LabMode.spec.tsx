@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { editorSource } from '../../testing/foodcostEditorFixtures';
-import { LOAD, product, renderFoodcost } from '../../testing/renderFoodcost';
+import { LOAD, product } from '../../testing/renderFoodcost';
+import { renderCardEditor } from '../../testing/renderCardEditor';
 import { labDraftKey, serializeDraft } from './labDraft';
 import { newDraft, startDraft } from './labModel';
 
@@ -35,7 +36,7 @@ const source = (fields?: Record<string, unknown>, extra: Parameters<typeof edito
   editorSource([{ ...GREEN(), ...fields }], extra);
 
 async function openCard(fake = source(), options = {}) {
-  const view = renderFoodcost('/food-cost/product/Green', { source: fake, ...options });
+  const view = renderCardEditor('/food-cost/product/Green', { source: fake, ...options });
   await screen.findByRole('button', { name: /^(Edit product|Modifica il prodotto)$/ }, LOAD);
   return { ...view, fake };
 }

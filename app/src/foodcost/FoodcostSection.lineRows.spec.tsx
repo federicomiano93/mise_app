@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { BOX, editorSource, intoForm, PACKAGING_PRICES, recipe, SALT } from '../testing/foodcostEditorFixtures';
-import { FLOUR, FLOUR_PRICES, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { FLOUR, FLOUR_PRICES, LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The lines of «Made of» and of the packaging, step 3b of the Food cost plan (11 Nov 2026): the money at the right-hand end of the
 // amount row, the «Raw dough» foot, only the units an ingredient's price converts to, the two notes (no piece weight, recipe deleted)
@@ -41,13 +42,13 @@ const unitsOf = (line: HTMLElement) => Array.from(within(line).getByRole('combob
 const foot = () => within(madeOf()).getByText(/^(Raw dough|Impasto crudo)$/).parentElement as HTMLElement;
 
 async function form(fake: ReturnType<typeof source>, id: string, options = {}) {
-  const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+  const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake, ...options });
   await intoForm(view.user);
   return view;
 }
 
 async function read(fake: ReturnType<typeof source>, id: string, options = {}) {
-  const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+  const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake, ...options });
   await screen.findByRole('button', { name: /^(Edit product|Modifica il prodotto)$/ }, LOAD);
   return view;
 }

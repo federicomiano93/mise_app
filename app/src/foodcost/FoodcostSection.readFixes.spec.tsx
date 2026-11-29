@@ -3,7 +3,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { FROM_RECIPE_LINK } from '@mise/shared/recipe-link';
 import { editorSource, recipe } from '../testing/foodcostEditorFixtures';
 import { entriesBehind } from '../testing/recipeLinkHelpers';
-import { bareProduct, LOAD, product, renderFoodcost, split } from '../testing/renderFoodcost';
+import { bareProduct, LOAD, product, split, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Four findings of the review of the read-first card (item 25 of docs/mise2-port-owed.md): a saved product keeps the recipe it
 // came from, a refused first save is not «Product deleted.», the scroll starts at the top when read and form switch, and the box
@@ -65,7 +66,7 @@ describe('a first save the database refuses', () => {
       if (streamFirst) fake.push();
       throw denied();
     });
-    const { router, user } = renderFoodcost('/food-cost/new', { source: fake });
+    const { router, user } = renderCardEditor('/food-cost/new', { source: fake });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
     await user.click(saveBar());
     await confirmSave(user);
@@ -97,7 +98,7 @@ describe('a first save the database refuses', () => {
 
   it('a new product saved fine and deleted elsewhere afterwards is announced (a settled save hides nothing)', async () => {
     const fake = editorSource([]);
-    const { router, user } = renderFoodcost('/food-cost/new', { source: fake });
+    const { router, user } = renderCardEditor('/food-cost/new', { source: fake });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
     await user.click(saveBar());
     await confirmSave(user);
@@ -116,7 +117,7 @@ describe('a first save the database refuses', () => {
       fake.products.set(id, { ...data, id });
       fake.push();
     });
-    const { router, user } = renderFoodcost('/food-cost/new', { source: fake });
+    const { router, user } = renderCardEditor('/food-cost/new', { source: fake });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
     await user.click(saveBar());
     await confirmSave(user);
@@ -139,7 +140,7 @@ describe('a first save the database refuses', () => {
       fake.push();
       throw Object.assign(new Error('permission-denied'), { code: 'permission-denied' });
     });
-    const { router, user } = renderFoodcost('/food-cost/new', { source: fake });
+    const { router, user } = renderCardEditor('/food-cost/new', { source: fake });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
     await user.click(saveBar());
     await confirmSave(user);
@@ -167,7 +168,7 @@ describe('a first save the database refuses', () => {
 
   it('a product really deleted elsewhere is still announced', async () => {
     const fake = editorSource([product('Green')]);
-    const { router } = renderFoodcost('/food-cost/product/Green', { source: fake });
+    const { router } = renderCardEditor('/food-cost/product/Green', { source: fake });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     await act(async () => { fake.products.delete('Green'); fake.push(); });
     expect(await screen.findByText('Product deleted.', undefined, LOAD)).toBeInTheDocument();
@@ -222,7 +223,7 @@ describe('read and form start at the top', () => {
 describe('the summary when the product stops being costed while it is read', () => {
   it('gives way to what is still missing, and comes back with the same «Details» state', async () => {
     const fake = editorSource([product('Green')]);
-    const { user } = renderFoodcost('/food-cost/product/Green', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Green', { source: fake });
     await screen.findByRole('group', { name: 'Summary per piece' }, LOAD);
     expect(screen.queryByText('Still missing:')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Details' }));

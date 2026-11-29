@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { editorSource, recipe } from '../testing/foodcostEditorFixtures';
-import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, renderFoodcost, split } from '../testing/renderFoodcost';
+import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, split, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // A product opens to READ; the pencil turns it into the form; Save returns to read (current app 18679a38, d491c7ca, f8770132, 08d00ba9;
 // tests/foodcost-read-mode.test.mjs and tests/foodcost-read-sections.test.mjs, item 25 of docs/mise2-port-owed.md). What the SCREEN does:
@@ -27,8 +28,9 @@ const cardNamed = (name: string) => screen.getByRole('region', { name });
 const rowOf = (scope: HTMLElement, label: string): HTMLElement =>
   within(scope).getByText(label, { selector: 'dt' }).parentElement as HTMLElement;
 
-async function read(id = 'Green', fake = editorSource([product('Green')]), options = {}) {
-  const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+// `inSection`: the spec reads a card from the list beside it, so it goes through the section.
+async function read(id = 'Green', fake = editorSource([product('Green')]), options = {}, inSection = false) {
+  const view = (inSection ? renderFoodcost : renderCardEditor)(`/food-cost/product/${id}`, { source: fake, ...options });
   await screen.findByRole('button', { name: /^(Edit product|Modifica il prodotto)$/ }, LOAD);
   return { ...view, fake };
 }
@@ -52,7 +54,7 @@ describe('which view a product opens in', () => {
   });
 
   it('a NEW product opens straight in the form (nothing to read), without a frame or a pencil', async () => {
-    renderFoodcost('/food-cost/new', { source: editorSource([]) });
+    renderCardEditor('/food-cost/new', { source: editorSource([]) });
     await screen.findByRole('combobox', { name: 'Name' }, LOAD);
     expect(screen.queryByRole('button', { name: 'Edit product' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
@@ -61,7 +63,7 @@ describe('which view a product opens in', () => {
   });
 
   it('a product with nothing costed opens straight in the form too, and Save brings it to READ with the sections and what is missing', async () => {
-    const { user, source: fake } = renderFoodcost('/food-cost/product/Bare', { source: editorSource([bareProduct('Bare')]) });
+    const { user, source: fake } = renderCardEditor('/food-cost/product/Bare', { source: editorSource([bareProduct('Bare')]) });
     await screen.findByRole('combobox', { name: 'Name' }, LOAD);
     expect(screen.queryByRole('button', { name: 'Edit product' })).not.toBeInTheDocument();
     await user.type(nameBox(), '!');
@@ -149,7 +151,7 @@ describe('the pencil and the way back', () => {
   });
 
   it('a NEW product saved lands on the read view of its own address; Back from there goes to the list, not to an empty form', async () => {
-    const { router, user } = renderFoodcost('/food-cost/new', { source: editorSource([]) });
+    const { router, user } = renderCardEditor('/food-cost/new', { source: editorSource([]) });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
     await user.click(saveBar());
     await confirmSave(user);
@@ -214,7 +216,7 @@ describe('the read view is text, not a form', () => {
       product('Blank', { sellingPrice: null, vatRate: null, foodCostTarget: null, labourMinutes: null, labourPeople: null }),
       product('Zero', { sellingPrice: 0, vatRate: 0, foodCostTarget: 30 }),
     ]);
-    const { user } = await read('Blank', fake);
+    const { user } = await read('Blank', fake, {}, true);
     const price = cardNamed('Price');
     for (const label of ['VAT rate', 'Food cost target (%)', 'Selling price, including VAT (£)']) {
       expect(rowOf(price, label)).toHaveTextContent('Not set');
@@ -254,7 +256,7 @@ describe('the read view is text, not a form', () => {
 
   it('English pieces read «3.00 pcs», and an empty packaging and an empty list say «Nothing yet»', async () => {
     const boxed = product('Boxed', { packaging: [{ ingredientId: 'box', qtyPcs: 3 }] });
-    const { user } = await read('Boxed', editorSource([boxed, product('Plain')]));
+    const { user } = await read('Boxed', editorSource([boxed, product('Plain')]), {}, true);
     expect(rowOf(cardNamed('Packaging'), 'Box')).toHaveTextContent('3.00 pcs');
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: /^Plain/ }, LOAD));
@@ -265,7 +267,7 @@ describe('the read view is text, not a form', () => {
 
   it('Italian: the words of the sections, the pencil, «Non inserito» and «Ancora niente»', async () => {
     const fake = editorSource([product('Plain', { sellingPrice: null })]);
-    renderFoodcost('/food-cost/product/Plain', { source: fake, ...ITALY });
+    renderCardEditor('/food-cost/product/Plain', { source: fake, ...ITALY });
     expect(await screen.findByRole('button', { name: 'Modifica il prodotto' }, LOAD)).toBeInTheDocument();
     expect(cardTitles()).toEqual(['Prodotto', 'Composto da', 'Cottura', 'Imballaggio', 'Lavoro', 'Prezzo']);
     expect(screen.getByRole('button', { name: 'Dettaglio costi' })).toBeInTheDocument();
@@ -288,7 +290,7 @@ describe('the read view is text, not a form', () => {
   it('shows a sound weighing with its loss and no warning; a product with recipe lines and no cooked weight says «No oven loss.»', async () => {
     const sound = product('Sound', { components: [{ recipeId: 'Dough', qtyKg: 1 }], cookedGrams: 900, model: 3 });
     const plain = product('Plain loaf', { components: [{ recipeId: 'Dough', qtyKg: 1 }], model: 3 });
-    const { user } = await read('Sound', editorSource([sound, plain], { recipes: [recipe('Dough')] }));
+    const { user } = await read('Sound', editorSource([sound, plain], { recipes: [recipe('Dough')] }), {}, true);
     expect(within(cardNamed('Baking')).queryByText(/cannot weigh more/)).not.toBeInTheDocument();
     expect(rowOf(cardNamed('Baking'), 'Raw dough')).toHaveTextContent('1000.00 g');
     expect(rowOf(cardNamed('Baking'), 'Cooked dough')).toHaveTextContent('900.00 g');

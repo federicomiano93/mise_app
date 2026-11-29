@@ -4,6 +4,7 @@ import type { UserEvent } from '@testing-library/user-event';
 import { recipeProductId } from '@mise/shared/from-recipes';
 import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
 import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Food cost follows the Ricettario's categories (28 Nov 2026): the list is grouped under the recipe book's words, a card made from a
 // recipe sits in its recipe's category (read-only in its editor), any other card is matched by the name of its category document, and
@@ -45,7 +46,7 @@ async function listed(fake = sourceOf(), firstGroup: RegExp = /^Dolci/) {
 }
 
 async function openCard(fake: ReturnType<typeof sourceOf>, id: string) {
-  const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake });
+  const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake });
   await intoForm(view.user);
   return { ...view, fake };
 }

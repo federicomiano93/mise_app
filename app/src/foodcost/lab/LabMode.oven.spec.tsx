@@ -2,7 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import type { Product } from '@mise/shared/foodcost-model';
 import { editorSource } from '../../testing/foodcostEditorFixtures';
-import { LOAD, product, renderFoodcost } from '../../testing/renderFoodcost';
+import { LOAD, product } from '../../testing/renderFoodcost';
+import { renderCardEditor } from '../../testing/renderCardEditor';
 import { labDraftKey, serializeDraft } from './labDraft';
 import { newDraft, startDraft } from './labModel';
 
@@ -28,7 +29,7 @@ function seed(startedAgo: number, ovenAgo: number | null, extra: Record<string, 
 }
 
 async function openCard() {
-  const view = renderFoodcost('/food-cost/product/Green', {
+  const view = renderCardEditor('/food-cost/product/Green', {
     source: editorSource([product('Green', { components: [{ kind: 'ingredient', ingredientId: 'flour', qty: 1000, unit: 'g' }] })]),
   });
   await screen.findByRole('button', { name: 'Edit product' }, LOAD);

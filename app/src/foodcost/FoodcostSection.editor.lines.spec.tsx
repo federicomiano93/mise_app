@@ -2,7 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { halfPricedRecipe, editorSource, intoForm, recipe, unpricedRecipe, SALT, INACTIVE } from '../testing/foodcostEditorFixtures';
-import { bareProduct, FLOUR, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { bareProduct, FLOUR, LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The lines of a product: the chooser, the notes under each line, the name's suggestions and packaging.
 // (The per-recipe weighings and the «no weight loss» switch left the product editor with product model 3.)
@@ -32,7 +33,7 @@ async function confirmSave(user: UserEvent) {
 }
 
 async function open(path: string, fake: ReturnType<typeof editorSource>, options = {}) {
-  const view = renderFoodcost(path, { source: fake, ...options });
+  const view = renderCardEditor(path, { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
@@ -453,7 +454,7 @@ describe('a recipe line in grams', () => {
   });
 
   it('the warning in Italian, with the venue\'s decimal comma', async () => {
-    const { user } = renderFoodcost('/food-cost/product/Dough', {
+    const { user } = renderCardEditor('/food-cost/product/Dough', {
       source: doughWith(522), lang: 'it', session: { language: 'it', location: { country: 'IT' } },
     });
     await intoForm(user);

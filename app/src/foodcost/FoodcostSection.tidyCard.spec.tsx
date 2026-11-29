@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, within } from '@testing-library/react';
 import { editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
 import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The tidy card (Federico, 11 Nov 2026; docs/parity/foodcost.md, «Tidy card and «?» as built (step 3a)»): the summary, six sections
 // each with a «?» that explains it, a closed «Cost breakdown», and no «Full card» frame, no «Calculated costs» box. What the SCREEN
@@ -50,13 +51,13 @@ const figure = (label: string | RegExp, scope: HTMLElement = summary()): HTMLEle
 const detailsButton = (scope: HTMLElement = summary()) => within(scope).getByRole('button', { name: /^(Details|Dettagli)$/ });
 
 async function read(id: string, fake: ReturnType<typeof editorSource>, options = {}) {
-  const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+  const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake, ...options });
   await screen.findByRole('button', { name: /^(Edit product|Modifica il prodotto)$/ }, LOAD);
   return { ...view, fake };
 }
 
 async function form(id: string, fake: ReturnType<typeof editorSource>, options = {}) {
-  const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+  const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
@@ -129,7 +130,7 @@ describe('the order of the card', () => {
   });
 
   it('says the same in Italian: «Come si vende» and «Lavoro»', async () => {
-    renderFoodcost('/food-cost/product/Green', { source: GREEN(), ...ITALY });
+    renderCardEditor('/food-cost/product/Green', { source: GREEN(), ...ITALY });
     await screen.findByRole('button', { name: 'Modifica il prodotto' }, LOAD);
     expect(sectionTitles()).toEqual(['Prodotto', 'Composto da', 'Cottura', 'Imballaggio', 'Lavoro', 'Prezzo']);
     expect(within(screen.getByRole('region', { name: 'Prodotto' })).getByText('Come si vende', { selector: 'dt' })).toBeInTheDocument();
@@ -257,7 +258,7 @@ describe('a cost with a line left out never looks complete', () => {
   });
 
   it('says it in Italian: «1 riga senza costo» and «più di»', async () => {
-    renderFoodcost('/food-cost/product/Salty', { source: SALTY(), ...ITALY });
+    renderCardEditor('/food-cost/product/Salty', { source: SALTY(), ...ITALY });
     await screen.findByRole('button', { name: 'Modifica il prodotto' }, LOAD);
     expect(within(summary()).getByText('1 riga senza costo: il costo vero è più alto.')).toBeInTheDocument();
     expect(figure('Costo')).toHaveTextContent('più di 0,20 €');

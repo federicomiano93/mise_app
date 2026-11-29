@@ -4,6 +4,7 @@ import type { UserEvent } from '@testing-library/user-event';
 import { FROM_RECIPE_LINK } from '@mise/shared/recipe-link';
 import { editorSource, halfPricedRecipe, intoForm, recipe } from '../testing/foodcostEditorFixtures';
 import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Step 2b: the product's own «Cottura» boxes (Federico, 10 Nov 2026: «il calo è del prodotto»). The raw box follows the lines' total
 // until a weight is typed apart; the cooked box empty is «no loss»; a heavier cooked weight is kept, in red, and never blocks Save;
@@ -52,9 +53,9 @@ async function save(user: UserEvent) {
   await screen.findByText(/^Product (saved|added)\.$/, undefined, LOAD);
 }
 
-async function openLoaf(options: Parameters<typeof renderFoodcost>[1] = {}, products = [LOAF], recipes = [DOUGH]) {
+async function openLoaf(options: Parameters<typeof renderCardEditor>[1] = {}, products = [LOAF], recipes = [DOUGH]) {
   const fake = editorSource(products, { recipes });
-  const view = renderFoodcost('/food-cost/product/Loaf', { source: fake, ...options });
+  const view = renderCardEditor('/food-cost/product/Loaf', { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
@@ -134,7 +135,7 @@ describe('the boxes and the result line', () => {
 
   it('(f) says «more than» when something on the product has no price', async () => {
     const fake = editorSource([product('Half', { components: [{ recipeId: 'Half', qtyKg: 1 }], model: 3 })], { recipes: [halfPricedRecipe('Half')] });
-    const { user } = renderFoodcost('/food-cost/product/Half', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Half', { source: fake });
     await intoForm(user);
     expect(result().textContent).toMatch(/^No oven loss: 1 kg costs more than £/);
     await type(user, cookedBox(), '500');
@@ -364,7 +365,7 @@ describe('a product made of one recipe writes the recipe’s weighing too', () =
 describe('in Italian', () => {
   it('(z) says it in the venue’s words, with the plural of the shared-loss note', async () => {
     const fake = editorSource([LOAF, ROLL], { recipes: [DOUGH] });
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake, lang: 'it' });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake, lang: 'it' });
     await intoForm(user);
     const card = screen.getByRole('region', { name: 'Cottura' });
     const cooked = within(card).getByRole('textbox', { name: 'Impasto cotto' });
@@ -403,7 +404,7 @@ describe('a recipe that loses weight, on a product nobody has weighed', () => {
       model: 3,
     });
     const fake = editorSource([both], { recipes: [recipe('Plain'), second, LOSSY] });
-    const { user } = renderFoodcost('/food-cost/product/Both', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Both', { source: fake });
     await intoForm(user);
     expect(within(notes()).getByText('Roll loses 20.00% in the oven: weigh the cooked dough.')).toBeInTheDocument();
   });
@@ -417,7 +418,7 @@ describe('the read view', () => {
       model: 3,
     });
     const fake = editorSource([converted], { recipes: [DOUGH] });
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: fake });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     const card = baking();
     expect(within(card).getByText('Cooked dough', { selector: 'dt' }).parentElement).toHaveTextContent('1500.00 g');
@@ -433,7 +434,7 @@ describe('the read view', () => {
   });
 
   it('(x) a product with lines but no weight says «No oven loss.» in its own card', async () => {
-    renderFoodcost('/food-cost/product/Loaf', { source: editorSource([LOAF], { recipes: [DOUGH] }) });
+    renderCardEditor('/food-cost/product/Loaf', { source: editorSource([LOAF], { recipes: [DOUGH] }) });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     expect(baking()).toHaveTextContent('No oven loss.');
   });

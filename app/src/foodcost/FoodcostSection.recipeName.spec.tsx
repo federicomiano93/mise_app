@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
-import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Step A (28 Nov 2026): a card made from a recipe (`recipe-<rid>`) is called what its recipe is called — shown as text in the form, never
 // typed here. A hand-made card keeps its name box.
@@ -18,7 +19,7 @@ afterEach(() => {
 describe('the name of a card made from a recipe', () => {
   it('is the recipe’s name, as plain text with the short note, and the name box is gone', async () => {
     const card = product('recipe-dough', { name: 'Old name' });
-    const { user } = renderFoodcost('/food-cost/product/recipe-dough', { source: editorSource([card], { recipes: [recipe('dough', { name: 'Dough' })] }) });
+    const { user } = renderCardEditor('/food-cost/product/recipe-dough', { source: editorSource([card], { recipes: [recipe('dough', { name: 'Dough' })] }) });
     await screen.findByRole('heading', { level: 2, name: 'Dough' }, LOAD);
     await intoForm(user);
     expect(screen.queryByRole('combobox', { name: 'Name' })).not.toBeInTheDocument();
@@ -28,7 +29,7 @@ describe('the name of a card made from a recipe', () => {
 
   it('keeps the name box on a hand-made card', async () => {
     const card = product('Loaf', { name: 'Loaf' });
-    const { user } = renderFoodcost('/food-cost/product/Loaf', { source: editorSource([card], { recipes: [recipe('dough', { name: 'Dough' })] }) });
+    const { user } = renderCardEditor('/food-cost/product/Loaf', { source: editorSource([card], { recipes: [recipe('dough', { name: 'Dough' })] }) });
     await screen.findByRole('heading', { level: 2, name: 'Loaf' }, LOAD);
     await intoForm(user);
     expect(screen.getByRole('combobox', { name: 'Name' })).toHaveValue('Loaf');
@@ -38,7 +39,7 @@ describe('the name of a card made from a recipe', () => {
   it('⚠️ a Save writes the recipe’s CURRENT name, even when the recipe was renamed while the form was open', async () => {
     const card = product('recipe-dough', { name: 'Old name' });
     const source = editorSource([card], { recipes: [recipe('dough', { name: 'Dough' })] });
-    const { user } = renderFoodcost('/food-cost/product/recipe-dough', { source });
+    const { user } = renderCardEditor('/food-cost/product/recipe-dough', { source });
     await screen.findByRole('heading', { level: 2, name: 'Dough' }, LOAD);
     await intoForm(user);
     await act(async () => {
@@ -55,7 +56,7 @@ describe('the name of a card made from a recipe', () => {
 describe('a new card opened with a recipe that does not exist (Food cost’s own entry)', () => {
   it('⚠️ after its first Save the card’s address does not keep ?recipe=', async () => {
     const source = editorSource([], { recipes: [] });
-    const { user, router } = renderFoodcost('/food-cost/new?recipe=ghost', { source });
+    const { user, router } = renderCardEditor('/food-cost/new?recipe=ghost', { source });
     await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
     await user.type(screen.getByRole('combobox', { name: 'Name' }), 'Plain');
     await user.click(screen.getByRole('button', { name: 'Save' }));

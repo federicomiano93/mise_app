@@ -4,6 +4,7 @@ import type { UserEvent } from '@testing-library/user-event';
 import { costProduct } from '@mise/shared/foodcost-model';
 import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
 import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, renderFoodcost, split } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The product editor: opening it, the answers at the top, saving, leaving, deleting. The chooser, the
 // lines and the weighings are in FoodcostSection.editor.lines.spec.tsx; the VAT and the price in
@@ -32,14 +33,15 @@ async function confirmSave(user: UserEvent) {
   await user.click(within(asked).getByRole('button', { name: 'Save' }));
 }
 
-async function openProduct(id = 'Green', fake = editorSource([product('Green')]), options = {}) {
-  const view = renderFoodcost(`/food-cost/product/${id}`, { source: fake, ...options });
+// `inSection`: the spec is about the section around the editor (its list beside it, its page), so it goes through the section.
+async function openProduct(id = 'Green', fake = editorSource([product('Green')]), options = {}, inSection = false) {
+  const view = (inSection ? renderFoodcost : renderCardEditor)(`/food-cost/product/${id}`, { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
 
-async function openNew(fake = editorSource([]), options = {}) {
-  const view = renderFoodcost('/food-cost/new', { source: fake, ...options });
+async function openNew(fake = editorSource([]), options = {}, inSection = false) {
+  const view = (inSection ? renderFoodcost : renderCardEditor)('/food-cost/new', { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
@@ -75,7 +77,7 @@ describe('a new product', () => {
     const listen = (event: Event) => { actions.push(String((event as CustomEvent).detail)); };
     window.addEventListener('mise:action', listen);
     try {
-      const { router, user, fake } = await openNew();
+      const { router, user, fake } = await openNew(undefined, {}, true);
       await user.type(nameBox(), '  Cornetto ');
       await user.click(saveBar());
       await confirmSave(user);
@@ -401,7 +403,7 @@ describe('delete', () => {
   });
 
   it("hands the focus to «New product» when the deleted product's row is gone", async () => {
-    const { user } = await openProduct();
+    const { user } = await openProduct(undefined, undefined, {}, true);
     await user.click(screen.getByRole('button', { name: 'Delete product' }));
     await user.click(within(await question()).getByRole('button', { name: 'Delete' }));
     await screen.findByText('Product deleted.');
@@ -435,7 +437,7 @@ describe('delete', () => {
 
 describe('a product changed or deleted elsewhere', () => {
   it('closes with «Product deleted.» when nobody has typed anything', async () => {
-    const { router, fake } = await openProduct();
+    const { router, fake } = await openProduct(undefined, undefined, {}, true);
     fake.products.delete('Green');
     act(() => { fake.push(); });
     expect(await screen.findByText('Product deleted.')).toBeInTheDocument();
@@ -555,7 +557,7 @@ describe('the work time', () => {
 describe('the editor in Italian', () => {
   it('speaks Italian: the words, the question and the VAT menu of the country', async () => {
     const fake = editorSource([]);
-    const { user } = renderFoodcost('/food-cost/new', {
+    const { user } = renderCardEditor('/food-cost/new', {
       source: fake, lang: 'it', session: { language: 'it', location: { country: 'IT' } },
     });
     await screen.findByRole('combobox', { name: 'Nome' }, LOAD);
@@ -579,7 +581,7 @@ describe('the editor in Italian', () => {
 
 describe('the page', () => {
   it('has one h1, one main, and the product\'s name as its screen\'s title', async () => {
-    await openProduct();
+    await openProduct(undefined, undefined, {}, true);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 2, name: 'Green' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Green' })).toBeInTheDocument();

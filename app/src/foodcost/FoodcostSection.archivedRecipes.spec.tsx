@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
-import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // An archived recipe (slice «recipe categories + archive», docs/parity/catalogue.md, choice 7) is left out of what Food cost
 // OFFERS for a new line, and still costs and names a line that already points at it.
@@ -22,7 +23,7 @@ const optionNames = (dialog: HTMLElement) => within(dialog).getAllByRole('listit
 const RECIPES = [recipe('Dough'), recipe('Donut', { archived: true })];
 
 async function open(path: string, fake: ReturnType<typeof editorSource>) {
-  const view = renderFoodcost(path, { source: fake });
+  const view = renderCardEditor(path, { source: fake });
   await intoForm(view.user);
   return { ...view, fake };
 }

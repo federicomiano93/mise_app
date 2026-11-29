@@ -2,7 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, waitFor, within } from '@testing-library/react';
 import { supplierLabel } from '@mise/shared/supplier-label';
 import { BOX, editorSource, intoForm, recipe, SALT } from '../testing/foodcostEditorFixtures';
-import { FLOUR, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { FLOUR, LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Step 4 of the Food cost plan (11 Nov 2026, POST-SWITCH): «Composto da deve essere molto intuitivo, e quando scegli un ingrediente
 // deve dirti il fornitore». The chooser names an ingredient's supplier on a second line, and an ingredient line of «Made of» names
@@ -70,7 +71,7 @@ const optionOf = (dialog: HTMLElement, name: string) =>
   within(dialog).getAllByRole('button').find(button => button.firstElementChild?.firstElementChild?.textContent === name) as HTMLElement;
 
 async function openForm(fake: ReturnType<typeof source>, options = {}) {
-  const view = renderFoodcost('/food-cost/product/Bread', { source: fake, ...options });
+  const view = renderCardEditor('/food-cost/product/Bread', { source: fake, ...options });
   await intoForm(view.user);
   return view;
 }

@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, within } from '@testing-library/react';
 import { editorSource, intoForm, PACKAGING_PRICES } from '../testing/foodcostEditorFixtures';
 import { FLOUR_PRICES, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The cost of 1 kg is the DOUGH only (Federico, 11 Nov 2026, «Solo l'impasto»; docs/parity/foodcost.md, «Cost of 1 kg = dough only»).
 // POST-SWITCH: the current app counts the packaging in its «Cost per 1 kg». Here the three places that show the kilo — the summary's
@@ -40,7 +41,7 @@ const figure = (label: string, scope: HTMLElement) => within(scope).getByText(la
 
 describe('the cost of 1 kg is the dough only, the same figure in all three places', () => {
   it('read view: the summary\'s kilo row and «Dettaglio costi» say 2,22 €, no packaging row; «Dettagli» keeps the packaging per piece', async () => {
-    const { user } = renderFoodcost('/food-cost/product/Bun', { source: source(), ...ITALY });
+    const { user } = renderCardEditor('/food-cost/product/Bun', { source: source(), ...ITALY });
     await screen.findByRole('button', { name: 'Modifica il prodotto' }, LOAD);
     expect(kiloRow(summary())).toHaveTextContent('1 kg di cotto costa2,22 €');
     expect(kiloRow(summary())).not.toHaveTextContent('5,56');
@@ -59,7 +60,7 @@ describe('the cost of 1 kg is the dough only, the same figure in all three place
   });
 
   it('form: the «Cottura» line, the summary and «Dettaglio costi» say the same 2,22 €', async () => {
-    const view = renderFoodcost('/food-cost/product/Bun', { source: source(), ...ITALY });
+    const view = renderCardEditor('/food-cost/product/Bun', { source: source(), ...ITALY });
     await intoForm(view.user);
     const baking = screen.getByRole('region', { name: 'Cottura' });
     expect(within(baking).getByText(/^Calo/).closest('p, div') as HTMLElement).toHaveTextContent('Calo 10,00% · 1 kg di cotto costa 2,22 €');
@@ -78,7 +79,7 @@ describe('the cost of 1 kg is the dough only, the same figure in all three place
   });
 
   it('in English, without a cooked weight: «1 kg costs (no oven loss) £2.00», the dough only', async () => {
-    const { user } = renderFoodcost('/food-cost/product/Bun', { source: source({ cookedGrams: undefined }) });
+    const { user } = renderCardEditor('/food-cost/product/Bun', { source: source({ cookedGrams: undefined }) });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     expect(kiloRow(summary())).toHaveTextContent('1 kg costs (no oven loss)£2.00');
     await user.click(within(breakdown()).getByRole('button', { name: 'Cost breakdown' }));
@@ -89,7 +90,7 @@ describe('the cost of 1 kg is the dough only, the same figure in all three place
 describe('only a line of «Made of» makes the kilo «more than»', () => {
   it('a packaging item with no price per piece leaves the kilo exact, while the summary\'s cost says «more than»', async () => {
     // The ribbon is bought by the kilo: the packaging has no cost per piece, so the piece's cost is partial — the dough is not.
-    const view = renderFoodcost('/food-cost/product/Bun', { source: source({ packaging: [{ ingredientId: 'ribbon', qtyPcs: 1 }] }), ...ITALY });
+    const view = renderCardEditor('/food-cost/product/Bun', { source: source({ packaging: [{ ingredientId: 'ribbon', qtyPcs: 1 }] }), ...ITALY });
     await intoForm(view.user);
     expect(figure('Costo', summary())).toHaveTextContent('più di');
     expect(kiloRow(summary())).toHaveTextContent('2,22 €');
@@ -102,7 +103,7 @@ describe('only a line of «Made of» makes the kilo «more than»', () => {
   });
 
   it('a line of «Made of» with no cost still says «più di» in all three places', async () => {
-    const view = renderFoodcost('/food-cost/product/Bun', {
+    const view = renderCardEditor('/food-cost/product/Bun', {
       source: source({ components: [{ kind: 'ingredient', ingredientId: 'flour', qty: 1000, unit: 'g' }, SALT_LINE] }),
       ...ITALY,
     });
