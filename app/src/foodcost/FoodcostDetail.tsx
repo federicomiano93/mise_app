@@ -24,7 +24,7 @@ export function FoodcostDetail({ view, origin, onOpenProduct }: { view: ShownVie
     case 'new':
       return <ProductEditor id={null} origin={origin} />;
     case 'product':
-      return <ProductEditor id={view.id} origin={origin} />;
+      return <ProductEditor id={view.id} origin={origin} flagOrphans />;
     case 'history':
       return <MarginHistory id={view.id} origin={origin} />;
     case 'settings':

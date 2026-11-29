@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { halfPricedRecipe, editorSource, intoForm, recipe, unpricedRecipe, SALT, INACTIVE } from '../testing/foodcostEditorFixtures';
+import { ANCHORED, anchoredSource, halfPricedRecipe, editorSource, intoForm, recipe, unpricedRecipe, SALT, INACTIVE } from '../testing/foodcostEditorFixtures';
 import { bareProduct, FLOUR, LOAD, product } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
@@ -182,7 +182,7 @@ describe('packaging', () => {
   });
 
   it('removes a line with its bin, and only on the copy until Save', async () => {
-    const { user, fake } = await open('/food-cost/product/Green', editorSource([product('Green', { packaging: [{ ingredientId: 'box', qtyPcs: 1 }] })]));
+    const { user, fake } = await open('/food-cost/product/Green', anchoredSource([product('Green', { ...ANCHORED, packaging: [{ ingredientId: 'box', qtyPcs: 1 }] })]));
     await user.click(within(packaging()).getByRole('button', { name: 'Remove packaging item' }));
     expect(within(packaging()).queryByRole('textbox', { name: 'Pieces' })).not.toBeInTheDocument();
     expect(fake.saved).toEqual([]);

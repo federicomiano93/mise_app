@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
+import { addAnchor, anchoredSource, editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
 import { LOAD, product } from '../testing/renderFoodcost';
+import { madeWith } from '../testing/recipeLinkHelpers';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Step A (28 Nov 2026): a card made from a recipe (`recipe-<rid>`) is called what its recipe is called — shown as text in the form, never
@@ -37,7 +38,7 @@ describe('the name of a card made from a recipe', () => {
   });
 
   it('⚠️ a Save writes the recipe’s CURRENT name, even when the recipe was renamed while the form was open', async () => {
-    const card = product('recipe-dough', { name: 'Old name' });
+    const card = product('recipe-dough', { name: 'Old name', components: madeWith('dough') });
     const source = editorSource([card], { recipes: [recipe('dough', { name: 'Dough' })] });
     const { user } = renderCardEditor('/food-cost/product/recipe-dough', { source });
     await screen.findByRole('heading', { level: 2, name: 'Dough' }, LOAD);
@@ -55,10 +56,11 @@ describe('the name of a card made from a recipe', () => {
 
 describe('a new card opened with a recipe that does not exist (Food cost’s own entry)', () => {
   it('⚠️ after its first Save the card’s address does not keep ?recipe=', async () => {
-    const source = editorSource([], { recipes: [] });
+    const source = anchoredSource([]);
     const { user, router } = renderCardEditor('/food-cost/new?recipe=ghost', { source });
     await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
     await user.type(screen.getByRole('combobox', { name: 'Name' }), 'Plain');
+    await addAnchor(user);
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await user.click(within(await screen.findByRole('alertdialog', undefined, LOAD)).getByRole('button', { name: 'Save' }));
     await waitFor(() => { expect(router.state.location.pathname).toMatch(/^\/food-cost\/product\/fake-/); });

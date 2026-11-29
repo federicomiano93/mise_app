@@ -427,6 +427,8 @@ export const en = {
   'fc.anotherVatRateAs': 'Another VAT rate, as a percentage',
   'fc.foodCostTargetAs': 'Food cost target, as a percentage',
   'fc.pleaseEnterAProduct': 'Please enter a product name.',
+  'fc.pleaseAddARecipe': 'Add at least one recipe',
+  'fc.noRecipe': 'No recipe',
   'fc.saveProduct': 'Save product?',
   'fc.productSaved': 'Product saved.',
   'fc.productAdded': 'Product added.',

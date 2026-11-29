@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { recipeProductId } from '@mise/shared/from-recipes';
-import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
+import { ANCHORED, anchoredSource, intoForm } from '../testing/foodcostEditorFixtures';
 import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
@@ -24,12 +24,12 @@ const RECIPES = [
 ];
 const FOCACCIA = product(recipeProductId('r1'), { name: 'Focaccia', model: 4, categoryId: 'c-dolci' });
 const PLAIN_RECIPE_CARD = product(recipeProductId('r2'), { name: 'Plain', model: 4, categoryId: 'c-dolci' });
-const BUN = product('bun', { name: 'Bun', model: 4, categoryId: 'c-dolci' });
-const LOOSE = product('loose', { name: 'Loose', model: 4 });
+const BUN = product('bun', { ...ANCHORED, name: 'Bun', model: 4, categoryId: 'c-dolci' });
+const LOOSE = product('loose', { ...ANCHORED, name: 'Loose', model: 4 });
 const DOCS = [{ id: 'c-dolci', name: 'dolci', rank: 1 }];
 
 function sourceOf(options: { words?: string[] | null; products?: ReturnType<typeof product>[] } = {}) {
-  return editorSource(options.products ?? [FOCACCIA, PLAIN_RECIPE_CARD, BUN, LOOSE], {
+  return anchoredSource(options.products ?? [FOCACCIA, PLAIN_RECIPE_CARD, BUN, LOOSE], {
     categories: DOCS,
     recipes: RECIPES,
     recipeCategories: options.words === undefined ? WORDS : options.words,

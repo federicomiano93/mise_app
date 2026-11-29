@@ -16,6 +16,7 @@ import { ProductForm } from './ProductForm';
 import { recipesOnLinesHere, waitsForTables } from './productEditorModel';
 import { cameFromFirstSave, useAfterFirstSave, useProductRoutes } from './productRoutes';
 import { ProductRead, summaryShows } from './ProductRead';
+import { isOrphanCard } from './recipeOfCard';
 import { useProductExit } from './useProductExit';
 import styles from './ProductEditor.module.css';
 
@@ -52,9 +53,11 @@ export type NewCard = {
 //    (that would take the focus off the row that was pressed), so it follows `id` itself: the form
 //    below is keyed on the id, and a form copies its product once, when it mounts;
 //  - Back hands the focus to the button that opened it (`handBack`).
+//  - `flagOrphans` (Food cost's own screen): a card with no recipe left is shown read-only, «No recipe», with Delete (step B2). The Ricettario's
+//    sheet never shows such a card, and the editor's own specs draw the editor without it.
 //  - hosted by the Ricettario (productRoutes.ts) it takes `newCard` for a new card made from a recipe and `focusTitle` (the host knows
 //    whether this is a move forward, which gives the title the focus, or a Back, which gives it to the row that opened the screen).
-export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: string | null; origin: Origin; newCard?: NewCard; focusTitle?: boolean; form?: boolean }) {
+export function ProductEditor({ id, origin, newCard, focusTitle, form, flagOrphans = false }: { id: string | null; origin: Origin; newCard?: NewCard; focusTitle?: boolean; form?: boolean; flagOrphans?: boolean }) {
   const routes = useProductRoutes();
   const { t } = useT();
   const { state, pathname, search } = useLocation();
@@ -74,6 +77,12 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
   // A NEW product opened from a recipe is prefilled from it (draftFromRecipe). ⚠️ It waits for the recipe
   // like a product address waits for its product: the recipe in the store's recipes, or the server's word
   // that there is none, or the deadline. A recipe still missing then is a plain empty new product.
+  // ⚠️ AN ORPHAN (step B2): a card none of whose recipes exists any more. Nowhere could it still be edited, so Food cost shows it READ-ONLY
+  // with «Delete» (managers): no form, no pencil, no lab mode. `orphanHere` (the phone's copy of the recipes) also keeps it from opening
+  // as a form before the server has answered; `orphan` (the server's word, or a recipes stream that died) is what the screen SAYS.
+  const orphanHere = flagOrphans && product !== null && cakeHref === null && recipesLoaded && isOrphanCard(product, recipes);
+  const orphan = orphanHere && (recipesFromServer || recipesFailed);
+
   const draftFor = id === null ? newCard?.recipeId ?? origin.recipe : null;
   const recipeHere = draftFor !== null && recipes[draftFor] !== undefined;
 
@@ -153,7 +162,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
     : !hasForm ? null
       : justSaved !== null && justSaved === id ? { id, edit: false, fromRead: false }
         // A product whose form may not open yet is read, whatever it shows (above).
-        : { id, edit: cakeHref === null && formTrusted && (id === null || (form !== undefined ? form : product === null || !summaryShows(product, tables))), fromRead: false };
+        : { id, edit: cakeHref === null && !orphanHere && formTrusted && (id === null || (form !== undefined ? form : product === null || !summaryShows(product, tables))), fromRead: false };
   if (mode !== null && mode !== chosen) setChosen(mode);
 
   // The focus follows a switch the person made (the pencil, Save, Back from the form): to the new view's own title.
@@ -167,7 +176,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
     title.current?.focus();
   }, [mode?.edit, mode?.id]);
   const edit = () => {
-    if (product === null || !formTrusted || cakeHref !== null) return;
+    if (product === null || !formTrusted || cakeHref !== null || orphanHere) return;
     // The Food cost sheet has an address for its editor: the form is a screen of its own, one level below the preview. Already AT that address
     // (a reload on it, the form not yet trusted: this is the read view standing in) the switch is made in place — no second entry for it.
     if (routes?.edit !== undefined && form !== true) { void navigate(routes.edit(product.id), { state: routes.below }); return; }
@@ -238,6 +247,7 @@ export function ProductEditor({ id, origin, newCard, focusTitle, form }: { id: s
         onEdit={edit}
         editWaits={formTrusted ? null : recipesFailed ? 'failed' : 'coming'}
         cakeHref={cakeHref}
+        orphan={orphan}
       />
     );
   }

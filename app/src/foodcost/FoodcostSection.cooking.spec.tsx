@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { FROM_RECIPE_LINK } from '@mise/shared/recipe-link';
-import { editorSource, halfPricedRecipe, intoForm, recipe } from '../testing/foodcostEditorFixtures';
+import { ANCHOR_LINE, anchoredSource, editorSource, halfPricedRecipe, intoForm, recipe } from '../testing/foodcostEditorFixtures';
 import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
@@ -413,11 +413,11 @@ describe('a recipe that loses weight, on a product nobody has weighed', () => {
 describe('the read view', () => {
   it('(x) shows «Baking» with the cooked weight of a converted product whose recipe line was replaced by an ingredient', async () => {
     const converted = product('Loaf', {
-      components: [{ kind: 'ingredient', ingredientId: 'flour', qty: 2, unit: 'kg' }],
+      components: [{ kind: 'ingredient', ingredientId: 'flour', qty: 2, unit: 'kg' }, ANCHOR_LINE],
       cookedGrams: 1500,
       model: 3,
     });
-    const fake = editorSource([converted], { recipes: [DOUGH] });
+    const fake = anchoredSource([converted], { recipes: [DOUGH] });
     const { user } = renderCardEditor('/food-cost/product/Loaf', { source: fake });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     const card = baking();

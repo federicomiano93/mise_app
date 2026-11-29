@@ -1,7 +1,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
-import { bareProduct, FLOUR, FLOUR_PRICES, LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { bareProduct, FLOUR, FLOUR_PRICES, LOAD, product } from '../testing/renderFoodcost';
+import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The «Cost breakdown» section of the product editor (it was the «Cost per 1 kg» block until 11 Nov 2026) (current app f0735d88, 9af66dd5; tests/foodcost-per-kg-screen.test.mjs,
 // item 22 of docs/mise2-port-owed.md): one kilo of the product line by line, the recipes opened, every figure through fc-number
@@ -28,7 +29,7 @@ const isOpen = (): boolean => toggle().getAttribute('aria-expanded') === 'true';
 const rowOf = (name: string) => within(block()).getByText(name).closest('li') as HTMLElement;
 
 async function open(path: string, fake: ReturnType<typeof editorSource>, options = {}) {
-  const view = renderFoodcost(path, { source: fake, ...options });
+  const view = renderCardEditor(path, { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }

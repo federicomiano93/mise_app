@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { vatGuideFor } from '@mise/shared/vat-guide';
-import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
+import { ANCHORED, addAnchor, anchoredSource, editorSource, intoForm } from '../testing/foodcostEditorFixtures';
 import { LOAD, product } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
@@ -34,7 +34,7 @@ async function confirmSave(user: UserEvent) {
 }
 
 async function open(fields: Record<string, unknown> | null = {}, session: Record<string, unknown> = {}) {
-  const fake = editorSource(fields === null ? [] : [product('Green', fields)]);
+  const fake = anchoredSource(fields === null ? [] : [product('Green', { ...ANCHORED, ...fields })]);
   const view = renderCardEditor(fields === null ? '/food-cost/new' : '/food-cost/product/Green', { source: fake, session });
   await intoForm(view.user);
   return { ...view, fake };

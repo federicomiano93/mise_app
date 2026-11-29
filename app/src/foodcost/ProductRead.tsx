@@ -47,6 +47,9 @@ type Props = {
   // A cake's own card (its id starts with `cake-`): the address of its editor in Cakes. Set, the card is READ-ONLY here — no pencil,
   // no lab mode, no delete — and a band sends the person to Cakes, where the cake is changed. null: an ordinary card.
   cakeHref?: string | null;
+  // An ORPHAN (step B2): no recipe of the card exists any more. Read-only like a cake's card — no pencil, no lab mode — saying «No recipe»; whoever
+  // runs the place can still delete it.
+  orphan?: boolean;
   // The Food cost sheet of a recipe adds its own rows: the other cards of the recipe above the summary, «+ New card» at the foot.
   above?: ReactNode;
   foot?: ReactNode;
@@ -71,7 +74,7 @@ export function summaryShows(product: unknown, tables: CostTables): boolean {
 // split alike.
 // ⚠️ NOTHING IN IT IS A CONTROL BUT THE BAR'S BUTTONS, THE «?» OF EACH SECTION, «DETAILS», «WHICH?», «COST BREAKDOWN», HISTORY AND
 // DELETE: a box sneaking in would be a form that looks like text.
-export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdit, editWaits = null, cakeHref = null, above = null, foot = null }: Props) {
+export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdit, editWaits = null, cakeHref = null, orphan = false, above = null, foot = null }: Props) {
   const { t } = useT();
   const store = useFoodcostStore();
   const snap = useFoodcost();
@@ -159,7 +162,7 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
         titleId={titleId}
         titleRef={titleRef}
         sub={waitNote ? <p id={waitId} className={shell.sub}>{waitNote}</p> : undefined}
-        action={cakeHref !== null ? undefined : (
+        action={cakeHref !== null || orphan ? undefined : (
           // ⚠️ HELD WITH aria-disabled, NEVER THE disabled ATTRIBUTE (spec and third code review, 11 Nov 2026): browsers send a
           // tap's pointer events to a disabled button, and React Aria starts a press on them that no click ever ends — the first
           // tap once the pencil was free went into finishing that press and opened nothing; and a disabled button drops the focus.
@@ -188,8 +191,14 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
             <Link to={cakeHref} state={{ ...KEEP_FOCUS, fromFoodcost: true }} className={shell.cakeOpen}>{t('fc.cakeCard.open')}</Link>
           </div>
         )}
+        {orphan ? (
+          // ⚠️ NOTHING LEADS BACK TO A RECIPE, and a card is edited from its recipe: all that is left to do here is delete it.
+          <div className={shell.cakeBand}>
+            <h3 className={shell.cakeTitle}>{t('fc.noRecipe')}</h3>
+          </div>
+        ) : null}
         {semiCard ? null : <ProductSummary product={product} tables={snap.tables} />}
-        {cakeHref === null ? <LabEntry productId={id} held={waitNote} onHeld={() => say(waitNote)} onOpen={() => { setLabOpen(true); }} /> : null}
+        {cakeHref === null && !orphan ? <LabEntry productId={id} held={waitNote} onHeld={() => say(waitNote)} onOpen={() => { setLabOpen(true); }} /> : null}
         <CardSection title={t('fc.section.product')} help={t('fc.help.prod')}>
           <ReadProduct product={product} working={working} category={cardCategories.wordOf(product)} />
         </CardSection>

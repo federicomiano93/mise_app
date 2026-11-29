@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { FROM_RECIPE_LINK } from '@mise/shared/recipe-link';
-import { editorSource, recipe } from '../testing/foodcostEditorFixtures';
+import { ANCHORED, ANCHOR_LINE, addAnchor, anchoredSource, editorSource, recipe } from '../testing/foodcostEditorFixtures';
 import { entriesBehind } from '../testing/recipeLinkHelpers';
 import { bareProduct, LOAD, product, split, renderFoodcost } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
@@ -68,6 +68,7 @@ describe('a first save the database refuses', () => {
     });
     const { router, user } = renderCardEditor('/food-cost/new', { source: fake });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
+    await addAnchor(user);
     await user.click(saveBar());
     await confirmSave(user);
     if (late) {
@@ -80,14 +81,14 @@ describe('a first save the database refuses', () => {
   for (const late of [true, false]) {
     const when = late ? 'after its read view was drawn' : 'before its read view was drawn';
     it(`with the stream live, ${when}: the message is «not saved», never «Product deleted.», and the list is shown`, async () => {
-      const router = await saveNew(editorSource([]), { late, streamFirst: true });
+      const router = await saveNew(anchoredSource([]), { late, streamFirst: true });
       expect(await screen.findByText(NOT_SAVED, undefined, LOAD)).toBeInTheDocument();
       await waitFor(() => { expect(where(router)).toBe('/food-cost'); });
       expect(screen.queryByText('Product deleted.')).not.toBeInTheDocument();
     });
 
     it(`with no live stream (the store rolls it back itself), ${when}: the same`, async () => {
-      const fake = editorSource([]);
+      const fake = anchoredSource([]);
       fake.hold();
       const router = await saveNew(fake, { late, streamFirst: false });
       expect(await screen.findByText(NOT_SAVED, undefined, LOAD)).toBeInTheDocument();
@@ -97,9 +98,10 @@ describe('a first save the database refuses', () => {
   }
 
   it('a new product saved fine and deleted elsewhere afterwards is announced (a settled save hides nothing)', async () => {
-    const fake = editorSource([]);
+    const fake = anchoredSource([]);
     const { router, user } = renderCardEditor('/food-cost/new', { source: fake });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
+    await addAnchor(user);
     await user.click(saveBar());
     await confirmSave(user);
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
@@ -109,7 +111,7 @@ describe('a first save the database refuses', () => {
   });
 
   it('a stale snapshot lacking a first save still in the air does not bounce the person: the product comes back', async () => {
-    const fake = editorSource([]);
+    const fake = anchoredSource([]);
     let finish: () => void = () => undefined;
     const gate = new Promise<void>(resolve => { finish = resolve; });
     vi.mocked(fake.saveProduct).mockImplementationOnce(async (id, data) => {
@@ -119,6 +121,7 @@ describe('a first save the database refuses', () => {
     });
     const { router, user } = renderCardEditor('/food-cost/new', { source: fake });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
+    await addAnchor(user);
     await user.click(saveBar());
     await confirmSave(user);
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
@@ -132,7 +135,7 @@ describe('a first save the database refuses', () => {
   });
 
   it("a new product's first save refused while its FORM is open says «not saved», not «Product deleted.»", async () => {
-    const fake = editorSource([]);
+    const fake = anchoredSource([]);
     let refuse: () => void = () => undefined;
     const gate = new Promise<void>(resolve => { refuse = resolve; });
     vi.mocked(fake.saveProduct).mockImplementationOnce(async () => {
@@ -142,6 +145,7 @@ describe('a first save the database refuses', () => {
     });
     const { router, user } = renderCardEditor('/food-cost/new', { source: fake });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
+    await addAnchor(user);
     await user.click(saveBar());
     await confirmSave(user);
     await user.click(await screen.findByRole('button', { name: 'Edit product' }, LOAD));
@@ -154,7 +158,7 @@ describe('a first save the database refuses', () => {
 
   it('a product saved with nothing costed is read only once: New then its row again on the split opens it to its form', async () => {
     split();
-    const { user } = renderFoodcost('/food-cost', { source: editorSource([bareProduct('Bare'), product('Green')]) });
+    const { user } = renderFoodcost('/food-cost', { source: anchoredSource([bareProduct('Bare', { components: [ANCHOR_LINE] }), product('Green', ANCHORED)]) });
     await user.click(await screen.findByRole('button', { name: /^Bare/ }, LOAD));
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), '!');
     await user.click(saveBar());
@@ -167,7 +171,7 @@ describe('a first save the database refuses', () => {
   });
 
   it('a product really deleted elsewhere is still announced', async () => {
-    const fake = editorSource([product('Green')]);
+    const fake = anchoredSource([product('Green', ANCHORED)]);
     const { router } = renderCardEditor('/food-cost/product/Green', { source: fake });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     await act(async () => { fake.products.delete('Green'); fake.push(); });
@@ -183,7 +187,7 @@ describe('read and form start at the top', () => {
   };
 
   it('on a phone: the pencil, Save and Back to read each put the page at the top', async () => {
-    const { user } = renderFoodcost('/food-cost/product/Green', { source: editorSource([product('Green')]) });
+    const { user } = renderFoodcost('/food-cost/product/Green', { source: anchoredSource([product('Green', ANCHORED)]) });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     const main = planted(screen.getByRole('main'), 600);
 
@@ -207,7 +211,7 @@ describe('read and form start at the top', () => {
 
   it('on the split: the right-hand side goes to the top and the list keeps its place', async () => {
     split();
-    const { user } = renderFoodcost('/food-cost', { source: editorSource([product('Green'), product('Red')]) });
+    const { user } = renderFoodcost('/food-cost', { source: anchoredSource([product('Green', ANCHORED), product('Red', ANCHORED)]) });
     await user.click(await screen.findByRole('button', { name: /^Green/ }, LOAD));
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     const detail = planted(screen.getByRole('region', { name: 'Green' }).closest('[data-view] > *') as HTMLElement, 400);
@@ -222,7 +226,7 @@ describe('read and form start at the top', () => {
 
 describe('the summary when the product stops being costed while it is read', () => {
   it('gives way to what is still missing, and comes back with the same «Details» state', async () => {
-    const fake = editorSource([product('Green')]);
+    const fake = anchoredSource([product('Green', ANCHORED)]);
     const { user } = renderCardEditor('/food-cost/product/Green', { source: fake });
     await screen.findByRole('group', { name: 'Summary per piece' }, LOAD);
     expect(screen.queryByText('Still missing:')).not.toBeInTheDocument();
@@ -244,7 +248,7 @@ describe('the summary when the product stops being costed while it is read', () 
 describe('a product saved with nothing costed is read only once', () => {
   it('on the split, picking another product and coming back opens it to the form again', async () => {
     split();
-    const { user } = renderFoodcost('/food-cost', { source: editorSource([bareProduct('Bare'), product('Green')]) });
+    const { user } = renderFoodcost('/food-cost', { source: anchoredSource([bareProduct('Bare', { components: [ANCHOR_LINE] }), product('Green', ANCHORED)]) });
     await user.click(await screen.findByRole('button', { name: /^Bare/ }, LOAD));
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), '!');
     await user.click(saveBar());

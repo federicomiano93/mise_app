@@ -32,6 +32,11 @@ export type WorkingComponent =
   // Model 4: another Food cost card (a semi-finished one) inside this one; `qty` is the text of its KILO box.
   | { key: string; kind: 'semi'; productId: string; qty: string };
 
+// Does the card being edited have a line that names a recipe? Save refuses a card with none (step B2, D8): a card is edited from its recipe.
+export function hasRecipeLine(working: { components: readonly WorkingComponent[] }): boolean {
+  return working.components.some(line => line.kind === 'recipe' && line.recipeId.trim() !== '');
+}
+
 // The unit every recipe line opens on.
 export const RECIPE_LINE_OPENS_IN: KiloLineUnit = 'g';
 

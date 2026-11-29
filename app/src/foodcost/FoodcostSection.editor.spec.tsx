@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { act, screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { costProduct } from '@mise/shared/foodcost-model';
-import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
+import { ANCHORED, ANCHOR_LINE, addAnchor, anchoredSource, editorSource, intoForm } from '../testing/foodcostEditorFixtures';
 import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, renderFoodcost, split } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
@@ -34,13 +34,13 @@ async function confirmSave(user: UserEvent) {
 }
 
 // `inSection`: the spec is about the section around the editor (its list beside it, its page), so it goes through the section.
-async function openProduct(id = 'Green', fake = editorSource([product('Green')]), options = {}, inSection = false) {
+async function openProduct(id = 'Green', fake = anchoredSource([product('Green', ANCHORED)]), options = {}, inSection = false) {
   const view = (inSection ? renderFoodcost : renderCardEditor)(`/food-cost/product/${id}`, { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
 
-async function openNew(fake = editorSource([]), options = {}, inSection = false) {
+async function openNew(fake = anchoredSource([]), options = {}, inSection = false) {
   const view = (inSection ? renderFoodcost : renderCardEditor)('/food-cost/new', { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
@@ -79,6 +79,7 @@ describe('a new product', () => {
     try {
       const { router, user, fake } = await openNew(undefined, {}, true);
       await user.type(nameBox(), '  Cornetto ');
+      await addAnchor(user);
       await user.click(saveBar());
       await confirmSave(user);
 
@@ -100,6 +101,7 @@ describe('a new product', () => {
   it('keeps everything when the question is answered no', async () => {
     const { router, user, fake } = await openNew();
     await user.type(nameBox(), 'Cornetto');
+    await addAnchor(user);
     await user.click(saveBar());
     await user.click(within(await question()).getByRole('button', { name: 'Cancel' }));
     expect(fake.saved).toEqual([]);
@@ -230,7 +232,7 @@ describe('saving a product that exists', () => {
   });
 
   it('writes no margin point when there is no answer to record', async () => {
-    const { user, fake } = await openProduct('Bare', editorSource([bareProduct('Bare')]));
+    const { user, fake } = await openProduct('Bare', anchoredSource([bareProduct('Bare', { components: [ANCHOR_LINE] })]));
     await user.type(priceBox(), '3');
     await user.click(saveBar());
     await confirmSave(user);
@@ -239,14 +241,14 @@ describe('saving a product that exists', () => {
   });
 
   it('writes the lines without the ids that live only in the editor', async () => {
-    const { user, fake } = await openProduct('Green', editorSource([product('Green', {
-      packaging: [{ ingredientId: 'box', qtyPcs: 1 }],
+    const { user, fake } = await openProduct('Green', anchoredSource([product('Green', {
+      ...ANCHORED, packaging: [{ ingredientId: 'box', qtyPcs: 1 }],
     })]));
     await user.click(saveBar());
     await confirmSave(user);
     await screen.findByText('Product saved.');
     const data = fake.saved[0]?.data as Record<string, unknown>;
-    expect(data.components).toEqual([{ kind: 'ingredient', ingredientId: 'flour', qty: 1000, unit: 'g' }]);
+    expect(data.components).toEqual([{ kind: 'ingredient', ingredientId: 'flour', qty: 1000, unit: 'g' }, ANCHOR_LINE]);
     expect(data.packaging).toEqual([{ ingredientId: 'box', qtyPcs: 1 }]);
   });
 });
@@ -360,7 +362,7 @@ describe('leaving with changes', () => {
 describe('on the tablet\'s split', () => {
   it('swaps the editor for another product, and asks first when there is typing', async () => {
     split();
-    const fake = editorSource([product('Green', { name: 'Green' }), product('Red', { name: 'Red', sellingPrice: 0.5, vatRate: 0 })]);
+    const fake = anchoredSource([product('Green', { ...ANCHORED, name: 'Green' }), product('Red', { ...ANCHORED, name: 'Red', sellingPrice: 0.5, vatRate: 0 })]);
     const { router, user } = renderFoodcost('/food-cost/product/Green', { source: fake });
     await intoForm(user);
     expect(nameBox()).toHaveValue('Green');
@@ -419,12 +421,12 @@ describe('delete', () => {
   });
 
   it('is offered to a manager', async () => {
-    await openProduct('Green', editorSource([product('Green')]), { session: MANAGER });
+    await openProduct('Green', anchoredSource([product('Green', ANCHORED)]), { session: MANAGER });
     expect(screen.getByRole('button', { name: 'Delete product' })).toBeInTheDocument();
   });
 
   it('is not offered to an employee, who still edits and saves', async () => {
-    const { user, fake } = await openProduct('Green', editorSource([product('Green')]), { session: EMPLOYEE });
+    const { user, fake } = await openProduct('Green', anchoredSource([product('Green', ANCHORED)]), { session: EMPLOYEE });
     expect(screen.queryByRole('button', { name: 'Delete product' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Margin history' })).toBeInTheDocument();
     await user.type(nameBox(), '!');
@@ -556,7 +558,7 @@ describe('the work time', () => {
 
 describe('the editor in Italian', () => {
   it('speaks Italian: the words, the question and the VAT menu of the country', async () => {
-    const fake = editorSource([]);
+    const fake = anchoredSource([]);
     const { user } = renderCardEditor('/food-cost/new', {
       source: fake, lang: 'it', session: { language: 'it', location: { country: 'IT' } },
     });
@@ -570,6 +572,7 @@ describe('the editor in Italian', () => {
     expect(await screen.findByText('Inserisci il nome del prodotto.')).toBeInTheDocument();
 
     await user.type(screen.getByRole('combobox', { name: 'Nome' }), 'Cornetto');
+    await addAnchor(user);
     await user.click(screen.getByRole('button', { name: 'Salva' }));
     const asked = await question();
     expect(within(asked).getByText('Vuoi salvare il prodotto?')).toBeInTheDocument();

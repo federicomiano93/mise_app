@@ -7,6 +7,7 @@ import type { BlockerFunction } from 'react-router';
 import {
   PACK_UNITS, cardsUsing, currentProduct, labourBatchCost, productCooking, productsUsingRecipe, totalLabourBatchCost, vatRatesFor, vatSelection,
 } from '@mise/shared/foodcost-model';
+import { isCakeProductId } from '@mise/shared/cake-model';
 import { followedName } from '@mise/shared/card-name';
 import { fcMoney } from '@mise/shared/fc-number';
 import { otherProductsUsing, readWeighing, weighingPatches } from '@mise/shared/foodcost-weighing';
@@ -52,7 +53,7 @@ import { SuggestedPrice } from './SuggestedPrice';
 import { PerKgBlock } from './PerKgBlock';
 import { ProductSummary } from './ProductSummary';
 import {
-  NUMBER_KEY, RECIPE_LINE_OPENS_IN, clearNumber, costable, emptyWorking, firstBadWeight, followsTotal, isNumberField, isShown, marginPointFor, newLineKey,
+  NUMBER_KEY, RECIPE_LINE_OPENS_IN, clearNumber, costable, emptyWorking, firstBadWeight, followsTotal, hasRecipeLine, isNumberField, isShown, marginPointFor, newLineKey,
   packSizeShown, piecesShown, plainNumber, rawBoxText, recipeLineKg, recipeLossHint, recipeWeighing, settleRaw, toProduct, vatRateOf,
   workingFrom, workingFromDraft,
 } from './productEditorModel';
@@ -212,6 +213,8 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
 
   // ── What is typed, and what it costs ───────────────────────────────────────────────────────────
   const [showNameError, setShowNameError] = useState(false);
+  // Save was refused for want of a recipe line (D8): the «Made of» section is red until one is added.
+  const [showLinesError, setShowLinesError] = useState(false);
   const [badNumber, setBadNumber] = useState<NumberField | WeightField | null>(null);
   const [nameNote, setNameNote] = useState('');
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -315,6 +318,7 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
 
   // ── Focus ──────────────────────────────────────────────────────────────────────────────────────
   const nameBox = useRef<HTMLInputElement>(null);
+  const addLineButton = useRef<HTMLButtonElement>(null);
   const rawBox = useRef<HTMLInputElement>(null);
   const cookedBox = useRef<HTMLInputElement>(null);
   const numberBoxes = useRef<Partial<Record<NumberField, HTMLInputElement | null>>>({});
@@ -515,6 +519,16 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
       return;
     }
 
+    // ⚠️ A CARD NEEDS A RECIPE LINE (step B2, D8): a card is edited from its recipe, and one with none could be reached from nowhere. The same
+    // way the name is required: the save stops, the section is shown red, «Add» takes the focus and the line says why. Only THIS FORM refuses —
+    // the store takes a card with no lines (Cakes writes its own, `createProductsFromRecipes` too). A cake's card is edited in Cakes, never here.
+    if (!isCakeProductId(productId) && !hasRecipeLine(working)) {
+      setShowLinesError(true);
+      reveal(addLineButton.current);
+      say(t('fc.pleaseAddARecipe'));
+      return;
+    }
+
     // ⚠️⚠️ A NUMBER THE DATABASE WILL REFUSE STOPS THE SAVE HERE, WHILE THE WORK IS ON SCREEN
     // (shared/product-limits). Past this point the save is local-first: the editor leaves, the
     // refusal arrives later, and the rollback throws the product away. A value in a box that is not
@@ -634,6 +648,7 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
   const modeKey = working.sellingMode === '' ? null : working.sellingMode;
   const vatChoices = vatRatesFor(country);
   const nameInvalid = showNameError && working.name.trim() === '';
+  const linesInvalid = showLinesError && !hasRecipeLine(working);
   const labourNeedsRate = (costed.labourMinutes ?? 0) > 0 && canManage && snap.settingsLoaded && !(Number(snap.tables.labourCostPerHour) > 0);
   const semiCard = working.kind === 'semi';
   const usedIn = id === null ? 0 : cardsUsing(snap.products, id).length;
@@ -857,14 +872,14 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
           </>)}
         </CardSection>
 
-        <CardSection title={t('fc.madeOf')} help={t('fc.help.made')}>
+        <CardSection title={t('fc.madeOf')} help={t('fc.help.made')} invalid={linesInvalid}>
           {working.components.length === 0 ? null : (
             <ul className={styles.lines}>
               {working.components.map(line => renderLine(line, line.kind))}
             </ul>
           )}
           <MadeOfFoot product={costed} tables={snap.tables} />
-          <Button className={styles.add} onPress={addLine}>
+          <Button ref={addLineButton} className={styles.add} onPress={addLine}>
             {t('fc.addRecipeIngredientSemi')}
           </Button>
         </CardSection>

@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UserEvent } from '@testing-library/user-event';
-import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
+import { ANCHOR_LINE, addAnchor, anchoredSource, editorSource, intoForm } from '../testing/foodcostEditorFixtures';
 import { EMPLOYEE, LOAD, bareProduct, product, split, renderFoodcost } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
@@ -24,14 +24,14 @@ const semiLine = (productId: string, qtyKg: number) => ({ kind: 'semi', productI
 const GANACHE = product('Ganache', { kind: 'semi', categoryId: 'c1', model: 4, components: [gram(1000)], labourMinutes: 30, sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null });
 // 2.00 a kilo of materials and no minutes: no labour figure.
 const ICING = product('Icing', { kind: 'semi', categoryId: 'c1', model: 4, components: [gram(1000)], sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null });
-const CAKE = product('Cake', { kind: 'finished', categoryId: 'c2', model: 4, components: [gram(1000), semiLine('Ganache', 0.5)] });
+const CAKE = product('Cake', { kind: 'finished', categoryId: 'c2', model: 4, components: [gram(1000), semiLine('Ganache', 0.5), ANCHOR_LINE] });
 // A semi-finished card that holds the cake: putting it into the cake would make a loop.
 const FILLING = product('Filling', { kind: 'semi', model: 4, components: [semiLine('Cake', 0.2)], sellingMode: null, sellingPrice: null, vatRate: null, piecesPerBatch: null });
-const PLAIN = product('Plain', { model: 4 });
+const PLAIN = product('Plain', { model: 4, components: [gram(1000), ANCHOR_LINE] });
 const CATEGORIES = [{ id: 'c1', name: 'Semis', rank: 1 }, { id: 'c2', name: 'Cakes', rank: 2 }];
 
 const sourceOf = (products: ReturnType<typeof product>[], categories = CATEGORIES) =>
-  editorSource(products, { categories, settings: { labourCostPerHour: 12 } });
+  anchoredSource(products, { categories, settings: { labourCostPerHour: 12 } });
 const group = (name: RegExp) => screen.getByRole('button', { name });
 const madeOf = () => screen.getByRole('region', { name: 'Made of' });
 const productRegion = () => screen.getByRole('region', { name: 'Product' });
@@ -157,6 +157,7 @@ describe('the card type in the editor', () => {
   it('saves a semi-finished card with no price, no VAT and no way of selling: kind semi, model 4, the category chosen', async () => {
     const { user, fake } = await openForm('/food-cost/new', []);
     await user.type(screen.getByRole('combobox', { name: 'Name' }), 'Praline');
+    await addAnchor(user);
     await user.click(within(productRegion()).getByRole('radio', { name: 'Semi-finished' }));
     await user.selectOptions(within(productRegion()).getByRole('combobox', { name: 'Category' }), 'Semis');
     await confirmSave(user);
@@ -169,6 +170,7 @@ describe('the card type in the editor', () => {
   it('saves a finished product in no category by default: kind finished, categoryId null', async () => {
     const { user, fake } = await openForm('/food-cost/new', []);
     await user.type(screen.getByRole('combobox', { name: 'Name' }), 'Bun');
+    await addAnchor(user);
     await confirmSave(user);
     expect(fake.saved.find(s => s.kind === 'product')?.data).toMatchObject({ name: 'Bun', kind: 'finished', categoryId: null, model: 4 });
   });

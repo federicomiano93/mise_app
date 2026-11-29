@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
+import { ANCHOR_LINE, anchoredSource, editorSource, intoForm, recipe } from '../testing/foodcostEditorFixtures';
 import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, renderFoodcost } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
@@ -313,13 +313,14 @@ describe('«Still missing:» in the card', () => {
   });
 
   it('is in the read view too, after a save leaves nothing costed', async () => {
-    const { user } = await form('Bare', editorSource([bareProduct('Bare')]));
+    const { user } = await form('Bare', anchoredSource([bareProduct('Bare', { components: [ANCHOR_LINE] })]));
     await user.type(screen.getByRole('combobox', { name: 'Name' }), '!');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await user.click(within(await screen.findByRole('alertdialog', undefined, LOAD)).getByRole('button', { name: 'Save' }));
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     expect(screen.getByText('Still missing:')).toBeInTheDocument();
-    expect(sectionTitles()).toEqual(['Product', 'Made of', 'Packaging', 'Work', 'Price']);
+    // «Baking» is there because the card now has a line (the recipe every saved card needs, step B2).
+    expect(sectionTitles()).toEqual(['Product', 'Made of', 'Baking', 'Packaging', 'Work', 'Price']);
   });
 });
 

@@ -383,6 +383,8 @@ export const it: Messages = {
   'fc.anotherVatRateAs': 'Un’altra aliquota IVA, in percentuale',
   'fc.foodCostTargetAs': 'Obiettivo di food cost, in percentuale',
   'fc.pleaseEnterAProduct': 'Inserisci il nome del prodotto.',
+  'fc.pleaseAddARecipe': 'Serve almeno una ricetta',
+  'fc.noRecipe': 'Nessuna ricetta',
   'fc.saveProduct': 'Vuoi salvare il prodotto?',
   'fc.productSaved': 'Prodotto salvato.',
   'fc.productAdded': 'Prodotto aggiunto.',

@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { editorSource, recipe } from '../testing/foodcostEditorFixtures';
+import { ANCHORED, ANCHOR_LINE, addAnchor, anchoredSource, editorSource, recipe } from '../testing/foodcostEditorFixtures';
 import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, split, renderFoodcost } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
@@ -29,7 +29,7 @@ const rowOf = (scope: HTMLElement, label: string): HTMLElement =>
   within(scope).getByText(label, { selector: 'dt' }).parentElement as HTMLElement;
 
 // `inSection`: the spec reads a card from the list beside it, so it goes through the section.
-async function read(id = 'Green', fake = editorSource([product('Green')]), options = {}, inSection = false) {
+async function read(id = 'Green', fake = anchoredSource([product('Green', ANCHORED)]), options = {}, inSection = false) {
   const view = (inSection ? renderFoodcost : renderCardEditor)(`/food-cost/product/${id}`, { source: fake, ...options });
   await screen.findByRole('button', { name: /^(Edit product|Modifica il prodotto)$/ }, LOAD);
   return { ...view, fake };
@@ -54,7 +54,7 @@ describe('which view a product opens in', () => {
   });
 
   it('a NEW product opens straight in the form (nothing to read), without a frame or a pencil', async () => {
-    renderCardEditor('/food-cost/new', { source: editorSource([]) });
+    renderCardEditor('/food-cost/new', { source: anchoredSource([]) });
     await screen.findByRole('combobox', { name: 'Name' }, LOAD);
     expect(screen.queryByRole('button', { name: 'Edit product' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe('which view a product opens in', () => {
   });
 
   it('a product with nothing costed opens straight in the form too, and Save brings it to READ with the sections and what is missing', async () => {
-    const { user, source: fake } = renderCardEditor('/food-cost/product/Bare', { source: editorSource([bareProduct('Bare')]) });
+    const { user, source: fake } = renderCardEditor('/food-cost/product/Bare', { source: anchoredSource([bareProduct('Bare', { components: [ANCHOR_LINE] })]) });
     await screen.findByRole('combobox', { name: 'Name' }, LOAD);
     expect(screen.queryByRole('button', { name: 'Edit product' })).not.toBeInTheDocument();
     await user.type(nameBox(), '!');
@@ -74,7 +74,8 @@ describe('which view a product opens in', () => {
     // No summary above it (nothing costed): only what is still missing, and the sections, all in sight.
     expect(screen.queryByRole('group', { name: /^Summary/ })).not.toBeInTheDocument();
     expect(screen.getByText('Still missing:')).toBeInTheDocument();
-    expect(cardTitles()).toEqual(['Product', 'Made of', 'Packaging', 'Work', 'Price']);
+    // «Baking» is there because the card now has a line (the recipe every saved card needs, step B2).
+    expect(cardTitles()).toEqual(['Product', 'Made of', 'Baking', 'Packaging', 'Work', 'Price']);
     expect(fake.saved).toHaveLength(1);
   });
 });
@@ -151,8 +152,9 @@ describe('the pencil and the way back', () => {
   });
 
   it('a NEW product saved lands on the read view of its own address; Back from there goes to the list, not to an empty form', async () => {
-    const { router, user } = renderCardEditor('/food-cost/new', { source: editorSource([]) });
+    const { router, user } = renderCardEditor('/food-cost/new', { source: anchoredSource([]) });
     await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), 'Cornetto');
+    await addAnchor(user);
     await user.click(saveBar());
     await confirmSave(user);
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
@@ -212,9 +214,9 @@ describe('the read view is text, not a form', () => {
   });
 
   it('says every missing value «Not set» — never 0 or a zero price — and a VAT of 0 as a real answer', async () => {
-    const fake = editorSource([
-      product('Blank', { sellingPrice: null, vatRate: null, foodCostTarget: null, labourMinutes: null, labourPeople: null }),
-      product('Zero', { sellingPrice: 0, vatRate: 0, foodCostTarget: 30 }),
+    const fake = anchoredSource([
+      product('Blank', { ...ANCHORED, sellingPrice: null, vatRate: null, foodCostTarget: null, labourMinutes: null, labourPeople: null }),
+      product('Zero', { ...ANCHORED, sellingPrice: 0, vatRate: 0, foodCostTarget: 30 }),
     ]);
     const { user } = await read('Blank', fake, {}, true);
     const price = cardNamed('Price');
@@ -255,8 +257,8 @@ describe('the read view is text, not a form', () => {
   });
 
   it('English pieces read «3.00 pcs», and an empty packaging and an empty list say «Nothing yet»', async () => {
-    const boxed = product('Boxed', { packaging: [{ ingredientId: 'box', qtyPcs: 3 }] });
-    const { user } = await read('Boxed', editorSource([boxed, product('Plain')]), {}, true);
+    const boxed = product('Boxed', { ...ANCHORED, packaging: [{ ingredientId: 'box', qtyPcs: 3 }] });
+    const { user } = await read('Boxed', anchoredSource([boxed, product('Plain', ANCHORED)]), {}, true);
     expect(rowOf(cardNamed('Packaging'), 'Box')).toHaveTextContent('3.00 pcs');
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: /^Plain/ }, LOAD));
@@ -329,7 +331,7 @@ describe('the read view is text, not a form', () => {
 
   it('keeps the suggested price in the Price card but with no «Use this price» — and says when it is already the selling price', async () => {
     // £0.20 a piece, VAT 20%, target 25%: the suggestion is £0.96; a selling price of £0.96 is "in use".
-    const fake = editorSource([product('Green'), product('InUse', { sellingPrice: 0.96 })]);
+    const fake = anchoredSource([product('Green', ANCHORED), product('InUse', { ...ANCHORED, sellingPrice: 0.96 })]);
     const { user } = await read('Green', fake);
     const box = within(cardNamed('Price')).getByRole('group', { name: 'Suggested price' });
     expect(box).toHaveTextContent('£0.96');
@@ -383,7 +385,7 @@ describe('the read view follows the stored product', () => {
 describe('beside the list, on the tablet', () => {
   it('a row opens the product to READ next to the list; the pencil edits it there; Save returns to read there', async () => {
     split();
-    const fake = editorSource([product('Green'), product('Red', { sellingPrice: 0.5, vatRate: 0 })]);
+    const fake = anchoredSource([product('Green', ANCHORED), product('Red', { ...ANCHORED, sellingPrice: 0.5, vatRate: 0 })]);
     const { router, user } = renderFoodcost('/food-cost', { source: fake });
     await user.click(await screen.findByRole('button', { name: /^Green/ }, LOAD));
     expect(await screen.findByRole('button', { name: 'Edit product' }, LOAD)).toBeInTheDocument();
@@ -400,7 +402,7 @@ describe('beside the list, on the tablet', () => {
 
   it('picking another product while the first is in READ simply shows the other one', async () => {
     split();
-    const fake = editorSource([product('Green'), product('Red', { name: 'Red', sellingPrice: 0.5, vatRate: 0 })]);
+    const fake = anchoredSource([product('Green', ANCHORED), product('Red', { ...ANCHORED, name: 'Red', sellingPrice: 0.5, vatRate: 0 })]);
     const { router, user } = renderFoodcost('/food-cost/product/Green', { source: fake });
     await screen.findByRole('button', { name: 'Edit product' }, LOAD);
     await user.click(screen.getByRole('button', { name: /^Red/ }));
@@ -456,7 +458,7 @@ describe('the margin history and Delete, from the read view and from the form', 
   });
 
   it('an employee’s read view has the history but no Delete', async () => {
-    await read('Green', editorSource([product('Green')]), { session: EMPLOYEE });
+    await read('Green', anchoredSource([product('Green', ANCHORED)]), { session: EMPLOYEE });
     expect(screen.getByRole('button', { name: 'Margin history' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete product' })).not.toBeInTheDocument();
   });

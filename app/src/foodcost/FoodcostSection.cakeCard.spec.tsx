@@ -4,6 +4,7 @@ import { fakeCakesSource } from '../testing/fakeCakesSource';
 import { REFERENCE, cakeDoc, storedReference } from '../testing/renderCakes';
 import { openMeasures } from '../testing/openMeasures';
 import { EMPLOYEE, LOAD, MANAGER, bareProduct, product, renderFoodcost, sourceWith } from '../testing/renderFoodcost';
+import { ANCHORED, anchoredSource } from '../testing/foodcostEditorFixtures';
 
 // A cake's own card in Food cost (Cakes step 7): READ ONLY for everybody, with a band and a link to the cake in Cakes, a «Cake» tag on
 // its row, and Back from the cake returning to the card. Cakes writes the card and the cake in one batch, so no edit door exists here.
@@ -51,7 +52,7 @@ describe('a cake\'s own card', () => {
   });
 
   it('an ordinary card has neither the band nor the link, and keeps its pencil', async () => {
-    renderFoodcost('/food-cost/product/Green', { source: sourceWith([product('Green')]), session: MANAGER });
+    renderFoodcost('/food-cost/product/Green', { source: anchoredSource([product('Green', ANCHORED)]), session: MANAGER });
     expect(await screen.findByRole('button', { name: 'Edit product' }, LOAD)).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Open in Cakes' })).not.toBeInTheDocument();
   });

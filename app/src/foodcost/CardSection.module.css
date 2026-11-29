@@ -13,6 +13,11 @@
   background: var(--sunken);
 }
 
+.card[data-invalid="true"] {
+  border-color: var(--danger);
+  background: var(--danger-tint);
+}
+
 .stack {
   display: flex;
   flex-direction: column;
