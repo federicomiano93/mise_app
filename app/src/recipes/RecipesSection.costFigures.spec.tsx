@@ -80,6 +80,19 @@ describe('the figures on the Food cost card', () => {
       expect(await within(section).findByText('To complete', undefined, { timeout: 4000 })).toBeInTheDocument();
     });
 
+    it('⚠️ once the figures are drawn, a server answer that turns them to-do never brings the empty frame back', async () => {
+      const food = held([costRecipe('r1', { name: 'Focaccia' })]);
+      const section = await card();
+      const button = await within(section).findByRole('button', { name: /Open$/ }, { timeout: 900 });
+      button.focus();
+      food.recipes.delete('r1');
+      food.releaseRecipes();
+      await within(section).findByText('To complete', undefined, LOAD);
+      expect(section.querySelector('[aria-busy="true"]')).toBeNull();
+      expect(within(section).getByRole('button', { name: /Open$/ })).toBe(button);
+      expect(button).toHaveFocus();
+    });
+
     it('a complete copy shows its figures at once, without waiting for the server', async () => {
       held([costRecipe('r1', { name: 'Focaccia' })]);
       const section = await card();

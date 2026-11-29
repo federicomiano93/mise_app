@@ -8,7 +8,8 @@ import styles from './CostFiguresPlaceholder.module.css';
 // button of foodcost/RecipeCostFigures (three lines and the «Open» row), as a div, with every word hidden. The frame is visible, so the page
 // shows an empty card of the height the real one will have and nothing below it jumps (drive-mise2-cost-sheet.mjs checks that).
 //
-// Only the ONE-CARD case is matched. «No card yet» and the several-cards list differ in height and may move what is below: accepted.
+// Only the FINISHED one-card case with all three lines is matched. «No card yet», the several-cards list, a semi card, a card without a cost per
+// piece or a suggested price, and a shorter status word in the narrow split view may still move what is below by a line: accepted.
 // Its metrics are copied in CostFiguresPlaceholder.module.css, which must stay in step with RecipeCostFigures.module.css.
 export function CostFiguresPlaceholder() {
   const { t } = useT();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { ReactNode, Ref } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { fcMoney } from '@mise/shared/fc-number';
@@ -16,8 +16,9 @@ import type { CostStoreSlot } from './heldCostStore';
 import styles from './RecipeCostFigures.module.css';
 
 // THE FIGURES ON THE RECIPE'S «FOOD COST» CARD (step B1, 29 Nov 2026, his decision D2), drawn from the phone's own copy of the cards at once —
-// the store starts from it (foodcostStore.ts) and the server's answer only replaces it. Nothing here writes: the only things that wait for
-// the server's word are «Create card» and, further on, the form.
+// the store starts from it (foodcostStore.ts) and the server's answer only replaces it. Nothing here writes: what waits for the
+// server's word is a NEGATIVE result («No card yet», «To complete», «Incomplete»), which shows the placeholder until it comes (or the copy
+// wait is over), and, further on, the form. «Create card» therefore appears only once the server has said no card uses the recipe.
 //
 //  - one card      «Food cost» with its light and word, the cost per piece / kg / pack, the price that would hit the target
 //  - a semi card   its cost per kilo
@@ -60,30 +61,23 @@ function Figures({ recipeId, onOpen, onCreate, openRef, placeholder }: Omit<Cost
   const { t } = useT();
   const { products, productsLoaded, productsFromServer, recipesLoaded, recipesFromServer, ingredientsLoaded, tables } = useFoodcost();
   const cards = rankedCards(products, recipeId, tables);
-  // «Create card» is held until the SERVER has said no card uses the recipe (or the wait is over: offline, a slow line): the copy may be a
-  // partial one, and a second card for the recipe is what that answer prevents. A tap in the meantime is remembered and acted on.
-  const mayCreate = useCopyWait(productsFromServer);
-  const [wanted, setWanted] = useState(false);
-  // ⚠️ A REMEMBERED TAP IS ACTED ON ONCE AND THEN FORGOTTEN: when a card turns out to exist it is dropped (the person asked for a card that was not
-  // there), so a card deleted later never opens a form out of a tap made minutes before.
-  useEffect(() => {
-    if (!wanted) return;
-    if (cards.length > 0) { setWanted(false); return; }
-    if (!mayCreate) return;
-    setWanted(false);
-    onCreate();
-  }, [wanted, mayCreate, cards.length, onCreate]);
-
   // ⚠️ NEVER A NEGATIVE STATE FROM A COPY NOBODY HAS CONFIRMED. The figures read the cards AND the recipes and ingredients they are made of; until
   // all three have arrived the sums are not the real ones, so the placeholder stays. And a copy that is empty or partial (a first visit, a
   // half-filled local database) would flash «No card yet» / «To complete» / «Incomplete» and then change its mind when the server answers,
   // changing the card's height under the person's eyes. So a NEGATIVE result waits for the server's word (or the copy wait: offline it still ends on
   // «No card yet» after about 1.2 s); a complete result from the copy is shown at once.
   const answered = useCopyWait(productsFromServer && recipesFromServer);
-  if (!productsLoaded || !recipesLoaded || !ingredientsLoaded) return placeholder;
+  // ⚠️ ONCE THE CARD HAS BEEN DRAWN FOR A RECIPE IT NEVER GOES BACK TO THE EMPTY FRAME: a complete copy is shown at once, and if the server's answer
+  // then turns it partial or to-do, the live state is drawn (the button stays, so the focus is not dropped to the page) instead of the frame.
+  const [settledFor, setSettledFor] = useState<string | null>(null);
+  const settled = settledFor === recipeId;
+  if (!settled && (!productsLoaded || !recipesLoaded || !ingredientsLoaded)) return placeholder;
   const lone = cards.length === 1 ? cards[0] : undefined;
   const negative = cards.length === 0 || (lone !== undefined && (lone.figures.todo || lone.figures.partial));
-  if (negative && !answered) return placeholder;
+  if (!settled) {
+    if (negative && !answered) return placeholder;
+    setSettledFor(recipeId);
+  }
   if (cards.length === 0) {
     return (
       <div className={styles.empty}>
@@ -91,8 +85,7 @@ function Figures({ recipeId, onOpen, onCreate, openRef, placeholder }: Omit<Cost
         <Button
           ref={openRef}
           variant="secondary"
-          aria-disabled={!mayCreate}
-          onPress={() => { if (mayCreate) onCreate(); else setWanted(true); }}
+          onPress={onCreate}
         >
           {t('cat.fc.create')}
         </Button>
