@@ -59,12 +59,16 @@ export function editorSource(
 // nothing is: wait for whichever came, and get to the form. A new product is already there.
 const PENCIL = /^(Edit product|Modifica il prodotto)$/;
 const NAME_BOX = /^(Name|Nome)$/;
+// A card made from a recipe has no name box: its name is the recipe's, said in plain text (step A, 28 Nov 2026).
+const NAME_FIXED = /^(The name is the recipe’s name|Il nome è quello della ricetta)$/;
 
 export async function intoForm(user: UserEvent): Promise<void> {
   await waitFor(() => {
-    expect(screen.queryByRole('combobox', { name: NAME_BOX }) ?? screen.queryByRole('button', { name: PENCIL })).not.toBeNull();
+    expect(screen.queryByRole('combobox', { name: NAME_BOX }) ?? screen.queryByText(NAME_FIXED) ?? screen.queryByRole('button', { name: PENCIL })).not.toBeNull();
   }, { timeout: 10_000 });
   const pencil = screen.queryByRole('button', { name: PENCIL });
   if (pencil) await user.click(pencil);
-  await screen.findByRole('combobox', { name: NAME_BOX }, { timeout: 10_000 });
+  await waitFor(() => {
+    expect(screen.queryByRole('combobox', { name: NAME_BOX }) ?? screen.queryByText(NAME_FIXED)).not.toBeNull();
+  }, { timeout: 10_000 });
 }

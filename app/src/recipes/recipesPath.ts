@@ -14,7 +14,14 @@
 //   /recipes/<id>/edit  one recipe's editor (step 3d-6), one level below the recipe
 //   /recipes/<id>/steps one recipe's mixing steps editor (step 3d-8), one level below the recipe
 //   /recipes/<id>/mix   one recipe's guided mix, the run (step 3d-8, slice B), one level below the recipe, full width
+//   /recipes/<id>/cost                    the recipe's Food cost (step A, 28 Nov 2026): the hub — the card, the list of cards, or a new card
+//   /recipes/<id>/cost/new                a new card with this recipe on its first line
+//   /recipes/<id>/cost/<pid>              one card of the list (the card's id percent-encoded)
+//   /recipes/<id>/cost/<pid>/history      that card's margin history
+//   /recipes/<id>/cost/history            the margin history of the card the hub shows directly
 //   anything else     unknown: the section goes back to /recipes
+//
+// ⚠️ `new` AND `history` ARE RESERVED CARD IDS under `/cost` (a generated id, `recipe-*` and `cake-*` never equal them).
 //
 // ⚠️ THE WORDS A LATER STEP WILL TAKE AS ITS OWN ARE NEVER A RECIPE'S ID (`new`, `allergens`,
 // `settings`, `photo`, `haccp`, `ingredients`): a Firestore auto id is 20 characters, so none of them can be one, and a recipe
@@ -44,7 +51,16 @@ export type RecipesView =
   | { readonly kind: 'edit'; readonly id: string }
   | { readonly kind: 'steps'; readonly id: string }
   | { readonly kind: 'mix'; readonly id: string }
+  | { readonly kind: 'cost'; readonly id: string; readonly screen: CostScreen }
   | { readonly kind: 'unknown' };
+
+// What the Food cost screens of a recipe show: the hub, a card of the list, a new card, a card's margin history (`cardId` null: the
+// history of the card the hub shows directly).
+export type CostScreen =
+  | { readonly kind: 'hub' }
+  | { readonly kind: 'card'; readonly cardId: string }
+  | { readonly kind: 'new' }
+  | { readonly kind: 'history'; readonly cardId: string | null };
 
 export const recipePath = (id: string): string => `${RECIPES_PATH}/${encodeURIComponent(id)}`;
 export const labelPath = (id: string): string => `${recipePath(id)}/label`;
@@ -52,6 +68,11 @@ export const haccpPath = (id: string): string => `${recipePath(id)}/haccp`;
 export const editPath = (id: string): string => `${recipePath(id)}/edit`;
 export const stepsPath = (id: string): string => `${recipePath(id)}/steps`;
 export const mixPath = (id: string): string => `${recipePath(id)}/mix`;
+export const costPath = (id: string): string => `${recipePath(id)}/cost`;
+export const costNewPath = (id: string): string => `${costPath(id)}/new`;
+export const costCardPath = (id: string, cardId: string): string => `${costPath(id)}/${encodeURIComponent(cardId)}`;
+export const costHistoryPath = (id: string, cardId: string | null): string =>
+  cardId === null ? `${costPath(id)}/history` : `${costCardPath(id, cardId)}/history`;
 
 // Whether an id (already decoded) can be a recipe's: not empty, and not a word a step has taken for its own.
 const isRecipeId = (id: string | null): id is string => id !== null && id !== '' && !(RESERVED as readonly string[]).includes(id);
@@ -96,6 +117,20 @@ export function parseRecipesPath(rest: string | undefined): RecipesView {
   if (parts.length === 2 && first !== undefined && (second === 'label' || second === 'edit' || second === 'steps' || second === 'mix')) {
     const id = decoded(first);
     if (isRecipeId(id)) return { kind: second, id };
+  }
+  // `<id>/cost…`: the recipe's Food cost. Every segment is decoded after the split; the recipe's id by the same rule as a recipe's own.
+  if (parts.length >= 2 && parts.length <= 4 && first !== undefined && second === 'cost') {
+    const id = decoded(first);
+    if (!isRecipeId(id)) return { kind: 'unknown' };
+    const [, , third, fourth] = parts;
+    if (third === undefined) return { kind: 'cost', id, screen: { kind: 'hub' } };
+    if (parts.length === 3 && third === 'new') return { kind: 'cost', id, screen: { kind: 'new' } };
+    if (parts.length === 3 && third === 'history') return { kind: 'cost', id, screen: { kind: 'history', cardId: null } };
+    const cardId = decoded(third);
+    if (cardId === null || cardId === '' || cardId === 'new' || cardId === 'history') return { kind: 'unknown' };
+    if (parts.length === 3) return { kind: 'cost', id, screen: { kind: 'card', cardId } };
+    if (fourth === 'history') return { kind: 'cost', id, screen: { kind: 'history', cardId } };
+    return { kind: 'unknown' };
   }
   // `<id>/haccp`: the HACCP label of that recipe, read by the same rule (so `/haccp/haccp` is no recipe's).
   if (parts.length === 2 && first !== undefined && second === 'haccp') {

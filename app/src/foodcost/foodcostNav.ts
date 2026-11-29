@@ -81,7 +81,7 @@ export function useLeave(fallback: string, onLeaving: () => void, narrowed = fal
 
 // ── Opened from a recipe ──────────────────────────────────────────────────────────────────────────
 
-// «The recipe is DEPTH entries behind this one»: the recipe's «Open in Food cost» button pushes with
+// «The recipe is DEPTH entries behind this one»: the recipe's old «Open in Food cost» button (now served by address, step A) pushed with
 // FROM_RECIPE_LINK (depth 1), every push inside Food cost adds one (recipeDepth), every replace carries
 // the same number on. A positive integer, or null when the state does not say.
 export function recipeDepth(state: unknown): number | null {

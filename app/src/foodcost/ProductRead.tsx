@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { Pencil } from 'lucide-react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link } from 'react-router';
 import { cardsUsing, currentProduct, labourBatchCost, productionCost, totalLabourBatchCost } from '@mise/shared/foodcost-model';
 import type { CostTables, Product } from '@mise/shared/foodcost-model';
 import { countryOf } from '@mise/shared/market';
@@ -10,15 +10,12 @@ import { KEEP_FOCUS } from '../shell/Page';
 import { useSession } from '../session/SessionContext';
 import { Button } from '../ui/Button';
 import { FormBar } from '../ui/FormBar';
-import { SPLIT_QUERY } from '../ui/split';
 import { useStatusMessage } from '../ui/StatusMessage';
 import { useConfirm } from '../ui/useConfirm';
-import { useMediaQuery } from '../ui/useMediaQuery';
 import { useFoodcost, useFoodcostStore } from './FoodcostContext';
 import { CardSection, CardStack } from './CardSection';
-import { historyPath, productPath } from './foodcostPath';
 import type { Origin } from './foodcostPath';
-import { FROM_PRODUCT, pushDepth } from './foodcostNav';
+import { useOpenBelow } from './productRoutes';
 import { LabEntry } from './lab/LabEntry';
 import { LabMode } from './lab/LabMode';
 import { PerKgBlock } from './PerKgBlock';
@@ -78,9 +75,6 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
   const cardCategories = useCardCategories();
   const { canManage, location } = useSession();
   const say = useStatusMessage();
-  const navigate = useNavigate();
-  const { state } = useLocation();
-  const split = useMediaQuery(SPLIT_QUERY);
   const [confirm, confirmDialog] = useConfirm();
   // Lab mode on screen (Food cost plan step 5). It opens from the SAVED product, so the read view — which holds no edits — is its only door.
   const [labOpen, setLabOpen] = useState(false);
@@ -105,9 +99,7 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
     ? { own: ownLabour, semi: allLabour - ownLabour }
     : null;
   // «Used in» opens another card the way the history button does: replacing on the split, one level down on a phone.
-  const openCard = (cardId: string) => {
-    void navigate(productPath(cardId), split ? { replace: true, state } : { state: { ...FROM_PRODUCT, ...pushDepth(state) } });
-  };
+  const { openCard, openHistory } = useOpenBelow(origin);
   const leaving = useRef(false);
   const asking = useRef(false);
   const mounted = useRef(true);
@@ -229,11 +221,7 @@ export function ProductRead({ id, product: stored, gone, origin, titleRef, onEdi
         )}
         <PerKgBlock product={product} tables={snap.tables} />
         <ProductActions
-          onHistory={() => {
-            // On the split the history takes the product's place (so the list's rows still mean «replace what is open»); on a
-            // phone it is one level down and Back is the browser's.
-            void navigate(historyPath(id, origin), split ? { replace: true, state } : { state: { ...FROM_PRODUCT, ...pushDepth(state) } });
-          }}
+          onHistory={() => { openHistory(id); }}
           onDelete={canManage && cakeHref === null ? () => { void remove(); } : null}
         />
       </div>

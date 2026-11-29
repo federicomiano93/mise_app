@@ -5,6 +5,7 @@ import { useT } from '../i18n/useT';
 import { FormBar } from '../ui/FormBar';
 import { useStatusMessage } from '../ui/StatusMessage';
 import { AllergenSheet } from './AllergenSheet';
+import { CostScreen } from './CostScreen';
 import { HaccpLabelScreen } from './HaccpLabelScreen';
 import { HaccpList } from './HaccpList';
 import { IngredientBook } from './IngredientBook';
@@ -33,8 +34,9 @@ import styles from './RecipesDetail.module.css';
 // Back is the browser's Back when the entry behind is the list OR the recipe whose gap opened this one.
 const cameFromListOrGap = (state: unknown): boolean => cameFromList(state) || cameFromGap(state);
 
-export function RecipesDetail({ view, onOpenFromSheet, onOpenFromHaccp, onOpenFromIngredients }: {
+export function RecipesDetail({ view, onScrollTop, onOpenFromSheet, onOpenFromHaccp, onOpenFromIngredients }: {
   view: ShownView;
+  onScrollTop: () => void;
   onOpenFromSheet: (id: string) => void;
   onOpenFromHaccp: (id: string) => void;
   onOpenFromIngredients: (ingredientId: string, recipeId: string) => void;
@@ -56,6 +58,8 @@ export function RecipesDetail({ view, onOpenFromSheet, onOpenFromHaccp, onOpenFr
   if (view.kind === 'steps') return <StepsEditorScreen key="steps" id={view.id} />;
   // The guided mix (step 3d-8, slice B), one level below the recipe and full width: the section draws no list beside it.
   if (view.kind === 'mix') return <GuidedRunScreen key={`mix:${view.id}`} id={view.id} />;
+  // The recipe's Food cost (step A, 28 Nov 2026): the editor of Food cost under the recipe, one level below it.
+  if (view.kind === 'cost') return <CostScreen key={view.id} id={view.id} screen={view.screen} onScrollTop={onScrollTop} />;
   // Keyed on the KIND, so a recipe and its label are two screens (each puts the focus on its own title when it opens)
   // while another recipe picked beside an open one stays the same screen, as before.
   return <RecipeScreen key={view.kind} id={view.id} label={view.kind === 'label'} />;

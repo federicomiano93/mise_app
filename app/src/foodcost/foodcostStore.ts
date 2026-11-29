@@ -20,6 +20,7 @@
 //   • a refused save rolls back only if no later save of the same product has been made since —
 //     otherwise the rollback would put back a version older than what is now on screen.
 
+import { withRecipeNames } from '@mise/shared/card-name';
 import { normalizeProduct, normalizeProducts } from '@mise/shared/foodcost-model';
 import { productFromRecipe } from '@mise/shared/from-recipes';
 import { toProductDocument } from '@mise/shared/product-document';
@@ -152,6 +153,11 @@ export interface FoodcostStore {
   // on another phone is never overwritten. The live list brings the new products in; no local copy is touched.
   // `kinds` says, by recipe id, which of them are semi-finished (model 4: Federico decides each one); any other is finished.
   createProductsFromRecipes(recipes: readonly unknown[], kinds?: Readonly<Record<string, ProductKind>>): Promise<CreatedFromRecipes>;
+  // ONE card at a FIXED id (`recipe-<recipeId>`), made by a person from the recipe's Food cost screen (step A): like the products of
+  // createProductsFromRecipes it is created only after the SERVER says nothing is at that id, so offline it REJECTS (nothing queued) and a
+  // card another phone made is never overwritten. Resolves false when the id is taken (here or on the server). It writes the document only;
+  // the caller then saves normally (margin point, weighing) once it is `true`.
+  createProductIfAbsent(product: Product): Promise<boolean>;
   // Cakes' «+ New recipe» (22 Nov 2026): a Ricettario recipe with only its name AND its semi-finished card `recipe-<recipeId>`, LOCAL-FIRST,
   // both written in ONE batch. `recipeData` is the document the catalogue itself writes for that name (recipes/recipeDocument.ts); the
   // card is made exactly as «Schede dal Ricettario» makes one (productFromRecipe, toProductDocument). Returns the card's id at once. A
@@ -250,24 +256,38 @@ export function createFoodcostStore(
   let productsById: Readonly<Record<string, Product>> = {};
   let productsIndexed: readonly Product[] | null = null;
   let tables: CostTables = { recipes, ingredients, products: productsById, labourCostPerHour };
-  let snapshot: FoodcostSnapshot = build();
+
+  // ⚠️ THE NAME A CARD IS SHOWN UNDER FOLLOWS ITS RECIPE (shared/card-name.ts): the snapshot's products and the cost tables hold the
+  // DERIVED list, memoised so an unchanged card is the same object; `products` above stays the raw list that is cached, rolled back and
+  // saved. Nothing is written for a name that only follows.
+  const nameCopies = new WeakMap<object, { name: string; out: object }>();
+  let namedFrom: { products: readonly Product[]; recipes: Readonly<Record<string, StoredDoc>> } | null = null;
+  let shown: readonly Product[] = products;
 
   function build(): FoodcostSnapshot {
-    if (productsIndexed !== products) {
+    if (namedFrom === null || namedFrom.products !== products || namedFrom.recipes !== recipes) {
+      const next = withRecipeNames(products, recipes, nameCopies);
+      // The same list again (a recipe changed that no card follows, or a rename that came to the same words): the SAME array.
+      shown = next.length === shown.length && next.every((card, index) => card === shown[index]) ? shown : next;
+      namedFrom = { products, recipes };
+    }
+    if (productsIndexed !== shown) {
       const index: Record<string, Product> = {};
-      for (const product of products) if (product.id) index[product.id] = product;
+      for (const product of shown) if (product.id) index[product.id] = product;
       productsById = index;
-      productsIndexed = products;
+      productsIndexed = shown;
     }
     if (tables.recipes !== recipes || tables.ingredients !== ingredients || tables.products !== productsById
       || tables.labourCostPerHour !== labourCostPerHour) {
       tables = { recipes, ingredients, products: productsById, labourCostPerHour };
     }
     return {
-      products, productsLoaded, productsFromServer, recipes, recipesLoaded, recipesFromServer, recipesFailed, ingredients,
+      products: shown, productsLoaded, productsFromServer, recipes, recipesLoaded, recipesFromServer, recipesFailed, ingredients,
       ingredientsLoaded, ingredientsFailed, suppliers, categories, categoriesLoaded, recipeWords, labourCostPerHour, settingsLoaded, tables, unsent: inFlight > 0,
     };
   }
+
+  let snapshot: FoodcostSnapshot = build();
 
   function changed(): void {
     snapshot = build();
@@ -552,6 +572,18 @@ export function createFoodcostStore(
           else out.skipped += 1;
         }
         return out;
+      } finally {
+        inFlight -= 1;
+        changed();
+      }
+    },
+
+    async createProductIfAbsent(product) {
+      if (products.some(p => p.id === product.id)) return false;
+      inFlight += 1;
+      changed();
+      try {
+        return await source.createProductIfAbsent(product.id, toProductDocument(product));
       } finally {
         inFlight -= 1;
         changed();

@@ -1051,3 +1051,9 @@ A new section with no original in the current app: a cake is a Food cost price-l
 - Filters live in the address (`?cat=<group>&cat=…&q=…`, written with replace and KEEP_FOCUS): search by name, chips «All» + one per group (several on at once; none on = «All»), a polite count. Unknown category keys are ignored.
 - Back: opened from the list it steps back with `navigate(-1)` (`useLeave`); a product opened from the sheet is pushed with `FROM_LIST` on the phone AND on the split (the split's lateral replace is skipped for this view), so Back returns to the sheet with the same filters and the focus on the row. The split hides the list column for this view (`data-view="prices"`).
 - **Not covered by specs:** the real two-column flow of the groups on a tablet (jsdom has no layout); the scroll place restored on Back.
+
+## The editor inside the Ricettario — as built (28 Nov 2026, step A)
+
+- **Hostable screens:** `ProductEditor`, `ProductRead`, `ProductForm` and `MarginHistory` take their addresses and Backs from `ProductRoutes` (`productRoutes.ts`); with no provider (Food cost, Cakes) nothing changed. New optional props: `ProductEditor` `newCard` / `focusTitle`, `ProductForm` `saveAs` / `yields` / `onYield`. A hosted editor is drawn afresh at every address, so the first Save of a new card marks the new address's state `justSaved` and the card opens read.
+- **The name follows the recipe:** `shared/src/card-name.ts`; `foodcostStore.build()` hands the screens the derived list (memoised, unchanged cards are the same objects), the raw list stays the one cached, rolled back and saved. `fc.labourSetRate` now says «the Food cost settings» (in the Ricettario «Impostazioni» is the label gear).
+- Food cost's own section is unchanged in this step; its entry `/food-cost?recipe=` still works by address.

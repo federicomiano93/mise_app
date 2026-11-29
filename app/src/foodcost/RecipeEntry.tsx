@@ -11,7 +11,7 @@ import { FOODCOST_PATH, newForRecipePath, productPath, usingPath } from './foodc
 import { entryState } from './foodcostNav';
 import styles from './ProductEditor.module.css';
 
-// `/food-cost?recipe=<id>`: where a recipe's «Open in Food cost» button lands. It draws only «Loading…» and
+// `/food-cost?recipe=<id>`: where a recipe's old «Open in Food cost» button landed (since step A, 28 Nov 2026, the recipe's button opens its own screens in the Ricettario; this entry is served by address). It draws only «Loading…» and
 // REPLACES itself, once, with where the recipe really goes:
 //   one product uses it   → that product (its Back returns to the recipe);
 //   several               → the list narrowed to them — and, beside it on the split, the product that list shows first;

@@ -29,6 +29,8 @@ export interface HandBack {
   expect(name: string): void;
   // The list comes back by a move that is not a step back: nobody is owed the focus.
   forget(): void;
+  // Is some opener owed the focus? (a screen that appears asks once, to know whether its own title may take the focus)
+  owes(): boolean;
   // The product about to open was picked on the prices sheet: Back hands the focus to ITS row there (the sheet's own button), not to the
   // list's row of the same product, which stays mounted (hidden) behind it. Until the next deliver or forget.
   viaPrices(): void;
@@ -45,6 +47,7 @@ const NOTHING: HandBack = {
   register() { /* no section around: nothing to hand back to */ },
   expect() { /* ditto */ },
   forget() { /* ditto */ },
+  owes: () => false,
   viaPrices() { /* ditto */ },
   deliver() { /* ditto */ },
 };
@@ -74,6 +77,7 @@ export function useHandBackState(): HandBack {
       wanted.current = null;
       onPrices.current = false;
     },
+    owes: () => wanted.current !== null,
     viaPrices() {
       onPrices.current = true;
     },

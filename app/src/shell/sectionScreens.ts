@@ -33,6 +33,11 @@ export const SECTION_SCREENS: Readonly<Partial<Record<SectionId, LazyExoticCompo
   orders: lazyScreen(() => import('../orders/OrdersSection')),
 };
 
+// A lazily loaded PART that is not a whole section and takes props (the Ricettario's Food cost screens). Same failure marking.
+export function lazyPart<P extends object>(load: () => Promise<{ default: ComponentType<P> }>): LazyExoticComponent<ComponentType<P>> {
+  return lazy(() => load().catch((error: unknown) => { throw new ScreenLoadError(error); }));
+}
+
 export function hasScreen(sectionId: SectionId): boolean {
   return sectionId in SECTION_SCREENS;
 }

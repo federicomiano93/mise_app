@@ -18,6 +18,13 @@
   font-size: var(--fs-sm);
 }
 
+/* A card that follows its recipe's name shows it as plain text. */
+.fixedName {
+  color: var(--ink);
+  font-size: var(--fs-md);
+  overflow-wrap: anywhere;
+}
+
 .nameNote {
   color: var(--ink-2);
   font-size: var(--fs-sm);

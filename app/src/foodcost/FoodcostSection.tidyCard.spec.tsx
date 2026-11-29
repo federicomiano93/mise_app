@@ -421,6 +421,6 @@ describe('what asks to be done stays in sight, never behind a «?»', () => {
 
   it('the hourly cost not set, to whoever can set it', async () => {
     await form('Worked', editorSource([product('Worked', { labourMinutes: 30, labourPeople: 1 })], { settings: null }), { session: MANAGER });
-    expect(await screen.findByText('Set the hourly labour cost in Settings to see what the work costs.')).toBeVisible();
+    expect(await screen.findByText('Set the hourly labour cost in the Food cost settings to see what the work costs.')).toBeVisible();
   });
 });

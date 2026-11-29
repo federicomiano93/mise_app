@@ -736,6 +736,80 @@ describe('the Food cost store', () => {
     });
   });
 
+  // Step A (28 Nov 2026): a card made from a recipe is SHOWN under its recipe's name; nothing is written for it.
+  describe('a recipe card follows its recipe’s name', () => {
+    const docs = (name: string): StoredDoc[] => [{ id: 'recipe-r1', name: 'Old', components: [{ recipeId: 'r1', qtyKg: 1 }] }, { id: 'hand', name: 'Hand made' }];
+
+    test('the snapshot shows the recipe’s name, the tables too, and the raw list is what is cached', () => {
+      const { fake, store, storage } = setup();
+      store.start();
+      fake.recipes([{ id: 'r1', name: 'Focaccia' }]);
+      fake.products(docs('x'));
+      const snapshot = store.getSnapshot();
+      expect(snapshot.products.find(p => p.id === 'recipe-r1')?.name).toBe('Focaccia');
+      expect((snapshot.tables.products as Record<string, Product> | undefined)?.['recipe-r1']?.name).toBe('Focaccia');
+      const cached = JSON.parse((storage as ReturnType<typeof fakeStorage>).data.get(PRODUCTS_KEY) ?? '[]') as Product[];
+      expect(cached.find(p => p.id === 'recipe-r1')?.name).toBe('Old');
+    });
+
+    test('a recipe renamed changes the name at once, and an unrelated recipe change keeps the same list and card objects', () => {
+      const { fake, store } = setup();
+      store.start();
+      fake.recipes([{ id: 'r1', name: 'Focaccia' }, { id: 'r2', name: 'Pane' }]);
+      fake.products(docs('x'));
+      const before = store.getSnapshot();
+      fake.recipes([{ id: 'r1', name: 'Focaccia' }, { id: 'r2', name: 'Pane casareccio' }]);
+      const same = store.getSnapshot();
+      expect(same.products).toBe(before.products);
+      fake.recipes([{ id: 'r1', name: 'Focaccia barese' }, { id: 'r2', name: 'Pane' }]);
+      const after = store.getSnapshot();
+      expect(after.products.find(p => p.id === 'recipe-r1')?.name).toBe('Focaccia barese');
+      expect(after.products.find(p => p.id === 'hand')).toBe(before.products.find(p => p.id === 'hand'));
+    });
+
+    test('a recipe not held leaves the stored name', () => {
+      const { fake, store } = setup();
+      store.start();
+      fake.products(docs('x'));
+      expect(store.getSnapshot().products.find(p => p.id === 'recipe-r1')?.name).toBe('Old');
+    });
+  });
+
+  // Step A: ONE card at a fixed id, made on the server's word (never a set from a copy that may be old).
+  describe('createProductIfAbsent: a card at a fixed id', () => {
+    test('is false, asking nobody, when this phone already holds a card at the id', async () => {
+      const { fake, store } = setup();
+      store.start();
+      fake.products([{ id: 'recipe-r1', name: 'Held', components: [] }]);
+      expect(await store.createProductIfAbsent(product({ id: 'recipe-r1', name: 'X' }))).toBe(false);
+      expect(fake.creates).toHaveLength(0);
+    });
+
+    test('asks the server; its «created» and «already there» come back as they are, while the app is held busy', async () => {
+      const { fake, store } = setup();
+      store.start();
+      const made = store.createProductIfAbsent(product({ id: 'recipe-r1', name: 'X' }));
+      expect(store.getSnapshot().unsent).toBe(true);
+      fake.creates[0]!.resolve(true);
+      expect(await made).toBe(true);
+      expect(store.getSnapshot().unsent).toBe(false);
+      const taken = store.createProductIfAbsent(product({ id: 'recipe-r2', name: 'Y' }));
+      fake.creates[1]!.resolve(false);
+      expect(await taken).toBe(false);
+    });
+
+    test('rejects offline or refused, writing nothing and leaving no card behind', async () => {
+      const { fake, store } = setup();
+      store.start();
+      const failed = store.createProductIfAbsent(product({ id: 'recipe-r1', name: 'X' }));
+      fake.creates[0]!.reject(new Error('offline'));
+      await expect(failed).rejects.toThrow('offline');
+      expect(store.getSnapshot().products).toEqual([]);
+      expect(store.getSnapshot().unsent).toBe(false);
+      expect(fake.writes).toHaveLength(0);
+    });
+  });
+
   // Cakes (20 Nov 2026): a cake travels in the batch of its `cake-<id>` product, so every promise of a product save covers it.
   describe('a cake as the product’s companion', () => {
     const companion = { kind: 'cake' as const, id: 'c1', data: { name: 'Sacher', model: 1 } };

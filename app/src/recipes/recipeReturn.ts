@@ -10,10 +10,10 @@ import { createContext, useContext } from 'react';
 // `delivered()` so the recipe screen does not also move the focus to its title. The section forgets the place at the
 // next move that is not the return, so a recipe opened afresh later does not reopen its fold.
 //
-// «Open in Food cost» (step 3d-7) is the same trip with one difference: Food cost is ANOTHER section, so this one is
-// unmounted while the person is away and the place written down would die with it. For that origin ('cost') the place is
-// also kept in this module, and the next recipes screen that appears by a Back (a POP) picks it up; the recipe screen
-// then puts the focus on the button and the scroll back once its page is drawn (the data arrives after the section does).
+// «Food cost» (step A, 28 Nov 2026) is the same trip, and it stays INSIDE this section now: the recipe's cost screens are drawn here, so
+// the place written down ('cost') lives in the section like the label's and is NOT carried (before step A it was: Food cost was another
+// section and this one was unmounted while the person was away). The recipe screen puts the focus on the button and the scroll back once
+// its page is drawn (the data arrives after the section does).
 //
 // «Order» on an ingredient row (item 32, 10 Nov 2026) is the same trip to ANOTHER section, so it is carried the same way, and the
 // place also remembers WHICH ROW opened the menu and which rows were split in two (display only, kept by their row keys): the
@@ -33,7 +33,7 @@ export interface RecipeReturn {
   pendingSteps(recipeId: string): boolean;
   // Is this recipe being returned to from its guided mix (step 3d-8, slice B)? Read while drawing; it changes nothing.
   pendingMix(recipeId: string): boolean;
-  // Is this recipe being returned to from Food cost? Read while drawing; it changes nothing.
+  // Is this recipe being returned to from its Food cost screens? Read while drawing; it changes nothing.
   pendingCost(recipeId: string): boolean;
   // Is this recipe being returned to from Orders (a row's «Order»)? The row that opened the menu and the rows split in two, or null.
   // Read while drawing; it changes nothing.
@@ -84,7 +84,7 @@ export function useRecipeReturn(): RecipeReturn {
   return useContext(RecipeReturnContext);
 }
 
-// The place written down for the trip to Food cost, until the recipes section appears again. Module state on purpose: the
+// The place written down for a trip to ANOTHER section (Orders), until the recipes section appears again. Module state on purpose: the
 // section that wrote it is gone by then.
 let carried: Place | null = null;
 export function carryPlace(place: Place): void { carried = place; }
