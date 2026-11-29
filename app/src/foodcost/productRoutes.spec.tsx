@@ -2,7 +2,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it } from 'vitest';
-import { NO_ORIGIN } from './foodcostPath';
 import { ProductRoutesProvider, useAfterFirstSave, useHistoryLeave, useOpenBelow } from './productRoutes';
 import type { ProductRoutes } from './productRoutes';
 import { useProductExit } from './useProductExit';
@@ -22,10 +21,10 @@ function Where() {
 }
 
 function Buttons({ id }: { id: string }) {
-  const { leave, goBack } = useProductExit(id, NO_ORIGIN);
-  const { openCard, openHistory } = useOpenBelow(NO_ORIGIN);
-  const historyLeave = useHistoryLeave(id, NO_ORIGIN);
-  const afterFirstSave = useAfterFirstSave(NO_ORIGIN);
+  const { leave, goBack } = useProductExit(id);
+  const { openCard, openHistory } = useOpenBelow();
+  const historyLeave = useHistoryLeave(id);
+  const afterFirstSave = useAfterFirstSave();
   return (
     <>
       <button onClick={leave}>leave</button>

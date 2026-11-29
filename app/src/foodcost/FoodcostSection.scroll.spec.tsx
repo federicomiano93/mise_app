@@ -80,7 +80,6 @@ describe('the scroll on a phone', () => {
   });
 
   it.each([
-    ['New product', 'New product'],
     ['Settings', 'Food cost settings'],
   ])('opens «%s» at the top, and Back brings the list to the place it was left at', async (button, title) => {
     const { user } = await loaded();

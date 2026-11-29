@@ -51,9 +51,10 @@ describe('a cake\'s own card', () => {
     expect(screen.queryByRole('button', { name: 'Delete product' })).not.toBeInTheDocument();
   });
 
-  it('an ordinary card has neither the band nor the link, and keeps its pencil', async () => {
+  it('an ordinary card has neither the band nor the link, and no pencil either (it is edited in the Ricettario)', async () => {
     renderFoodcost('/food-cost/product/Green', { source: anchoredSource([product('Green', ANCHORED)]), session: MANAGER });
-    expect(await screen.findByRole('button', { name: 'Edit product' }, LOAD)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Green' }, LOAD)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit product' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Open in Cakes' })).not.toBeInTheDocument();
   });
 

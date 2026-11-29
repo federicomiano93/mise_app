@@ -1,7 +1,7 @@
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import { editorSource, intoForm } from '../testing/foodcostEditorFixtures';
-import { LOAD, product } from '../testing/renderFoodcost';
+import { product } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
 // ⚠️ A FAULT IN THE «COST PER 1 KG» BLOCK MUST NOT TAKE THE CARD DOWN (P17; the current app pins its try/catch in

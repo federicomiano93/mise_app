@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { Ref } from 'react';
 import { BookOpen, Check } from 'lucide-react';
 import { Radio, RadioGroup } from 'react-aria-components';
-import { useBlocker, useLocation, useNavigate } from 'react-router';
+import { useBlocker } from 'react-router';
 import type { BlockerFunction } from 'react-router';
 import {
   PACK_UNITS, cardsUsing, currentProduct, labourBatchCost, productCooking, productsUsingRecipe, totalLabourBatchCost, vatRatesFor, vatSelection,
@@ -29,9 +29,6 @@ import { useStatusMessage } from '../ui/StatusMessage';
 import { useConfirm } from '../ui/useConfirm';
 import { useFoodcost, useFoodcostStore } from './FoodcostContext';
 import { useCardCategories } from './useCardCategories';
-import { entryPath } from './foodcostPath';
-import type { Origin } from './foodcostPath';
-import { entryState, newKindOf } from './foodcostNav';
 import { useOpenBelow } from './productRoutes';
 import { useHandBack } from './handBack';
 import { LineRow } from './LineRow';
@@ -71,9 +68,6 @@ type Props = {
   product: Product | null;
   // A new product started from a recipe (draftFromRecipe), or null.
   draft: ProductDraft | null;
-  // Where the person came from, when it was a recipe: the product's Back (and the draft's) returns to
-  // the recipe, or to the narrowed list for «using».
-  origin: Origin;
   titleRef: Ref<HTMLHeadingElement>;
   // Saved: the screen has nothing more to say, and the read view of the saved product (a new one included) takes its place.
   onSaved: (id: string) => void;
@@ -81,8 +75,7 @@ type Props = {
   // a form opened straight (a new product, one with nothing costed), which has no read view below it.
   onBackToRead: (() => void) | null;
   // Hosted by the Ricettario (ProductEditor's `newCard`): the id a NEW card saves under (`recipe-<rid>`) instead of a random one; whether
-  // the products now held make this draft a duplicate (`yields`, default: a card of the draft's recipe appeared — Food cost's own rule)
-  // and what to do then (`onYield`, default: Food cost's entry decides again).
+  // the products now held make this draft a duplicate (`yields`) and what to do then (`onYield`).
   saveAs?: string | null;
   yields?: (products: readonly Product[]) => boolean;
   onYield?: () => void;
@@ -133,7 +126,7 @@ const VAT_WORDS: Readonly<Record<string, MessageKey>> = {
 // ⚠️ THE COPY IS MADE ONCE, WHEN THIS FORM MOUNTS — and ProductEditor mounts it only once the product
 // is in the list (the Pastries' editor-copies-too-early trap). A product changed elsewhere afterwards
 // NEVER replaces the copy; the lines and every answer pick up new recipes and prices as they arrive.
-export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onBackToRead, saveAs = null, yields, onYield, onExists }: Props) {
+export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRead, saveAs = null, yields, onYield, onExists }: Props) {
   const { t, locale } = useT();
   const store = useFoodcostStore();
   const snap = useFoodcost();
@@ -142,8 +135,6 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
   const money = useMoney();
   const say = useStatusMessage();
   const handBack = useHandBack();
-  const navigate = useNavigate();
-  const { state } = useLocation();
   const [confirm, confirmDialog] = useConfirm();
   const ids = useId();
   const titleId = `${ids}-title`;
@@ -164,20 +155,12 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
   const [initial] = useState(() => (product === null ? null : currentProduct(product, snap.tables)));
   const [working, setWorking] = useState<Working>(() => {
     if (initial) return workingFrom(initial, country);
-    return draft ? workingFromDraft(draft) : { ...emptyWorking(), kind: newKindOf(state) };
+    return draft ? workingFromDraft(draft) : emptyWorking();
   });
   // The id the card is saved under: its own, or — a new card the host gives a fixed id — that one. '' makes the store mint a random one.
   const productId = id ?? saveAs ?? '';
   // The recipe's name when this card follows one (shared/card-name.ts): shown as text, and what a Save writes.
   const followedNameText = followedName({ id: productId }, snap.recipes);
-  // ⚠️ «NEW PRODUCT» PRESSED AGAIN FROM THE OTHER TAB (the split keeps this form mounted, the address being the same) gives an UNTOUCHED
-  // new card the new kind. Typed edits are never thrown away: a touched card keeps the kind it has.
-  const wantedKind = newKindOf(state);
-  useEffect(() => {
-    if (product !== null || draft !== null || touched.current) return;
-    setWorking(current => (current.kind === wantedKind ? current : { ...current, kind: wantedKind }));
-  }, [wantedKind]);
-
   // ⚠️ DIRTY IS «SOMETHING WAS TYPED SINCE THE LAST SAVE», also kept in a ref: the router's blocker
   // reads it at the moment of a navigation, and a state value read there could be one render behind.
   // `touched` NEVER goes back to false: a product deleted elsewhere closes this screen only while
@@ -207,9 +190,8 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
   // Set once this screen is on its way out (saved, deleted, or gone), so nothing asks or says twice.
   const leaving = useRef(false);
 
-  // Delete leaves for the list — the narrowed one when that is where the product was opened from. Back, though, returns to the
-  // recipe when the recipe opened this screen.
-  const { leave, goBack, afterDelete } = useProductExit(id, origin);
+  // Delete and Back leave for the list (hosted by the Ricettario, one step up).
+  const { leave, goBack, afterDelete } = useProductExit(id);
 
   // ── What is typed, and what it costs ───────────────────────────────────────────────────────────
   const [showNameError, setShowNameError] = useState(false);
@@ -240,18 +222,13 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
   // ⚠️ THE DRAFT GIVES WAY (the current app's reconsiderDraft). A product made with the recipe that was not
   // known when this draft opened (a slow first load, another phone) must win: saving the draft would be a
   // DUPLICATE with a margin history of its own. So, while NOTHING has been typed and no save is under way,
-  // the entry decides again — it finds the real product, or the narrowed list.
-  // Hosted, the host says when (`yields`) and what happens (`onYield`); Food cost's own rule is the default.
-  const draftRecipe = draft === null ? null : origin.recipe;
-  const madeWithIt = yields !== undefined
-    ? draft !== null && yields(snap.products)
-    : draftRecipe !== null && productsUsingRecipe(snap.products, draftRecipe).length > 0;
+  // the host decides again — it shows the real product. The host says when (`yields`) and what happens (`onYield`).
+  const madeWithIt = yields !== undefined && draft !== null && yields(snap.products);
   useEffect(() => {
     if (!madeWithIt) return;
     if (touched.current || leaving.current || asking.current || askingLeave.current) return;
-    if (yields !== undefined) onYield?.();
-    else if (draftRecipe !== null) void navigate(entryPath(draftRecipe), { replace: true, state: entryState(state) });
-  }, [draftRecipe, madeWithIt]);
+    onYield?.();
+  }, [madeWithIt]);
 
   // ── Leaving with unsaved changes ───────────────────────────────────────────────────────────────
   const discardQuestion = () => confirm({
@@ -670,7 +647,7 @@ export function ProductForm({ id, product, draft, origin, titleRef, onSaved, onB
     ? { own: ownLabour, semi: allLabour - ownLabour }
     : null;
   // «Used in» opens another card the way the history button does: replacing on the split, one level down on a phone.
-  const { openCard, openHistory } = useOpenBelow(origin);
+  const { openCard, openHistory } = useOpenBelow();
   const heading = id === null ? t('fc.newProduct') : (initial?.name ?? '') || t('fc.untitledProduct');
 
   // A phone with no local copies has not heard the recipes or the prices yet: a line is not «gone»

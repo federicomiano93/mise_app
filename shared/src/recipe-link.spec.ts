@@ -147,10 +147,34 @@ describe('the new builders and the parameter reader (Mise 2 only)', () => {
   });
 });
 
+describe('what a Food cost card hands the Ricettario (step B2)', () => {
+  test('the marker is fixed and frozen, and only a state holding it counts', () => {
+    expect(ported.FROM_FOODCOST_CARD).toStrictEqual({ fromFoodcostCard: true });
+    expect(Object.isFrozen(ported.FROM_FOODCOST_CARD)).toBe(true);
+    expect(ported.cameFromFoodcostCard({ ...ported.FROM_FOODCOST_CARD, keepFocus: true })).toBe(true);
+    for (const state of [null, undefined, 'fromFoodcostCard', {}, { fromRecipe: true }]) expect(ported.cameFromFoodcostCard(state)).toBe(false);
+  });
+
+  test('the editor address of a card inside its recipe, ids encoded', () => {
+    expect(ported.recipeCostEditAddress('r1', 'recipe-r1')).toBe('/recipes/r1/cost/recipe-r1/edit');
+    expect(ported.recipeCostEditAddress('a b', 'x/y')).toBe(null);
+    expect(ported.recipeCostEditAddress('a b', 'c%d')).toBe('/recipes/a%20b/cost/c%25d/edit');
+  });
+
+  test('an id that cannot be one, or a reserved word, gives no address', () => {
+    for (const bad of [null, undefined, '', '  ', 'a/b']) {
+      expect(ported.recipeCostEditAddress(bad, 'c'), String(bad)).toBe(null);
+      expect(ported.recipeCostEditAddress('r', bad), String(bad)).toBe(null);
+    }
+    expect(ported.recipeCostEditAddress('r', 'new')).toBe(null);
+    expect(ported.recipeCostEditAddress('r', 'history')).toBe(null);
+  });
+});
+
 describe('the port against the original', () => {
   const LEFT_OUT = ['recipeHash', 'foodCostHref', 'recipeHref', 'recipeSpotFromHash', 'ordersHref', 'ordersIngredientHref',
     'catalogueOriginFromHash', 'orderIngredientFromHash'];
-  const ADDED = ['FROM_RECIPE_LINK', 'ingredientCardAddress', 'foodCostForRecipePath', 'ordersForIngredientPath', 'recipeAddress', 'recipeIdParam'];
+  const ADDED = ['FROM_RECIPE_LINK', 'FROM_FOODCOST_CARD', 'cameFromFoodcostCard', 'recipeCostEditAddress', 'ingredientCardAddress', 'foodCostForRecipePath', 'ordersForIngredientPath', 'recipeAddress', 'recipeIdParam'];
   const original = legacyJs as unknown as Record<string, unknown>;
   const port = ported as unknown as Record<string, unknown>;
   const shared = Object.keys(original).filter(name => !LEFT_OUT.includes(name)).sort();

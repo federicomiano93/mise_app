@@ -16,7 +16,7 @@
 //
 // NEW IN MISE 2, NO ORIGINAL: `foodCostForRecipePath`, `ordersForIngredientPath`, `recipeAddress`, `recipeIdParam` and
 // `ingredientCardAddress` (23 Nov 2026: a gap of the allergen card opens that ingredient in Suppliers; recipes/ may not import suppliers/) and
-// `FROM_RECIPE_LINK`.
+// `FROM_RECIPE_LINK`, `FROM_FOODCOST_CARD`, `cameFromFoodcostCard` and `recipeCostEditAddress` (step B2, 29 Nov 2026).
 // Mise 2 is one page with real routes, so a recipe's Food cost is `/food-cost?recipe=<id>` (a query, not the
 // fragment the current app needs for its service worker's sake: Mise 2's router owns the address) and the way
 // back is `/recipes/<id>`.
@@ -73,6 +73,24 @@ export function mayOpenFoodCost(locationDoc: unknown, canManage: unknown, role?:
 // The route state the recipe screen hands Food cost, so Food cost knows the recipe is the history entry behind it
 // and Back can step to it instead of pushing a second copy.
 export const FROM_RECIPE_LINK = Object.freeze({ fromRecipeLink: true });
+
+// The state a Food cost CARD hands the Ricettario when it opens that card's recipe («Open the recipe») or its editor («Edit in Recipes»)
+// (step B2, 29 Nov 2026): the card is the history entry behind, so Back — and Save, from the editor — is the browser's Back, which returns to
+// THAT card. Read by `cameFromFoodcostCard`; the Ricettario and Food cost never import one another, so the word is spelled here once.
+export const FROM_FOODCOST_CARD = Object.freeze({ fromFoodcostCard: true });
+
+export function cameFromFoodcostCard(state: unknown): boolean {
+  return typeof state === 'object' && state !== null && 'fromFoodcostCard' in state;
+}
+
+// The editor of Food cost card `cardId` inside the Food cost sheet of recipe `recipeId`, or null for an id that cannot be one. Food cost may not
+// import recipes/, so the address is spelled here; app/src/recipes/recipesPath.spec.ts pins it against `costEditPath`, the section's own.
+export function recipeCostEditAddress(recipeId: unknown, cardId: unknown): string | null {
+  const recipe = cleanId(recipeId);
+  const card = cleanId(cardId);
+  // `new` and `history` are reserved under /cost (recipesPath.ts), never a card's id.
+  return recipe && card && card !== 'new' && card !== 'history' ? `/recipes/${encodeURIComponent(recipe)}/cost/${encodeURIComponent(card)}/edit` : null;
+}
 
 // A recipe's Food cost, or null for an id that cannot be one.
 export function foodCostForRecipePath(recipeId: unknown): string | null {

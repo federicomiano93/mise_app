@@ -52,17 +52,11 @@ async function open(path = '/food-cost/prices', fake = source(), options: Record
 }
 
 describe('the way in', () => {
-  it('is a button beside «New product» that opens the sheet at its own address, from the list', async () => {
+  it('is a button on the list that opens the sheet at its own address, from the list', async () => {
     const { router, user } = renderFoodcost('/food-cost', { source: source() });
     await user.click(await screen.findByRole('button', { name: 'Suggested prices' }, LOAD));
     expect(router.state.location.pathname).toBe('/food-cost/prices');
     expect(await screen.findByRole('heading', { level: 2, name: 'Suggested prices' }, LOAD)).toBeInTheDocument();
-  });
-
-  it('is not drawn while the list is narrowed to a recipe', async () => {
-    renderFoodcost('/food-cost?using=r1', { source: source() });
-    await screen.findByRole('button', { name: 'New product' }, LOAD);
-    expect(screen.queryByRole('button', { name: 'Suggested prices' })).not.toBeInTheDocument();
   });
 
   it('is drawn for an employee who is shown Food cost', async () => {

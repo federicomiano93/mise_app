@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UserEvent } from '@testing-library/user-event';
 import { ANCHOR_LINE, addAnchor, anchoredSource, editorSource, intoForm } from '../testing/foodcostEditorFixtures';
-import { EMPLOYEE, LOAD, bareProduct, product, split, renderFoodcost } from '../testing/renderFoodcost';
+import { LOAD, bareProduct, product, split, renderFoodcost } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Categories and semi-finished cards (Mise 2, product model 4, 20 Nov 2026 — the cakes plan, step 1): the list in groups, the
@@ -40,7 +40,7 @@ const chooser = () => screen.findByRole('dialog', undefined, LOAD);
 async function listed(products: ReturnType<typeof product>[], categories = CATEGORIES, path = '/food-cost') {
   const fake = sourceOf(products, categories);
   const view = renderFoodcost(path, { source: fake });
-  await screen.findByRole('button', { name: 'New product' }, LOAD);
+  await screen.findByRole('button', { name: 'Suggested prices' }, LOAD);
   await screen.findAllByRole('listitem', undefined, LOAD).catch(() => undefined);
   return { ...view, fake };
 }

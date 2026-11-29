@@ -92,9 +92,10 @@ export function useHandBackState(): HandBack {
       const name = viaSheet && picked.startsWith(PRODUCT_PREFIX) ? priceOpener(picked.slice(PRODUCT_PREFIX.length)) : picked;
       // ⚠️ ALWAYS CLEARED HERE: a flag left over from a product that was left any other way must not send the list's focus to the sheet.
       onPrices.current = false;
-      // ⚠️ THE OPENER MAY BE GONE (a product that was deleted has no row any more): «New product» is
-      // always there, so the focus lands somewhere instead of dropping to the page. On the sheet «New product» is hidden: its title.
-      (openers.current.get(name) ?? openers.current.get(viaSheet ? SHEET_TITLE : NEW_OPENER))?.focus();
+      // ⚠️ THE OPENER MAY BE GONE (a product that was deleted has no row any more): «New product» is always there in Cakes, and «Suggested prices» in
+      // Food cost (which has no «New product» since step B2), so the focus lands somewhere instead of dropping to the page. On the sheet both
+      // are hidden: its title.
+      (openers.current.get(name) ?? openers.current.get(viaSheet ? SHEET_TITLE : NEW_OPENER) ?? (viaSheet ? undefined : openers.current.get(PRICES_OPENER)))?.focus();
     },
   }), []);
 }

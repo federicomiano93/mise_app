@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ProductKind } from '@mise/shared/foodcost-model';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Navigate, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { PartBoundary } from '../errors/PartBoundary';
 import { useT } from '../i18n/useT';
@@ -14,12 +13,12 @@ import { FoodcostProvider, useFoodcostStore } from './FoodcostContext';
 import { FoodcostDetail } from './FoodcostDetail';
 import { FoodcostList } from './FoodcostList';
 import { messageText } from './foodcostMessages';
-import { FROM_LIST, FROM_PRICES, ScrollTopContext, cameFromList, cameFromPrices, keepDepth, pushDepth, useBackToRecipe, withoutKeepFocus } from './foodcostNav';
-import {
-  FOODCOST_PATH, historyPath, newPath, pricesPath, productPath, resolveFoodcostPath, settingsPath,
-} from './foodcostPath';
-import type { Origin, ShownView } from './foodcostPath';
-import { HandBackProvider, NEW_OPENER, PRICES_OPENER, SETTINGS_OPENER, productOpener, useHandBackState } from './handBack';
+import { FROM_LIST, FROM_PRICES, ScrollTopContext, cameFromList, cameFromPrices } from './foodcostNav';
+import { FOODCOST_PATH, pricesPath, productPath, resolveFoodcostPath, settingsPath } from './foodcostPath';
+import type { ShownView } from './foodcostPath';
+import { FoodcostReturnProvider, carriedCard, carryCard, forgetCarriedCard } from './foodcostReturn';
+import type { CardOpener, FoodcostReturn } from './foodcostReturn';
+import { HandBackProvider, PRICES_OPENER, SETTINGS_OPENER, productOpener, useHandBackState } from './handBack';
 import { ProductPreviewDialog } from './ProductPreviewDialog';
 import styles from './FoodcostSection.module.css';
 
@@ -54,7 +53,7 @@ function FoodcostScreen() {
   const { pathname, search, state } = useLocation();
   const navigationType = useNavigationType();
   // The address as it is written, not React Router's «*»: a product id is split before it is
-  // decoded (foodcostPath.ts). The query says whether a recipe sent us here.
+  // decoded (foodcostPath.ts). A query that used to say a recipe sent us here is a redirect now.
   const resolved = resolveFoodcostPath(pathname.slice(FOODCOST_PATH.length), search);
 
   // ⚠️ THE REDIRECT MUST KEEP THE MEANING OF THE MOVE THAT CAUSED IT (see StocktakeSection): on a
@@ -63,26 +62,20 @@ function FoodcostScreen() {
   if ('redirect' in resolved) {
     return <Navigate to={resolved.redirect} replace state={navigationType === 'POP' ? KEEP_FOCUS : state} />;
   }
-  return <FoodcostLayout view={resolved.view} origin={resolved.origin} />;
+  return <FoodcostLayout view={resolved.view} />;
 }
 
-function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
+function FoodcostLayout({ view }: { view: ShownView }) {
   const { t } = useT();
   const navigate = useNavigate();
   const { pathname, search, state } = useLocation();
-  // One move of the section is a new pathname OR a new query (the narrowed list and the plain one share a
-  // pathname).
+  // One move of the section is a new pathname OR a new query.
   // ⚠️ The prices sheet writes its filters in the query with a replace: typing is not a move (no scroll reset, no fresh boundary).
   const place = view.kind === 'prices' ? pathname : pathname + search;
   const split = useMediaQuery(SPLIT_QUERY);
   const handBack = useHandBackState();
   const { canManage } = useSession();
   const gearNode = useCallback((node: HTMLButtonElement | null) => { handBack.register(SETTINGS_OPENER, node); }, [handBack]);
-
-  // The narrowed list stays narrowed while a product opened from it is beside it (or its history); a
-  // product the RECIPE opened sits beside the whole list, and so does everything else.
-  const listUsing = view.kind === 'list' || view.kind === 'product' || view.kind === 'history' ? origin.using : null;
-  const backToRecipe = useBackToRecipe(listUsing);
 
   // ⚠️ FOOD COST OWNS THE SCROLL for the moves inside itself (shell/scrollArea.tsx), because its
   // list and its screens are separate addresses: the shell's reset to the top at every address
@@ -101,19 +94,18 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
     // «Suggested prices» is a screen of its own, not a detail beside the list: a product opened from it is one level down (a push), so
     // Back — the card's and the browser's — returns to the sheet with its filters, on the split too.
     if (split && view.kind !== 'list' && view.kind !== 'prices') {
-      void navigate(to, { replace: true, state: { ...(cameFromList(state) ? FROM_LIST : KEEP_FOCUS), ...(cameFromPrices(state) ? FROM_PRICES : {}), ...keepDepth(state), ...extra } });
+      void navigate(to, { replace: true, state: { ...(cameFromList(state) ? FROM_LIST : KEEP_FOCUS), ...(cameFromPrices(state) ? FROM_PRICES : {}), ...extra } });
     } else {
       // On a phone the list is hidden behind what opens, and the page shrinks to it: the place in
       // the list is written down now, while the list is what is on screen.
       if (!split && view.kind === 'list') listTop.current = scrollArea()?.scrollTop ?? null;
       if (view.kind === 'prices') pricesTop.current = scrollArea()?.scrollTop ?? null;
-      void navigate(to, { state: { ...FROM_LIST, ...pushDepth(state), ...extra } });
+      void navigate(to, { state: { ...FROM_LIST, ...extra } });
     }
   };
   const goToProduct = (id: string) => {
     handBack.expect(productOpener(id));
-    // A product picked from a narrowed list keeps the list narrowed; anything else drops the recipe.
-    openScreen(productPath(id, { recipe: null, using: listUsing }));
+    openScreen(productPath(id));
   };
   // ⚠️ ON A PHONE A TAP ON A ROW SHOWS THE PREVIEW FIRST (Federico, 7 Nov 2026), in a dialog whose main button opens the card; from 1000px
   // the card opens beside the list as it always did (the pane IS the preview there). Same breakpoint as the split itself.
@@ -128,7 +120,7 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
     handBack.expect(productOpener(id));
     setPreviewId(id);
   };
-  // «Close»: the row that opened the preview takes the focus again (or «New product» if it is gone), once the dialog has gone —
+  // «Close»: the row that opened the preview takes the focus again (or «Suggested prices» if it is gone), once the dialog has gone —
   // a focus given while the dialog still holds it would be pulled back into it.
   const closed = useRef(false);
   const closePreview = () => {
@@ -141,11 +133,6 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
       handBack.deliver();
     }
   }, [previewing, handBack]);
-  // The kind the list's tab was on travels in the state: the new card is born as a semi-finished one from «Semi-finished».
-  const openNew = (kind: ProductKind) => {
-    handBack.expect(NEW_OPENER);
-    openScreen(newPath, { newKind: kind });
-  };
   const openPrices = () => {
     // ⚠️ A product opened FROM the sheet has the sheet right behind it, filters and all: step back to it, never add or replace an entry
     // (a replace would leave the sheet twice in the history, the second one bare).
@@ -169,16 +156,6 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
     if (view.kind === 'settings') return;
     handBack.expect(SETTINGS_OPENER);
     openScreen(settingsPath);
-  };
-
-  // «Show all»: the page stops being the recipe's. A product open beside stays open.
-  // ⚠️ THE BUTTON PRESSED GOES WITH THE NARROWED BAR, so the focus would drop to <body>: the state carries no KEEP_FOCUS and
-  // the page puts the focus on its heading (Page.tsx), alone or with a product beside.
-  const showAll = () => {
-    const to = view.kind === 'product' ? productPath(view.id)
-      : view.kind === 'history' ? historyPath(view.id)
-        : FOODCOST_PATH;
-    void navigate(to, { replace: true, state: withoutKeepFocus(view.kind === 'list' ? null : state) });
   };
 
   // Where the scroll area goes at every move inside the section. Before the hand-back below, so
@@ -228,6 +205,43 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
     if (detail.current) detail.current.scrollTop = 0;
   }, [place]);
 
+  // ⚠️ BACK FROM THE RICETTARIO (step B2, foodcostReturn.ts): «Edit in Recipes» and «Open the recipe» on a card leave this section, which is unmounted
+  // while the person is there. The place is written down when the button is pressed; this section reads it ONCE, if it opens on that very card,
+  // and the card (ProductRead) asks for the scroll and the focus when it is drawn. Anything written for another address is forgotten.
+  const [comingBack] = useState(() => {
+    const place = carriedCard();
+    return place !== null && view.kind === 'product' && place.id === view.id ? place : null;
+  });
+  const pendingReturn = useRef(comingBack);
+  useEffect(() => { forgetCarriedCard(); }, []);
+  const openerButtons = useRef(new Map<CardOpener, HTMLElement>());
+  const cardReturn = useMemo<FoodcostReturn>(() => ({
+    remember(id, opener) {
+      carryCard({ id, opener, area: scrollArea()?.scrollTop ?? null, detail: detail.current?.scrollTop ?? null, list: listTop.current });
+    },
+    register(opener, node) {
+      if (node) openerButtons.current.set(opener, node);
+      else openerButtons.current.delete(opener);
+    },
+    returningTo: id => pendingReturn.current !== null && pendingReturn.current.id === id,
+    arrived(id) {
+      const place = pendingReturn.current;
+      if (place === null || place.id !== id) return;
+      pendingReturn.current = null;
+      // The shell resets its scroll area at the section's entry, in an effect that may run after this one: the place is put back twice.
+      const restore = () => {
+        const area = scrollArea();
+        if (area !== null && place.area !== null) area.scrollTop = place.area;
+        if (detail.current !== null && place.detail !== null) detail.current.scrollTop = place.detail;
+      };
+      restore();
+      requestAnimationFrame(restore);
+      // The list behind the card on a phone comes back to where it was when the card was opened.
+      listTop.current = place.list;
+      openerButtons.current.get(place.opener)?.focus({ preventScroll: true });
+    },
+  }), [scrollArea]);
+
   // Read to form and back change no address, so the effects above never see them: the product's screen asks for the top itself.
   // On a phone the page scrolls (the shell's area); on the split only the right-hand side does, and the list keeps its place.
   const scrollToTop = () => {
@@ -240,6 +254,7 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
 
   return (
     <HandBackProvider value={handBack}>
+      <FoodcostReturnProvider value={cardReturn}>
       <ScrollTopContext value={scrollToTop}>
       <Page
         title={t('section.foodcost')}
@@ -254,17 +269,13 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
               <FoodcostList
                 openProductId={view.kind === 'product' || view.kind === 'history' ? view.id : null}
                 onOpenProduct={openProduct}
-                onOpenNew={openNew}
                 onOpenPrices={openPrices}
-                using={listUsing}
-                onShowAll={showAll}
-                onBackToRecipe={backToRecipe}
               />
             </PartBoundary>
           </div>
           <div ref={detail} className={styles.detail}>
             <PartBoundary resetKey={place}>
-              <FoodcostDetail view={view} origin={origin} onOpenProduct={openPricedProduct} />
+              <FoodcostDetail view={view} onOpenProduct={openPricedProduct} />
             </PartBoundary>
           </div>
         </div>
@@ -280,6 +291,7 @@ function FoodcostLayout({ view, origin }: { view: ShownView; origin: Origin }) {
         )}
       </Page>
       </ScrollTopContext>
+      </FoodcostReturnProvider>
     </HandBackProvider>
   );
 }

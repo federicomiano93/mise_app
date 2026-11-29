@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { vatGuideFor } from '@mise/shared/vat-guide';
-import { ANCHORED, addAnchor, anchoredSource, editorSource, intoForm } from '../testing/foodcostEditorFixtures';
+import { ANCHORED, anchoredSource, editorSource, intoForm } from '../testing/foodcostEditorFixtures';
 import { LOAD, product } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 

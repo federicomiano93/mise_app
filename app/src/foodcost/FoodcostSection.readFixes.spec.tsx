@@ -1,14 +1,11 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { FROM_RECIPE_LINK } from '@mise/shared/recipe-link';
-import { ANCHORED, ANCHOR_LINE, addAnchor, anchoredSource, editorSource, recipe } from '../testing/foodcostEditorFixtures';
-import { entriesBehind } from '../testing/recipeLinkHelpers';
-import { bareProduct, LOAD, product, split, renderFoodcost } from '../testing/renderFoodcost';
+import { ANCHORED, addAnchor, anchoredSource, editorSource } from '../testing/foodcostEditorFixtures';
+import { LOAD, product } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
-// Four findings of the review of the read-first card (item 25 of docs/mise2-port-owed.md): a saved product keeps the recipe it
-// came from, a refused first save is not «Product deleted.», the scroll starts at the top when read and form switch, and the box
-// opens when the summary goes. Each spec fails without its fix.
+// Findings of the review of the read-first card (item 25 of docs/mise2-port-owed.md): a refused first save is not «Product deleted.»,
+// and the box opens when the summary goes. Each spec fails without its fix.
 
 beforeAll(async () => { await import('./FoodcostSection'); }, 60_000);
 
@@ -19,7 +16,6 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const pencil = () => screen.getByRole('button', { name: 'Edit product' });
 const saveBar = () => screen.getByRole('button', { name: 'Save' });
 const where = (router: { state: { location: { pathname: string; search: string } } }) =>
   router.state.location.pathname + router.state.location.search;
@@ -28,30 +24,6 @@ async function confirmSave(user: { click: (el: Element) => Promise<void> }) {
   const asked = await screen.findByRole('alertdialog', undefined, LOAD);
   await user.click(within(asked).getByRole('button', { name: 'Save' }));
 }
-
-// The history the recipe's button leaves behind: the recipe, then the entry carrying the marker.
-const fromRecipe = () => [
-  '/recipes/dough',
-  { pathname: '/food-cost', search: '?recipe=dough', state: FROM_RECIPE_LINK },
-];
-
-describe('a new product made from a recipe remembers the recipe once saved', () => {
-  it('Save lands on the product with the recipe in its address; Back goes to the recipe in one step', async () => {
-    const { router, user } = renderFoodcost('/food-cost', {
-      entries: fromRecipe(),
-      source: editorSource([product('Tart')], { recipes: [recipe('dough', { name: 'Dough' })] }),
-    });
-    await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
-    await user.click(saveBar());
-    await confirmSave(user);
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
-    expect(where(router)).toBe('/food-cost/product/fake-1?recipe=dough');
-
-    await user.click(screen.getByRole('button', { name: 'Back' }));
-    await waitFor(() => { expect(where(router)).toBe('/recipes/dough'); });
-    expect(await entriesBehind(router)).toBe(0);
-  });
-});
 
 describe('a first save the database refuses', () => {
   const NOT_SAVED = 'Couldn’t save “Cornetto” — check your connection.';
@@ -156,20 +128,6 @@ describe('a first save the database refuses', () => {
     expect(screen.queryByText('Product deleted.')).not.toBeInTheDocument();
   });
 
-  it('a product saved with nothing costed is read only once: New then its row again on the split opens it to its form', async () => {
-    split();
-    const { user } = renderFoodcost('/food-cost', { source: anchoredSource([bareProduct('Bare', { components: [ANCHOR_LINE] }), product('Green', ANCHORED)]) });
-    await user.click(await screen.findByRole('button', { name: /^Bare/ }, LOAD));
-    await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), '!');
-    await user.click(saveBar());
-    await confirmSave(user);
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
-    await user.click(screen.getByRole('button', { name: /New product/ }));
-    await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD);
-    await user.click(screen.getByRole('button', { name: /^Bare!/ }));
-    expect(await screen.findByRole('combobox', { name: 'Name' }, LOAD)).toHaveValue('Bare!');
-  });
-
   it('a product really deleted elsewhere is still announced', async () => {
     const fake = anchoredSource([product('Green', ANCHORED)]);
     const { router } = renderCardEditor('/food-cost/product/Green', { source: fake });
@@ -177,50 +135,6 @@ describe('a first save the database refuses', () => {
     await act(async () => { fake.products.delete('Green'); fake.push(); });
     expect(await screen.findByText('Product deleted.', undefined, LOAD)).toBeInTheDocument();
     await waitFor(() => { expect(where(router)).toBe('/food-cost'); });
-  });
-});
-
-describe('read and form start at the top', () => {
-  const planted = (element: HTMLElement, top: number) => {
-    Object.defineProperty(element, 'scrollTop', { value: top, writable: true });
-    return element;
-  };
-
-  it('on a phone: the pencil, Save and Back to read each put the page at the top', async () => {
-    const { user } = renderFoodcost('/food-cost/product/Green', { source: anchoredSource([product('Green', ANCHORED)]) });
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
-    const main = planted(screen.getByRole('main'), 600);
-
-    await user.click(pencil());
-    await screen.findByRole('combobox', { name: 'Name' }, LOAD);
-    expect(main.scrollTop).toBe(0);
-
-    main.scrollTop = 600;
-    await user.click(screen.getByRole('button', { name: 'Back' }));
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
-    expect(main.scrollTop).toBe(0);
-
-    await user.click(pencil());
-    await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), '!');
-    main.scrollTop = 600;
-    await user.click(saveBar());
-    await confirmSave(user);
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
-    expect(main.scrollTop).toBe(0);
-  });
-
-  it('on the split: the right-hand side goes to the top and the list keeps its place', async () => {
-    split();
-    const { user } = renderFoodcost('/food-cost', { source: anchoredSource([product('Green', ANCHORED), product('Red', ANCHORED)]) });
-    await user.click(await screen.findByRole('button', { name: /^Green/ }, LOAD));
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
-    const detail = planted(screen.getByRole('region', { name: 'Green' }).closest('[data-view] > *') as HTMLElement, 400);
-    const main = planted(screen.getByRole('main'), 900);
-
-    await user.click(pencil());
-    await screen.findByRole('combobox', { name: 'Name' }, LOAD);
-    expect(detail.scrollTop).toBe(0);
-    expect(main.scrollTop).toBe(900);
   });
 });
 
@@ -242,22 +156,5 @@ describe('the summary when the product stops being costed while it is read', () 
     await act(async () => { fake.prices.set('flour', { priceUnit: 'kg', pricePerUnit: 2 }); fake.push(); });
     await screen.findByRole('group', { name: 'Summary per piece' }, LOAD);
     expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-expanded', 'true');
-  });
-});
-
-describe('a product saved with nothing costed is read only once', () => {
-  it('on the split, picking another product and coming back opens it to the form again', async () => {
-    split();
-    const { user } = renderFoodcost('/food-cost', { source: anchoredSource([bareProduct('Bare', { components: [ANCHOR_LINE] }), product('Green', ANCHORED)]) });
-    await user.click(await screen.findByRole('button', { name: /^Bare/ }, LOAD));
-    await user.type(await screen.findByRole('combobox', { name: 'Name' }, LOAD), '!');
-    await user.click(saveBar());
-    await confirmSave(user);
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
-
-    await user.click(screen.getByRole('button', { name: /^Green/ }));
-    await screen.findByRole('region', { name: 'Green' }, LOAD);
-    await user.click(screen.getByRole('button', { name: /^Bare!/ }));
-    expect(await screen.findByRole('combobox', { name: 'Name' }, LOAD)).toHaveValue('Bare!');
   });
 });

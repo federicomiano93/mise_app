@@ -1,26 +1,23 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { useLocation, useNavigationType } from 'react-router';
-import { Plus, Search, Tag } from 'lucide-react';
+import { useNavigate } from 'react-router';
+import { Search, Tag } from 'lucide-react';
 import { isCakeProductId } from '@mise/shared/cake-model';
-import { nameMatches, productsUsingRecipe, semiCardCost, sortByMargin } from '@mise/shared/foodcost-model';
-import type { Product, ProductKind } from '@mise/shared/foodcost-model';
-import { recipesWithoutProducts } from '@mise/shared/from-recipes';
+import { nameMatches, semiCardCost, sortByMargin } from '@mise/shared/foodcost-model';
+import type { ProductKind } from '@mise/shared/foodcost-model';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
 import { useMoney } from '../session/useMoney';
+import { visibleSectionIds } from '../session/visibility';
+import { sectionById } from '../shell/sections';
 import { Button } from '../ui/Button';
 import { CollapsibleGroup } from '../ui/CollapsibleGroup';
-import { FormBar } from '../ui/FormBar';
 import { useCardCategories } from './useCardCategories';
 import { CAKES_GROUP_ID, NO_CATEGORY_KEY, groupRows, grouped, isGroupOpen, kindOf } from './categoriesModel';
 import type { Group } from './categoriesModel';
 import { semiFigures } from './semiWords';
-import { wantsTitleFocus } from './foodcostNav';
-import { FROM_BOOK_OPENER, NEW_OPENER, PRICES_OPENER, useHandBack } from './handBack';
+import { PRICES_OPENER, useHandBack } from './handBack';
 import { useFoodcost } from './FoodcostContext';
-import { FromBookBox } from './FromBookBox';
-import { FromBookDialog } from './FromBookDialog';
 import { ProductRow } from './ProductRow';
 import styles from './FoodcostList.module.css';
 
@@ -51,36 +48,27 @@ function targetOf(key: string, index: number, last: number): number | null {
 type Props = {
   openProductId: string | null;
   onOpenProduct: (id: string) => void;
-  // The kind of card the list is showing: «New product» from «Semi-finished» opens the new card as a semi-finished one.
-  onOpenNew: (kind: ProductKind) => void;
   // «Suggested prices»: the sheet of every finished product's price (its own address, `/food-cost/prices`).
   onOpenPrices: () => void;
-  // The recipe whose products the list is narrowed to (`/food-cost?using=`), or null for the whole list.
-  using: string | null;
-  // «Show all» (the page stops being the recipe's) and Back (to the recipe), for the bar of a narrowed list.
-  onShowAll: () => void;
-  onBackToRecipe: () => void;
 };
 
-// The left column: «New product» over the products, worst food cost first. Settings is the gear beside the page's
+// The left column: «Suggested prices» over the products, worst food cost first. There is no «New product»: a card is made from a recipe, in the
+// Ricettario (step B2). Settings is the gear beside the page's
 // title (FoodcostSection), drawn only for whoever runs the place (`canManage`): it holds a wage figure.
-export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, onOpenPrices, using, onShowAll, onBackToRecipe }: Props) {
+export function FoodcostList({ openProductId, onOpenProduct, onOpenPrices }: Props) {
   const { t } = useT();
-  const { canManage } = useSession();
+  const { location, canManage, role } = useSession();
   const money = useMoney();
   const handBack = useHandBack();
-  const { products, productsLoaded, productsFromServer, recipes, recipesLoaded, recipesFromServer, ingredientsLoaded, tables } = useFoodcost();
+  const { products, productsLoaded, recipesLoaded, ingredientsLoaded, tables } = useFoodcost();
   const categories = useCardCategories();
-  const { state } = useLocation();
-  const navigationType = useNavigationType();
-  const title = useRef<HTMLHeadingElement>(null);
+  const navigate = useNavigate();
   // ⚠️ A ROW IS COSTED FROM THREE STORES: until recipes and prices have answered, a product would read
   // «not priced yet» only because its numbers are still on their way.
   const ready = productsLoaded && recipesLoaded && ingredientsLoaded;
 
   // The same object until a product, a recipe or a price changes: the sort costs every product.
-  const shown = useMemo(() => (using === null ? products : productsUsingRecipe(products, using)), [products, using]);
-  const ranked = useMemo(() => sortByMargin(shown, tables), [shown, tables]);
+  const ranked = useMemo(() => sortByMargin(products, tables), [products, tables]);
 
   // The search over the NAMES (Federico, 7 Nov 2026), applied AFTER the sort so the rows that stay keep the worst-first order. Its text lives
   // here, in a part that stays mounted from one address to the next, so Back from a product finds the same search.
@@ -128,28 +116,6 @@ export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, onOpenPr
     const kind = kindOf(open);
     if (kind !== kindTab) pickKind(kind);
   }, [openProductId, products]);
-  // ⚠️ THE LIST NARROWED TO A RECIPE (`?using=`) STARTS ON «Finished products» if it has any, else on «Semi-finished». Decided once per
-  // narrowing, when the products have arrived; «Show all» leaves the tab where it is.
-  const narrowedHandled = useRef<string | null>(null);
-  useEffect(() => {
-    if (using === null) {
-      narrowedHandled.current = null;
-      return;
-    }
-    if (!ready || narrowedHandled.current === using) return;
-    narrowedHandled.current = using;
-    // ⚠️ AN OPEN CARD OF THE NARROWED LIST DECIDES THE TAB: the effect above chose its kind from the same render's stale tab, and
-    // two choices in one pass would let the later one win. The card's kind is set here again, and the narrowing counts as handled.
-    const open = openProductId === null ? undefined : ranked.find(({ product }) => product.id === openProductId)?.product;
-    if (open) {
-      pickKind(kindOf(open));
-      return;
-    }
-    const hasFinished = ranked.some(({ product }) => kindOf(product) === 'finished');
-    if (!hasFinished && ranked.length > 0) pickKind('semi');
-    else if (hasFinished) pickKind('finished');
-  }, [using, ready, ranked, openProductId]);
-
   // ── Categories (model 4, 20 Nov 2026) ──
   // The list is drawn in groups once the venue has at least one category: the categories in their order, then «Cakes» (every cake's
   // card, display only), then «No category» last, a group with no cards not drawn. With no category the list is flat. ⚠️ EVERY GROUP STARTS CLOSED (his explicit ask) and a tap opens or closes one; the group of the
@@ -193,71 +159,17 @@ export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, onOpenPr
   );
   const tabsShown = ready && ranked.length > 0;
 
-  // The entry's decision lands here by a replace: the narrowed list's title takes the focus (the page
-  // itself keeps it, KEEP_FOCUS). Not on Back to it (a POP): the row that opened a product is owed it.
-  useEffect(() => {
-    if (using !== null && navigationType === 'REPLACE' && wantsTitleFocus(state)) title.current?.focus();
-  }, [using]);
-
-  const recipeName = using === null ? '' : String(recipes[using]?.name ?? '').trim();
-
-  // ⚠️ THE BOX IS NEVER DECIDED ON A LIST THAT HAS NOT ARRIVED (current app b5cf999e): a product's id comes from its recipe and a
-  // save writes the WHOLE document, so a list still empty would offer every recipe. BOTH LISTS MUST HAVE COME FROM THE SERVER:
-  // `productsLoaded` is already true at start-up from the phone's own copy, which is older than the current app's «live» test
-  // (hasLiveProducts / hasLiveRecipes) allows. This also hides the box offline, where Create is certain to fail. Only the people
-  // who run the place see it (they are the ones who may create a product from the book), and not while the list is narrowed to a
-  // recipe. The create itself asks the server again (foodcostStore.createProductsFromRecipes), whatever this count says.
-  const missing = useMemo(
-    () => (canManage && productsFromServer && recipesFromServer && using === null ? recipesWithoutProducts(recipes, products).create.length : 0),
-    [canManage, productsFromServer, recipesFromServer, using, recipes, products],
-  );
-  // The choice screen is a dialog, mounted only while it is open, so its lists are a snapshot taken at the tap.
-  const [choosing, setChoosing] = useState(false);
-  const closing = useRef(false);
-  const openFromBook = () => {
-    handBack.expect(FROM_BOOK_OPENER);
-    setChoosing(true);
-  };
-  // Closed unused: the box's button takes the focus back. After products were made the box goes (the live list brings them in),
-  // so the focus goes to «New product», which is always there.
-  const closeFromBook = (made: boolean) => {
-    if (made) handBack.expect(NEW_OPENER);
-    closing.current = true;
-    setChoosing(false);
-  };
-  useEffect(() => {
-    if (choosing || !closing.current) return;
-    closing.current = false;
-    // After the dialog's own focus restore, which runs on the next frame: the last word is ours.
-    requestAnimationFrame(() => { handBack.deliver(); });
-  }, [choosing, handBack]);
-
-  const newRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(NEW_OPENER, node); }, [handBack]);
+  // «Open Recipes» on the empty list: only for somebody the venue shows the Ricettario to (the sales owner has none).
+  const mayOpenRecipes = useMemo(() => visibleSectionIds(location, canManage, role).has('recipes'), [location, canManage, role]);
   const pricesRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(PRICES_OPENER, node); }, [handBack]);
-  const fromBookRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(FROM_BOOK_OPENER, node); }, [handBack]);
 
   return (
     <div className={styles.column}>
-      {using === null ? null : (
-        <FormBar
-          backLabel={t('ui.back')}
-          onBack={onBackToRecipe}
-          title={recipeName === '' ? t('fc.productsWithThisRecipe') : t('fc.productsWithRecipe', { name: recipeName })}
-          titleRef={title}
-          action={<Button variant="secondary" onPress={onShowAll}>{t('fc.showAll')}</Button>}
-        />
-      )}
       <div className={styles.actions}>
-        <Button ref={newRef} variant="primary" className={styles.add} onPress={() => { onOpenNew(kindTab); }}>
-          <Plus aria-hidden="true" />
-          {t('fc.newProduct')}
+        <Button ref={pricesRef} variant="secondary" className={styles.add} onPress={onOpenPrices}>
+          <Tag aria-hidden="true" />
+          {t('fc.prices.open')}
         </Button>
-        {using === null ? (
-          <Button ref={pricesRef} variant="secondary" className={styles.add} onPress={onOpenPrices}>
-            <Tag aria-hidden="true" />
-            {t('fc.prices.open')}
-          </Button>
-        ) : null}
       </div>
 
       {/* The two lists: finished products and semi-finished cards. Not drawn while there is nothing at all to split. */}
@@ -289,9 +201,6 @@ export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, onOpenPr
         </div>
       ) : null}
 
-      {missing > 0 ? <FromBookBox count={missing} onOpen={openFromBook} buttonRef={fromBookRef} /> : null}
-      {choosing ? <FromBookDialog onClose={closeFromBook} /> : null}
-
       <div
         {...(tabsShown ? { role: 'tabpanel', id: PANEL_ID, 'aria-labelledby': tabId(kindTab) } : {})}
         className={styles.panel}
@@ -316,13 +225,13 @@ export function FoodcostList({ openProductId, onOpenProduct, onOpenNew, onOpenPr
 
         {!ready ? (
           <p className={styles.loading} aria-busy="true">{t('session.loading')}</p>
-        ) : ranked.length === 0 ? (using !== null ? null : (
+        ) : ranked.length === 0 ? (
           <div className={styles.empty}>
             <p className={styles.emptyTitle}>{t('fc.empty.title')}</p>
             <p className={styles.emptySub}>{t('fc.empty.sub')}</p>
-            <Button onPress={() => { onOpenNew(kindTab); }}>{t('fc.empty.action')}</Button>
+            {mayOpenRecipes ? <Button onPress={() => { void navigate(sectionById('recipes').path); }}>{t('fc.empty.action')}</Button> : null}
           </div>
-        )) : ofKind.length === 0 ? (
+        ) : ofKind.length === 0 ? (
           <p className={styles.nothing}>{t(kindTab === 'semi' ? 'fc.empty.semi' : 'fc.empty.finished')}</p>
         ) : found.length === 0 ? null : groups === null ? (
           <ul className={styles.rows}>{found.map(rowOf)}</ul>

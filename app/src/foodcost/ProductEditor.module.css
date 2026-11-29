@@ -37,6 +37,13 @@
   }
 }
 
+/* «Edit in Recipes» and «Open the recipe» on a Food cost card (step B2): two buttons side by side, wrapping on a narrow screen. */
+.bookLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
 /* A cake's own card (read only, Food cost): the band that says so and sends the person to Cakes. */
 .cakeBand {
   display: flex;

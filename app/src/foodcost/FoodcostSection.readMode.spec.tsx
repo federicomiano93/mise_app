@@ -28,10 +28,11 @@ const cardNamed = (name: string) => screen.getByRole('region', { name });
 const rowOf = (scope: HTMLElement, label: string): HTMLElement =>
   within(scope).getByText(label, { selector: 'dt' }).parentElement as HTMLElement;
 
-// `inSection`: the spec reads a card from the list beside it, so it goes through the section.
+// `inSection`: the spec reads a card from the list beside it, so it goes through the section — where a card is read and never has a pencil (step B2).
 async function read(id = 'Green', fake = anchoredSource([product('Green', ANCHORED)]), options = {}, inSection = false) {
   const view = (inSection ? renderFoodcost : renderCardEditor)(`/food-cost/product/${id}`, { source: fake, ...options });
-  await screen.findByRole('button', { name: /^(Edit product|Modifica il prodotto)$/ }, LOAD);
+  if (inSection) await screen.findByRole('heading', { level: 2 }, LOAD);
+  else await screen.findByRole('button', { name: /^(Edit product|Modifica il prodotto)$/ }, LOAD);
   return { ...view, fake };
 }
 
@@ -229,7 +230,7 @@ describe('the read view is text, not a form', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: /^Zero/ }, LOAD));
     await user.click(await screen.findByRole('button', { name: 'Open the card' }, LOAD));
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
+    await screen.findByRole('region', { name: 'Price' }, LOAD);
     expect(rowOf(cardNamed('Price'), 'VAT rate')).toHaveTextContent('0.00%');
     expect(rowOf(cardNamed('Price'), 'Selling price, including VAT (£)')).toHaveTextContent('Not set');
   });
@@ -263,7 +264,7 @@ describe('the read view is text, not a form', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: /^Plain/ }, LOAD));
     await user.click(await screen.findByRole('button', { name: 'Open the card' }, LOAD));
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
+    await screen.findByRole('region', { name: 'Price' }, LOAD);
     expect(cardNamed('Packaging')).toHaveTextContent('Nothing yet');
   });
 
@@ -300,7 +301,7 @@ describe('the read view is text, not a form', () => {
     await user.click(screen.getByRole('button', { name: 'Back' }));
     await user.click(await screen.findByRole('button', { name: /^Plain loaf/ }, LOAD));
     await user.click(await screen.findByRole('button', { name: 'Open the card' }, LOAD));
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
+    await screen.findByRole('region', { name: 'Price' }, LOAD);
     expect(cardNamed('Baking')).toHaveTextContent('No oven loss.');
     expect(within(cardNamed('Baking')).queryByText('Raw dough')).not.toBeInTheDocument();
   });
@@ -383,28 +384,23 @@ describe('the read view follows the stored product', () => {
 });
 
 describe('beside the list, on the tablet', () => {
-  it('a row opens the product to READ next to the list; the pencil edits it there; Save returns to read there', async () => {
+  it('a row opens the product to READ next to the list, and nothing there edits it', async () => {
     split();
     const fake = anchoredSource([product('Green', ANCHORED), product('Red', { ...ANCHORED, sellingPrice: 0.5, vatRate: 0 })]);
     const { router, user } = renderFoodcost('/food-cost', { source: fake });
     await user.click(await screen.findByRole('button', { name: /^Green/ }, LOAD));
-    expect(await screen.findByRole('button', { name: 'Edit product' }, LOAD)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Green' }, LOAD)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/food-cost/product/Green');
     expect(screen.getByRole('button', { name: /^Red/ })).toBeInTheDocument();
-    await user.click(pencil());
-    await user.type(await screen.findByRole('combobox', { name: 'Name' }), '!');
-    await user.click(saveBar());
-    await confirmSave(user);
-    expect(await screen.findByRole('button', { name: 'Edit product' }, LOAD)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/food-cost/product/Green');
-    expect(screen.getByRole('button', { name: /^Green!/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit product' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Name' })).not.toBeInTheDocument();
   });
 
   it('picking another product while the first is in READ simply shows the other one', async () => {
     split();
     const fake = anchoredSource([product('Green', ANCHORED), product('Red', { ...ANCHORED, name: 'Red', sellingPrice: 0.5, vatRate: 0 })]);
     const { router, user } = renderFoodcost('/food-cost/product/Green', { source: fake });
-    await screen.findByRole('button', { name: 'Edit product' }, LOAD);
+    await screen.findByRole('heading', { level: 2, name: 'Green' }, LOAD);
     await user.click(screen.getByRole('button', { name: /^Red/ }));
     expect(await screen.findByRole('heading', { level: 2, name: 'Red' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/food-cost/product/Red');

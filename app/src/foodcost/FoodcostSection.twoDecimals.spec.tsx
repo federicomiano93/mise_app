@@ -20,7 +20,6 @@ afterEach(() => {
 
 // jest-dom and Testing Library normalise a no-break space to a plain one in the text they read, not in the text they are given.
 const ITALY = { lang: 'it', session: { language: 'it', location: { country: 'IT' } } } as const;
-const madeOf = () => screen.getByRole('region', { name: /^(Made of|Composto da)$/ });
 
 describe('a venue in Italy', () => {
   it('writes the list row with two decimals and the comma: «40,00%», «0,20 €», and «< 0,01 €» for a cost under a cent', async () => {

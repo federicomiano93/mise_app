@@ -4,29 +4,24 @@ import { FoodcostPrices } from './FoodcostPrices';
 import { FoodcostSettings } from './FoodcostSettings';
 import { MarginHistory } from './MarginHistory';
 import { ProductEditor } from './ProductEditor';
-import { RecipeEntry } from './RecipeEntry';
-import type { Origin, ShownView } from './foodcostPath';
+import type { ShownView } from './foodcostPath';
 import styles from './FoodcostDetail.module.css';
 
-// The right-hand side of the split — and, on a phone, the whole screen when a product, a new
-// product, a margin history or Settings is open. With nothing chosen it says what to do.
+// The right-hand side of the split — and, on a phone, the whole screen when a product, a margin history or Settings is open. With nothing
+// chosen it says what to do. A product is only ever READ here (step B2): it is edited in the Ricettario.
 //
 // (No `key` on the product: the section keeps one editor from one product to the next on the
 // split, so the focus stays on the row that was pressed — see ProductEditor.)
-export function FoodcostDetail({ view, origin, onOpenProduct }: { view: ShownView; origin: Origin; onOpenProduct: (id: string) => void }) {
+export function FoodcostDetail({ view, onOpenProduct }: { view: ShownView; onOpenProduct: (id: string) => void }) {
   switch (view.kind) {
     case 'prices':
       return <FoodcostPrices onOpenProduct={onOpenProduct} />;
     case 'list':
       return <Prompt />;
-    case 'entry':
-      return <RecipeEntry recipeId={view.recipeId} />;
-    case 'new':
-      return <ProductEditor id={null} origin={origin} />;
     case 'product':
-      return <ProductEditor id={view.id} origin={origin} flagOrphans />;
+      return <ProductEditor id={view.id} viewOnly />;
     case 'history':
-      return <MarginHistory id={view.id} origin={origin} />;
+      return <MarginHistory id={view.id} />;
     case 'settings':
       return <FoodcostSettings />;
   }

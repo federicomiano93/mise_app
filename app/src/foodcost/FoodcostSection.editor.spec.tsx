@@ -3,7 +3,7 @@ import { act, screen, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { costProduct } from '@mise/shared/foodcost-model';
 import { ANCHORED, ANCHOR_LINE, addAnchor, anchoredSource, editorSource, intoForm } from '../testing/foodcostEditorFixtures';
-import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, renderFoodcost, split } from '../testing/renderFoodcost';
+import { bareProduct, EMPLOYEE, LOAD, MANAGER, product, renderFoodcost } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
 
 // The product editor: opening it, the answers at the top, saving, leaving, deleting. The chooser, the
@@ -33,15 +33,14 @@ async function confirmSave(user: UserEvent) {
   await user.click(within(asked).getByRole('button', { name: 'Save' }));
 }
 
-// `inSection`: the spec is about the section around the editor (its list beside it, its page), so it goes through the section.
-async function openProduct(id = 'Green', fake = anchoredSource([product('Green', ANCHORED)]), options = {}, inSection = false) {
-  const view = (inSection ? renderFoodcost : renderCardEditor)(`/food-cost/product/${id}`, { source: fake, ...options });
+async function openProduct(id = 'Green', fake = anchoredSource([product('Green', ANCHORED)]), options = {}) {
+  const view = renderCardEditor(`/food-cost/product/${id}`, { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
 
-async function openNew(fake = anchoredSource([]), options = {}, inSection = false) {
-  const view = (inSection ? renderFoodcost : renderCardEditor)('/food-cost/new', { source: fake, ...options });
+async function openNew(fake = anchoredSource([]), options = {}) {
+  const view = renderCardEditor('/food-cost/new', { source: fake, ...options });
   await intoForm(view.user);
   return { ...view, fake };
 }
@@ -77,7 +76,7 @@ describe('a new product', () => {
     const listen = (event: Event) => { actions.push(String((event as CustomEvent).detail)); };
     window.addEventListener('mise:action', listen);
     try {
-      const { router, user, fake } = await openNew(undefined, {}, true);
+      const { router, user, fake } = await openNew();
       await user.type(nameBox(), '  Cornetto ');
       await addAnchor(user);
       await user.click(saveBar());
@@ -89,7 +88,6 @@ describe('a new product', () => {
       expect(await screen.findByRole('button', { name: 'Edit product' }, LOAD)).toBeInTheDocument();
       expect(screen.getByRole('heading', { level: 2, name: 'Cornetto' })).toBeInTheDocument();
       expect(screen.queryByRole('combobox', { name: 'Name' })).not.toBeInTheDocument();
-      expect(await screen.findByRole('button', { name: /^Cornetto/ }, LOAD)).toBeInTheDocument();
       expect(fake.saved).toHaveLength(1);
       expect(fake.saved[0]).toMatchObject({ kind: 'product', data: { name: 'Cornetto', model: 4 }, snapshot: null });
       expect(actions).toContain('foodcost-saved');
@@ -359,37 +357,6 @@ describe('leaving with changes', () => {
   });
 });
 
-describe('on the tablet\'s split', () => {
-  it('swaps the editor for another product, and asks first when there is typing', async () => {
-    split();
-    const fake = anchoredSource([product('Green', { ...ANCHORED, name: 'Green' }), product('Red', { ...ANCHORED, name: 'Red', sellingPrice: 0.5, vatRate: 0 })]);
-    const { router, user } = renderFoodcost('/food-cost/product/Green', { source: fake });
-    await intoForm(user);
-    expect(nameBox()).toHaveValue('Green');
-
-    // Untouched: no question, the screen follows the address — to the other product's READ view.
-    await user.click(screen.getByRole('button', { name: /^Red/ }));
-    expect(await screen.findByRole('heading', { level: 2, name: 'Red' }, LOAD)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/food-cost/product/Red');
-    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: 'Name' })).not.toBeInTheDocument();
-    await intoForm(user);
-
-    // With typing: the question first.
-    await user.type(nameBox(), '!');
-    await user.click(screen.getByRole('button', { name: /^Green/ }));
-    const asked = await question();
-    expect(within(asked).getByText('Discard changes?')).toBeInTheDocument();
-    await user.click(within(asked).getByRole('button', { name: 'Cancel' }));
-    expect(nameBox()).toHaveValue('Red!');
-
-    await user.click(screen.getByRole('button', { name: /^Green/ }));
-    await user.click(within(await question()).getByRole('button', { name: 'Discard' }));
-    expect(await screen.findByRole('heading', { level: 2, name: 'Green' }, LOAD)).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/food-cost/product/Green');
-  });
-});
-
 describe('delete', () => {
   it('is for whoever runs the place only: confirmed, then said, then the list', async () => {
     const { router, user, fake } = await openProduct();
@@ -402,14 +369,6 @@ describe('delete', () => {
     expect(await screen.findByText('Product deleted.')).toBeInTheDocument();
     expect(fake.saved).toEqual([{ kind: 'remove', id: 'Green' }]);
     expect(router.state.location.pathname).toBe('/food-cost');
-  });
-
-  it("hands the focus to «New product» when the deleted product's row is gone", async () => {
-    const { user } = await openProduct(undefined, undefined, {}, true);
-    await user.click(screen.getByRole('button', { name: 'Delete product' }));
-    await user.click(within(await question()).getByRole('button', { name: 'Delete' }));
-    await screen.findByText('Product deleted.');
-    await vi.waitFor(() => { expect(screen.getByRole('button', { name: 'New product' })).toHaveFocus(); });
   });
 
   it('keeps the product when the answer is no', async () => {
@@ -439,12 +398,11 @@ describe('delete', () => {
 
 describe('a product changed or deleted elsewhere', () => {
   it('closes with «Product deleted.» when nobody has typed anything', async () => {
-    const { router, fake } = await openProduct(undefined, undefined, {}, true);
+    const { router, fake } = await openProduct();
     fake.products.delete('Green');
     act(() => { fake.push(); });
     expect(await screen.findByText('Product deleted.')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/food-cost');
-    await vi.waitFor(() => { expect(screen.getByRole('button', { name: 'New product' })).toHaveFocus(); });
   });
 
   it('is kept when there is typing on it', async () => {
@@ -584,7 +542,8 @@ describe('the editor in Italian', () => {
 
 describe('the page', () => {
   it('has one h1, one main, and the product\'s name as its screen\'s title', async () => {
-    await openProduct(undefined, undefined, {}, true);
+    renderFoodcost('/food-cost/product/Green', { source: anchoredSource([product('Green', ANCHORED)]) });
+    await screen.findByRole('heading', { level: 2, name: 'Green' }, LOAD);
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('heading', { level: 2, name: 'Green' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Green' })).toBeInTheDocument();

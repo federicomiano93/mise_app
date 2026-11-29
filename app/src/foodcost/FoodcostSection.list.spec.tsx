@@ -26,7 +26,6 @@ const PRODUCTS = [
 
 const rows = () => within(screen.getByRole('main')).getAllByRole('listitem');
 const rowOf = (name: RegExp) => screen.getByRole('button', { name });
-const newButton = () => screen.getByRole('button', { name: 'New product' });
 
 async function loaded(path = '/food-cost', fake = sourceWith(PRODUCTS), options = {}) {
   const view = renderFoodcost(path, { source: fake, ...options });
@@ -121,18 +120,23 @@ describe('the way into a product', () => {
     expect(await screen.findByRole('heading', { level: 2, name: 'Red' }, LOAD)).toBeInTheDocument();
   });
 
-  it('opens a new product from «New product»', async () => {
-    const { router, user } = await loaded();
-    await user.click(newButton());
-    expect(router.state.location.pathname).toBe('/food-cost/new');
-    expect(await screen.findByRole('heading', { level: 2, name: 'New product' }, LOAD)).toBeInTheDocument();
+  it('steps back to the list with the focus on the row that opened the card', async () => {
+    const { user } = await loaded();
+    await user.click(rowOf(/^Red/));
+    await user.click(await screen.findByRole('button', { name: 'Open the card' }, LOAD));
+    await user.click(await screen.findByRole('button', { name: 'Back' }, LOAD));
+    expect(rowOf(/^Red/)).toHaveFocus();
   });
 
-  it('steps back to the list with the focus on the button that opened the screen', async () => {
-    const { user } = await loaded();
-    await user.click(newButton());
-    await user.click(await screen.findByRole('button', { name: 'Back' }, LOAD));
-    expect(newButton()).toHaveFocus();
+  it('steps back to «Suggested prices» when the row that opened the card is gone', async () => {
+    const fake = sourceWith(PRODUCTS);
+    const { user } = await loaded('/food-cost', fake);
+    await user.click(rowOf(/^Red/));
+    await user.click(await screen.findByRole('button', { name: 'Open the card' }, LOAD));
+    await screen.findByRole('heading', { level: 2, name: 'Red' }, LOAD);
+    await act(async () => { fake.products.delete('Red'); fake.push(); });
+    await screen.findByText('Product deleted.', undefined, LOAD);
+    await vi.waitFor(() => { expect(screen.getByRole('button', { name: 'Suggested prices' })).toHaveFocus(); });
   });
 
   it('replaces what is open, instead of piling it up, when another product is picked beside the list', async () => {
@@ -152,24 +156,6 @@ describe('the way into a product', () => {
   });
 });
 
-describe('when there are no products', () => {
-  it('says so, says what a product is, and offers to add one', async () => {
-    const { router, user } = renderFoodcost('/food-cost', { source: sourceWith([]) });
-    expect(await screen.findByText('No products yet', undefined, LOAD)).toBeInTheDocument();
-    expect(screen.getByText('Add one to see what it costs to make and what it earns.')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: 'Add a product' }));
-    expect(router.state.location.pathname).toBe('/food-cost/new');
-  });
-
-  it('puts the focus back on «New product» when Back leaves the new product opened from there', async () => {
-    const { user } = renderFoodcost('/food-cost', { source: sourceWith([]) });
-    await user.click(await screen.findByRole('button', { name: 'Add a product' }, LOAD));
-    await user.click(await screen.findByRole('button', { name: 'Back' }, LOAD));
-    expect(newButton()).toHaveFocus();
-  });
-});
-
 describe('the prompt beside the list', () => {
   it('invites a tap on a product while nothing is chosen', async () => {
     split();
@@ -180,10 +166,10 @@ describe('the prompt beside the list', () => {
 
   // A prompt to tap a product, beside a list that says there are none, would send somebody looking
   // for what is not there.
-  it('is not drawn beside «No products yet»', async () => {
+  it('is not drawn beside «No cards yet»', async () => {
     split();
     renderFoodcost('/food-cost', { source: sourceWith([]) });
-    await screen.findByText('No products yet', undefined, LOAD);
+    await screen.findByText('No cards yet', undefined, LOAD);
     expect(screen.queryByText('Choose a product')).not.toBeInTheDocument();
   });
 });
@@ -209,7 +195,7 @@ describe('the list in Italian', () => {
     expect(row).toHaveTextContent(/0,30\s€ di margine/);
     expect(row).toHaveTextContent('40,00%');
     expect(screen.getByRole('button', { name: /^Prodotto senza nome/ })).toHaveTextContent('Aggiungi almeno una ricetta o un ingrediente a questo prodotto');
-    expect(screen.getByRole('button', { name: 'Nuovo prodotto' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Prezzi consigliati' })).toBeInTheDocument();
   });
 
   it('writes the food cost in the venue layout: the comma of an Italian venue', async () => {

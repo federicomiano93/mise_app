@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
+import { cameFromFoodcostCard } from '@mise/shared/recipe-link';
 import { KEEP_FOCUS } from '../shell/Page';
 import { useT } from '../i18n/useT';
 import { FormBar } from '../ui/FormBar';
@@ -31,8 +32,9 @@ import styles from './RecipesDetail.module.css';
 //
 // (No `key` on the recipe screen here: the section keeps one screen from one recipe to the next on
 // the split, so the focus stays on the row that was pressed.)
-// Back is the browser's Back when the entry behind is the list OR the recipe whose gap opened this one.
-const cameFromListOrGap = (state: unknown): boolean => cameFromList(state) || cameFromGap(state);
+// Back is the browser's Back when the entry behind is the list, the recipe whose gap opened this one, OR the Food cost card whose «Open the
+// recipe» opened it (step B2: Back returns to THAT card).
+const cameFromListOrGap = (state: unknown): boolean => cameFromList(state) || cameFromGap(state) || cameFromFoodcostCard(state);
 
 export function RecipesDetail({ view, onOpenFromSheet, onOpenFromHaccp, onOpenFromIngredients }: {
   view: ShownView;
@@ -200,7 +202,8 @@ function RecipeScreen({ id, label }: { id: string; label: boolean }) {
   // A sub-recipe opened from a gap of its parent's allergen card goes back to that parent, not to a list row: the parent is owed the
   // focus on its gap row (recipeReturn.ts), and what the list was owed when the parent opened stays owed.
   const leave = useLeave(RECIPES_PATH, () => {
-    if (cameFromGap(state)) return;
+    // The Food cost card that opened this recipe is owed the focus, not a row of the list (foodcost/foodcostReturn.ts).
+    if (cameFromGap(state) || cameFromFoodcostCard(state)) return;
     handBack.expect(fromBook ?? (cameFromSheet(state) ? sheetOpener(id) : recipeOpener(id)));
   }, cameFromListOrGap);
   // The label steps up ONE level, to its recipe (the browser's Back when the recipe is the entry behind it).
@@ -232,7 +235,7 @@ function RecipeScreen({ id, label }: { id: string; label: boolean }) {
     if (!shown) return;
     // Back from the label: the card has put the focus on «Make a label», where the person left (recipeReturn.ts).
     if (!label && recipeReturn.wasDelivered()) return;
-    if (label ? cameFromRecipe(state) && navigationType !== 'POP' : cameFromList(state)) title.current?.focus();
+    if (label ? cameFromRecipe(state) && navigationType !== 'POP' : cameFromList(state) || cameFromFoodcostCard(state)) title.current?.focus();
   }, [shown]);
   // A sub-recipe opened from a gap replaces the recipe on THIS same screen (the effect above ran once, for the first), so its title takes
   // the focus here. Not on Back (POP): the parent's gap row is owed it.

@@ -4,7 +4,6 @@ import type { RouteObject } from 'react-router';
 import { useT } from '../i18n/useT';
 import { FoodcostProvider, useFoodcostStore } from '../foodcost/FoodcostContext';
 import { messageText } from '../foodcost/foodcostMessages';
-import { NO_ORIGIN } from '../foodcost/foodcostPath';
 import { ScrollTopContext } from '../foodcost/foodcostNav';
 import { HandBackProvider, useHandBackState } from '../foodcost/handBack';
 import { MarginHistory } from '../foodcost/MarginHistory';
@@ -57,12 +56,12 @@ function Frame() {
 function Screen() {
   const { pathname } = useLocation();
   const rest = pathname.replace(/^\/food-cost\/?/, '');
-  if (rest === 'new') return <ProductEditor id={null} origin={NO_ORIGIN} />;
+  if (rest === 'new') return <ProductEditor id={null} />;
   const match = /^product\/([^/]+)(\/history)?$/.exec(rest);
   if (match === null) return <p>Food cost landing</p>;
   let id: string;
   try { id = decodeURIComponent(match[1] ?? ''); } catch { return <p>Food cost landing</p>; }
-  return match[2] === undefined ? <ProductEditor id={id} origin={NO_ORIGIN} /> : <MarginHistory id={id} origin={NO_ORIGIN} />;
+  return match[2] === undefined ? <ProductEditor id={id} /> : <MarginHistory id={id} />;
 }
 
 export const cardEditorRoutes: RouteObject[] = [{ element: <Frame />, children: [{ path: '*', element: <Screen /> }] }];

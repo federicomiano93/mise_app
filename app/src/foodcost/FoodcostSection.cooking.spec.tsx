@@ -1,10 +1,10 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
-import { FROM_RECIPE_LINK } from '@mise/shared/recipe-link';
 import { ANCHOR_LINE, anchoredSource, editorSource, halfPricedRecipe, intoForm, recipe } from '../testing/foodcostEditorFixtures';
-import { LOAD, product, renderFoodcost } from '../testing/renderFoodcost';
+import { LOAD, product } from '../testing/renderFoodcost';
 import { renderCardEditor } from '../testing/renderCardEditor';
+import { recipe as bookRecipe, renderRecipes, sourceWith as bookWith } from '../testing/renderRecipes';
 
 // Step 2b: the product's own «Cottura» boxes (Federico, 10 Nov 2026: «il calo è del prodotto»). The raw box follows the lines' total
 // until a weight is typed apart; the cooked box empty is «no loss»; a heavier cooked weight is kept, in red, and never blocks Save;
@@ -379,14 +379,17 @@ describe('in Italian', () => {
 });
 
 describe('a recipe that loses weight, on a product nobody has weighed', () => {
+  // A new card made from the recipe, in the Ricettario's Food cost sheet (step B2: Food cost makes no card of its own).
   const fromRecipe = () => [
     '/recipes/Dough',
-    { pathname: '/food-cost', search: '?recipe=Dough', state: FROM_RECIPE_LINK },
+    { pathname: '/recipes/Dough/cost/new', state: { keepFocus: true, fromRecipe: true, costDraft: true } },
   ];
 
   it('(w) a NEW product from it says so, shows no loss, and typing the cooked weight replaces the hint with the loss', async () => {
-    const { user } = renderFoodcost('/food-cost', { entries: fromRecipe(), source: editorSource([], { recipes: [LOSSY] }) });
-    await screen.findByRole('combobox', { name: 'Name' }, LOAD);
+    const { user } = renderRecipes('/recipes/Dough', {
+      entries: fromRecipe(), source: bookWith([bookRecipe('Dough', { name: 'Dough' })]), data: { foodcost: () => editorSource([], { recipes: [LOSSY] }) },
+    });
+    await screen.findByRole('textbox', { name: 'Cooked dough' }, LOAD);
     // Nothing pre-filled: no kilos, no cooked weight.
     expect(cookedBox()).toHaveValue('');
     expect(within(notes()).getByText('Dough loses 10.00% in the oven: weigh the cooked dough.')).toBeInTheDocument();

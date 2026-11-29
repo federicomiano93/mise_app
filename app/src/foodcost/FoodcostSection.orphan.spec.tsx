@@ -7,7 +7,7 @@ import { renderCardEditor } from '../testing/renderCardEditor';
 
 // Step B2 (29 Nov 2026): a card needs a recipe line (Save refuses one with none), and a card with no recipe left is an ORPHAN — read-only in Food
 // cost, saying «No recipe», with «Delete» for whoever runs the place. (Only the FORM refuses a card with no lines: the store takes one — Cakes and
-// «Cards from the recipe book» write such cards, pinned in foodcostStore.spec.ts and FoodcostSection.fromBook.spec.tsx.)
+// «Cards from the recipe book» write such cards (the store method Cakes uses), pinned in foodcostStore.spec.ts.)
 
 beforeAll(async () => { await import('./FoodcostSection'); }, 60_000);
 beforeEach(() => { window.localStorage.clear(); });
@@ -117,18 +117,20 @@ describe('an orphan in Food cost', () => {
     expect(screen.getByRole('button', { name: 'Elimina prodotto' })).toBeInTheDocument();
   });
 
-  it('a card whose recipe exists is not an orphan: it keeps its pencil', async () => {
+  it('a card whose recipe exists is not an orphan: no «No recipe», and no Delete either (Food cost is view-only)', async () => {
     const fake = editorSource([product('hand', { name: 'Hand', components: madeWith('r1') })], { recipes: [recipe('r1', { name: 'Dough' })] });
     renderFoodcost('/food-cost/product/hand', { source: fake });
-    expect(await screen.findByRole('button', { name: PENCIL }, LOAD)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Hand' }, LOAD)).toBeInTheDocument();
     expect(screen.queryByText('No recipe')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete product' })).not.toBeInTheDocument();
   });
 
-  it('a recipe-<id> card with no line, whose recipe exists, is not an orphan: it opens to its form (name from the recipe)', async () => {
+  it('a recipe-<id> card with no line, whose recipe exists, is not an orphan: it reads, never opens a form, and sends to its recipe', async () => {
     const fake = editorSource([bareProduct('recipe-r1', { name: 'Dough' })], { recipes: [recipe('r1', { name: 'Dough' })] });
-    const { user } = renderFoodcost('/food-cost/product/recipe-r1', { source: fake });
-    await intoForm(user);
+    renderFoodcost('/food-cost/product/recipe-r1', { source: fake });
+    expect(await screen.findByRole('button', { name: 'Edit in Recipes' }, LOAD)).toBeInTheDocument();
     expect(screen.queryByText('No recipe')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Name' })).not.toBeInTheDocument();
   });
 
   it('a cake’s own card is never an orphan: its read view, with its link to Cakes', async () => {

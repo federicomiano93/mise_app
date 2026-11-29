@@ -40,7 +40,7 @@ const headers = () => screen.getAllByRole('button', { expanded: false }).map(but
 
 async function listed(fake = sourceOf(), firstGroup: RegExp = /^Dolci/) {
   const view = renderFoodcost('/food-cost', { source: fake });
-  await screen.findByRole('button', { name: 'New product' }, LOAD);
+  await screen.findByRole('button', { name: 'Suggested prices' }, LOAD);
   await screen.findByRole('button', { name: firstGroup }, LOAD);
   return { ...view, fake };
 }
