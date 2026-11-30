@@ -574,7 +574,7 @@ describe.each([
 describe('shared/ allergen-match: the tree-nut family in the traces part', () => {
   const read = (text: string) => portedMatch.readPackIngredients(text);
 
-  test.each(['frutta a guscio', 'FRUTTA SECCA A GUSCIO', 'tree nuts', 'tree nut', 'nuts'])('«%s» in the traces part proposes the family trace', (word) => {
+  test.each(['frutta a guscio', 'FRUTTA SECCA A GUSCIO', 'frutti a guscio', 'altri frutti a guscio', 'tree nuts', 'tree nut', 'nuts'])('«%s» in the traces part proposes the family trace', (word) => {
     const out = read(`Zucchero, sale. Può contenere tracce di sesamo e ${word}.`);
     expect(out.mayContain).toStrictEqual(['nuts-unspecified', 'sesame']);
     expect(out.allergens).toStrictEqual([]);
@@ -595,10 +595,30 @@ describe('shared/ allergen-match: the tree-nut family in the traces part', () =>
     expect(out.questions.map(q => q.phrase)).toStrictEqual(['frutta a guscio']);
   });
 
-  test('a specific nut named in the same traces part is the answer: no family trace, the question stays', () => {
-    const out = read('Zucchero. Può contenere tracce di nocciole e frutta a guscio.');
-    expect(out.mayContain).toStrictEqual(['nuts-hazelnut']);
-    expect(out.questions.map(q => q.phrase)).toStrictEqual(['frutta a guscio']);
+  test('⚠️ a specific nut named in the same traces part does NOT replace the family: both are proposed, nothing is asked (over-warning accepted)', () => {
+    const out = read('Zucchero. Può contenere tracce di nocciole e altra frutta a guscio.');
+    expect(out.mayContain).toStrictEqual(['nuts-hazelnut', 'nuts-unspecified']);
+    expect(out.questions).toStrictEqual([]);
+    const listed = read('Zucchero. Può contenere frutta a guscio (mandorle, nocciole).');
+    expect(listed.mayContain).toStrictEqual(['nuts-almond', 'nuts-hazelnut', 'nuts-unspecified']);
+    expect(listed.questions).toStrictEqual([]);
+  });
+
+  test('the plural «frutti a guscio»: traces tick the family, the composition stays the question', () => {
+    expect(read('Zucchero. Può contenere tracce di altri frutti a guscio.').mayContain).toStrictEqual(['nuts-unspecified']);
+    expect(read('Latte e altri frutti a guscio, zucchero.').questions.map(q => q.phrase)).toStrictEqual(['frutti a guscio']);
+    const both = read('Zucchero. Può contenere tracce di latte e altri frutti a guscio.');
+    expect(both.mayContain).toStrictEqual(['nuts-unspecified', 'milk']);
+    expect(both.questions).toStrictEqual([]);
+  });
+
+  test('⚠️ «monkey nuts», «ground nut(s)» are peanuts, never the tree-nut family', () => {
+    for (const word of ['monkey nuts', 'monkey nut', 'ground nuts', 'ground nut']) {
+      const out = read(`May contain traces of ${word}.`);
+      expect(out.mayContain, word).toStrictEqual(['peanuts']);
+      expect(out.questions, word).toStrictEqual([]);
+    }
+    expect(read('Monkey nuts, sugar.').allergens).toStrictEqual(['peanuts']);
   });
 
   test('a nut named in the COMPOSITION does not stop the family trace', () => {

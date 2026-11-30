@@ -35,7 +35,7 @@ describe('allergen-terms: the port is the original, word for word', () => {
     expect(Object.keys(legacy).sort()).toStrictEqual(['AMBIGUOUS', 'NEGATIVE_PHRASES', 'REMAPS', 'TERMS', 'TRACES_MARKERS']);
   });
 
-  test.each(['NEGATIVE_PHRASES', 'REMAPS', 'AMBIGUOUS', 'TRACES_MARKERS'] as const)('%s deep-equals the original', (name) => {
+  test.each(['NEGATIVE_PHRASES', 'TRACES_MARKERS'] as const)('%s deep-equals the original', (name) => {
     expect(ported[name]).toStrictEqual(legacy[name]);
   });
 
@@ -46,6 +46,21 @@ describe('allergen-terms: the port is the original, word for word', () => {
       const theirs = legacy.TERMS[code]!;
       expect(withoutAdded(code, 'en', mine.en), `${code} en`).toStrictEqual(theirs.en);
       expect(withoutAdded(code, 'it', mine.it), `${code} it`).toStrictEqual(theirs.it);
+    }
+  });
+
+  // ⚠️ THE SECOND PLANNED DIFFERENCE (30 Nov 2026, the tree-nut family): the plural category word, and the peanut spellings that would
+  // otherwise read as the family. Exactly these, nothing else.
+  const ADDED_REMAPS = ['monkey nuts', 'ground nut', 'ground nuts'];
+  const ADDED_AMBIGUOUS = ['frutti a guscio'];
+
+  test('REMAPS and AMBIGUOUS are the original plus exactly the 30 Nov 2026 words, in the original’s order', () => {
+    expect(ported.REMAPS.filter(r => !ADDED_REMAPS.includes(r.phrase))).toStrictEqual(legacy.REMAPS);
+    expect(ported.AMBIGUOUS.filter(a => !ADDED_AMBIGUOUS.includes(a.phrase))).toStrictEqual(legacy.AMBIGUOUS);
+    expect(ported.REMAPS.filter(r => ADDED_REMAPS.includes(r.phrase))).toStrictEqual(ADDED_REMAPS.map(phrase => ({ phrase, code: 'peanuts' })));
+    expect(ported.AMBIGUOUS.filter(a => ADDED_AMBIGUOUS.includes(a.phrase))).toStrictEqual([{ phrase: 'frutti a guscio', kind: 'category', could: [] }]);
+    for (const phrase of [...ADDED_REMAPS, ...ADDED_AMBIGUOUS]) {
+      expect(JSON.stringify(legacy.REMAPS) + JSON.stringify(legacy.AMBIGUOUS), phrase).not.toContain(`"${phrase}"`);
     }
   });
 

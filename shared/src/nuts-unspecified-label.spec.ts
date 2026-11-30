@@ -47,6 +47,14 @@ describe('the tree-nut family in the recipe roll-up', () => {
     expect(out.mayContain).toStrictEqual(['nuts-almond', FAMILY, 'sesame']);
   });
 
+  test('a family code stored by hand under «contains» still reaches the label as a trace', () => {
+    const t = tables();
+    t.ingredients.HAND = { name: 'Hand edited', allergens: [FAMILY], mayContain: [], allergensCheckedAt: STAMP };
+    const out = recipeAllergens(recipeOf(row('HAND', 'Hand edited')), t);
+    expect(out.allergens).toStrictEqual([]);
+    expect(out.mayContain).toStrictEqual([FAMILY]);
+  });
+
   test('an ingredient nobody has checked contributes nothing, the family included (the three states are unchanged)', () => {
     const out = recipeAllergens(recipeOf(row('UNCHECKED', 'Mystery')), tables());
     expect(out.complete).toBe(false);

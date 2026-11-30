@@ -154,6 +154,16 @@ export function isTracesOnly(code: unknown): boolean {
   return TRACES_ONLY.has(code);
 }
 
+// The two lists of ONE stored ingredient, normalised together.
+// ⚠️ A TRACES-ONLY CODE FOUND IN `allergens` (a hand edit, a script) IS MOVED TO `mayContain`, NOT DROPPED: the person or script that wrote it
+// meant a warning, and silently losing it is the dangerous direction. Everything else reads exactly as normalizeAllergens /
+// normalizeMayContain read it. Every place that reads a stored document's two lists asks this, never the two functions separately.
+export function normalizeStoredLists(allergens: unknown, mayContain: unknown): { allergens: AllergenCode[]; mayContain: AllergenCode[] } {
+  const movedTraces = canonicalCodes(allergens).filter(code => TRACES_ONLY.has(code));
+  const may: unknown[] = [...(Array.isArray(mayContain) ? mayContain as unknown[] : []), ...movedTraces];
+  return { allergens: normalizeAllergens(allergens), mayContain: canonicalCodes(may) };
+}
+
 // ── What state is this ingredient's allergen information in? ─────────────────
 
 // The fields of an ingredient document (`ingredients/{id}`) this file reads, each as
@@ -299,8 +309,7 @@ export interface AllergenFieldsInput {
 export function buildAllergenFields(
   { allergens, mayContain, checkedAt: stamp, nutrition, packIngredients }: AllergenFieldsInput,
 ): AllergenFields {
-  const clean = normalizeAllergens(allergens);
-  const may = normalizeMayContain(mayContain);
+  const { allergens: clean, mayContain: may } = normalizeStoredLists(allergens, mayContain);
   return {
     allergens: clean,
     // "May contain" for something the ingredient already CONTAINS is noise on a

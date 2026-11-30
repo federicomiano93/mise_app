@@ -310,7 +310,7 @@ export function splitTraces(text: unknown): { composition: string; traces: strin
 
 // The words that name the whole tree-nut family without naming a nut (the 'category' entries of AMBIGUOUS). Local to this file on
 // purpose: allergen-terms.ts is pinned word for word to the rollback copy.
-const NUT_FAMILY_WORDS: ReadonlySet<string> = new Set(['frutta a guscio', 'frutta secca a guscio', 'tree nuts', 'tree nut', 'nuts', 'nut']);
+const NUT_FAMILY_WORDS: ReadonlySet<string> = new Set(['frutta a guscio', 'frutta secca a guscio', 'frutti a guscio', 'tree nuts', 'tree nut', 'nuts', 'nut']);
 
 export interface PackMatch {
   code: string;
@@ -348,12 +348,14 @@ export function readPackIngredients(text: unknown): PackReading {
   // ⚠️ THE FAMILY IN THE TRACES PART IS A TRACE, NOT A QUESTION (30 Nov 2026). «Può contenere tracce di FRUTTA A GUSCIO» is a
   // precautionary statement that names no nut; it used to be raised as a question and ticked nothing, so the label dropped the
   // warning. Now it pre-ticks `nuts-unspecified` in «may contain» (never in «contains»: the same words in the COMPOSITION stay
-  // the question). Unless the same traces part also NAMES a nut: then the specific nut is the answer and the question stays as it was.
-  const traceNamesANut = trace.hits.some(hit => hit.code.startsWith('nuts-'));
+  // the question).
+  // ⚠️ ALWAYS, EVEN WHEN THE SAME TRACES PART ALSO NAMES A NUT («tracce di nocciole e altra frutta a guscio», «frutta a guscio
+  // (mandorle, nocciole)»): the family word may cover more than the nuts listed, and dropping it is the dangerous direction. The
+  // over-warning (the nut AND the family) is accepted on purpose; nothing is merged or replaced.
   const traceHits = [...trace.hits];
   const traceQuestions: typeof trace.questions = [];
   for (const question of trace.questions) {
-    if (question.kind === 'category' && NUT_FAMILY_WORDS.has(question.phrase) && !traceNamesANut) {
+    if (question.kind === 'category' && NUT_FAMILY_WORDS.has(question.phrase)) {
       traceHits.push({ code: 'nuts-unspecified', phrase: question.phrase, start: question.start, end: question.end, from: question.from, to: question.to });
     } else {
       traceQuestions.push(question);
@@ -366,8 +368,6 @@ export function readPackIngredients(text: unknown): PackReading {
   // saved, so the screen never ticks a box that the save then drops.
   const mayContain = normalizeMayContain(traceHits.map(h => h.code))
     .filter(code => !allergens.includes(code));
-
-
 
   return {
     allergens,

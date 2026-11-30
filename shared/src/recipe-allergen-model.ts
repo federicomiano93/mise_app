@@ -42,7 +42,7 @@ import { ingredientDisplayName } from './ingredient-name';
 import { unitOf, ingredientGrams, linkOf } from './catalogue-model';
 import type { CatalogueUnit } from './catalogue-model';
 import { MAX_RECIPE_DEPTH } from './recipe-cost-model';
-import { normalizeAllergens, normalizeMayContain, isDeclared } from './allergen-model';
+import { normalizeStoredLists, isDeclared } from './allergen-model';
 import type { AllergenCode } from './allergen-model';
 
 // Why a row could not be accounted for. The order is the order they are TESTED
@@ -132,11 +132,9 @@ function readRow(row: unknown, { ingredients }: RecipeAllergenTables, resolveRec
   // reads the verification stamp rather than the emptiness of a list.
   if (!isDeclared(ingredient)) return { reason: 'not-declared' };
 
-  return {
-    allergens: normalizeAllergens(ingredient.allergens),
-    mayContain: normalizeMayContain(ingredient.mayContain),
-    reason: null,
-  };
+  // The two lists together: a traces-only code stored under «contains» by hand is read as a trace, never dropped.
+  const lists = normalizeStoredLists(ingredient.allergens, ingredient.mayContain);
+  return { allergens: lists.allergens, mayContain: lists.mayContain, reason: null };
 }
 
 // What a recipe contains.

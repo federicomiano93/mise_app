@@ -14,7 +14,7 @@
 // saved. When the recipe changes, today's automatic line no longer matches it and the screen says so — the owner's text is
 // never silently kept as if it still described the recipe.
 
-import { isDeclared, normalizeAllergens, normalizeMayContain } from './allergen-model';
+import { isDeclared, normalizeStoredLists } from './allergen-model';
 import type { AllergenCode } from './allergen-model';
 import { runsOf } from './label-text-check';
 import type { TextRun } from './label-text-check';
@@ -131,8 +131,9 @@ export function anywayAllergens(recipe: unknown, tables: RecipeLabelTables = {},
   for (const item of flattenIngredients(recipe, tables, 1, startDepth)) {
     const ingredient = lookupIn(tables.ingredients, item.id) as { allergens?: unknown; mayContain?: unknown } | null;
     if (ingredient === null || !isDeclared(ingredient)) continue;
-    normalizeAllergens(ingredient.allergens).forEach(code => found.add(code));
-    normalizeMayContain(ingredient.mayContain).forEach(code => traces.add(code));
+    const lists = normalizeStoredLists(ingredient.allergens, ingredient.mayContain);
+    lists.allergens.forEach(code => found.add(code));
+    lists.mayContain.forEach(code => traces.add(code));
   }
   for (const code of found) traces.delete(code);
   return { allergens: [...found].sort((a, b) => a.localeCompare(b)), mayContain: [...traces].sort((a, b) => a.localeCompare(b)), unnamed };
@@ -150,10 +151,11 @@ export function buildLabelAnyway(recipe: unknown, tables: RecipeLabelTables = {}
   const ingredients: LabelIngredient[] = items.map(item => {
     const ingredient = lookupIn(tables.ingredients, item.id) as { allergens?: unknown; mayContain?: unknown } | null;
     const checked = ingredient !== null && isDeclared(ingredient) ? ingredient : null;
-    const own = checked === null ? [] : normalizeAllergens(checked.allergens);
-    if (checked !== null) {
+    const lists = checked === null ? null : normalizeStoredLists(checked.allergens, checked.mayContain);
+    const own = lists === null ? [] : lists.allergens;
+    if (lists !== null) {
       own.forEach(code => found.add(code));
-      normalizeMayContain(checked.mayContain).forEach(code => traces.add(code));
+      lists.mayContain.forEach(code => traces.add(code));
     }
     return { id: item.id, name: item.name, grams: Math.round(item.grams * 10) / 10, allergens: own, emphasise: own.length > 0 };
   });
