@@ -10,8 +10,10 @@ import type { Country, OutputLanguage } from '@mise/shared/market';
 import { buildJob, printerPresence } from '@mise/shared/print-queue-model';
 import { roadsFor, whyNoRoad } from '@mise/shared/print-roads';
 import type { RoadContext } from '@mise/shared/print-roads';
-import { buildLabel, declarationText, LABEL_SHOWS } from '@mise/shared/recipe-label-model';
-import type { LabelShows, RecipeLabelTables } from '@mise/shared/recipe-label-model';
+import { buildLabelAnyway, storedOverrideOf, withIngredientsOverride } from '@mise/shared/label-override';
+import { checkLabelText } from '@mise/shared/label-text-check';
+import { buildLabel, declarationText, ingredientLine, LABEL_SHOWS } from '@mise/shared/recipe-label-model';
+import type { DraftLabel, LabelShows, RecipeLabelTables } from '@mise/shared/recipe-label-model';
 import { allergensOn } from '@mise/shared/venue-features';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n/useT';
@@ -20,7 +22,11 @@ import { announceAction } from '../telemetry/usage';
 import { copyToClipboard } from '../ui/clipboard';
 import { useSendSheet } from '../ui/SendSheet';
 import { useAllergenTables } from './allergenTables';
+import { useIssueText } from './useIssueText';
 import { LabelCard } from './LabelCard';
+import { LabelCheckCard } from './LabelCheckCard';
+import { LabelOverridePanel } from './LabelOverridePanel';
+import { IncompleteLine, PrintAnywayButton, usePrintAnyway } from './PrintAnyway';
 import { LabelSheet } from './LabelSheet';
 import type { SheetSource } from './LabelSheet';
 import { useLabelFontPreload } from './labelFontPreload';
@@ -102,11 +108,21 @@ export type LabelBodyProps = {
   readonly refusal?: ReactNode | null;
   // Straight under the label card (a cake lists the cards it came from).
   readonly afterCard?: ReactNode;
+  // A RECIPE's label screen (step 1b): its ingredients line can be written by hand («Edit by hand», for a person who runs the place) and
+  // is read from the recipe. A cake's label has no stored fields and is never editable. `onOverrideDirty` tells the screen when the editor
+  // holds a changed copy, so its own Back asks first.
+  readonly editable?: boolean;
+  readonly onOverrideDirty?: (dirty: boolean) => void;
+  // Set by the screen once its Back has asked and been answered «leave»: the editor's blocker then lets the move through.
+  readonly leaving?: { current: boolean };
 };
 
-export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, refusal, afterCard }: LabelBodyProps) {
+// Nothing to tell: the default of a screen that does not care.
+const NO_DIRTY = (): void => undefined;
+
+export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, refusal, afterCard, editable = false, onOverrideDirty = NO_DIRTY, leaving }: LabelBodyProps) {
   const { t } = useT();
-  const { location, locationId, user } = useSession();
+  const { location, locationId, user, canManage } = useSession();
   const store = useRecipesStore();
   const { recipes, ingredients, ingredientsLoaded: ownLoaded, labelConfig, labelConfigKnown, printAgents } = useRecipes();
   const ownTables = useAllergenTables(recipes, ingredients);
@@ -130,6 +146,33 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
 
   const label = useMemo(() => buildLabel(recipe, tables, { shows }), [recipe, tables, shows]);
 
+  // ⚠️ «PRINT ANYWAY» AND THE HAND-WRITTEN LINE (step 1b, 30 Nov 2026) — see PrintAnyway.tsx and label-override.ts. `anywayLabel` is the label
+  // built although some ingredients are not declared (null when it cannot be made at all: nothing has a weight, which is never overridden).
+  const anywayLabel = useMemo(
+    () => (!label.ok && label.reason === 'not-declared' && label.gaps.length > 0 ? buildLabelAnyway(recipe, tables, { shows }) : null),
+    [label, recipe, tables, shows],
+  );
+  const stored = useMemo(() => (editable ? storedOverrideOf(recipe) : null), [editable, recipe]);
+  // The label whose allergens the typed line is held against, whether or not «Print anyway» has been chosen yet.
+  const judged: DraftLabel | null = label.ok ? label : anywayLabel;
+  const check = useMemo(
+    () => (stored !== null && judged !== null && lang !== null
+      ? checkLabelText(stored.text, { lang, declared: judged.allergens, mayContain: judged.mayContain })
+      : null),
+    [stored, judged, lang],
+  );
+  const issueText = useIssueText();
+  const errorTexts = check === null ? [] : check.errors.map(issueText);
+  const reasons = [...(label.ok ? [] : label.gaps.map(gap => gap.label)), ...errorTexts];
+  const anyway = usePrintAnyway({ recipeId: (recipe as { id?: unknown } | null)?.id, recipeName: (recipe as { name?: unknown } | null)?.name, model: 'standard', reasons });
+  // What is drawn: the complete label, or — once chosen — the one built although it is not complete.
+  const shown: DraftLabel | null = label.ok ? label : (anyway.active ? anywayLabel : null);
+  const automaticLine = shown === null ? '' : ingredientLine(shown);
+  const typedLine = stored !== null && shown !== null ? stored.text : null;
+  // ⚠️ ERRORS OF THE TYPED LINE STOP THE PRINTING, as on the image label, until «Print anyway» is chosen.
+  const stopsPrint = check !== null && check.errors.length > 0 && !anyway.active;
+  const checkId = useId();
+
   // ⚠️ THE DATE IS WORKED OUT FROM TODAY, EVERY TIME THIS SCREEN DRAWS. The recipe knows how long the food keeps;
   // only the morning knows when it was made. A date stored on the recipe would be yesterday's the moment somebody
   // came in. And a recipe with no shelf life produces NO date at all, never today's (useByDate refuses a missing
@@ -141,9 +184,11 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   const refused = refusal !== undefined && refusal !== null;
 
   const laid: ResolvedLabel | null = useMemo(() => {
-    if (!label.ok || refused || lang === null || !labelConfigKnown || !allergens || !printable) return null;
-    return resolveLabel(label, profile, { netWeightG, dateText: dateLine }, lang);
-  }, [label, refused, lang, labelConfigKnown, allergens, printable, profile, netWeightG, dateLine]);
+    if (shown === null || refused || lang === null || !labelConfigKnown || !allergens || !printable) return null;
+    const resolved = resolveLabel(shown, profile, { netWeightG, dateText: dateLine }, lang);
+    // The hand-written line takes the place of the automatic ingredients block on the paper and in the printer's code.
+    return resolved.ok && typedLine !== null ? withIngredientsOverride(resolved, typedLine) : resolved;
+  }, [shown, typedLine, refused, lang, labelConfigKnown, allergens, printable, profile, netWeightG, dateLine]);
   const sheet: Laid | null = laid !== null && laid.ok ? laid : null;
   // Everything the fit depends on, as one string: the measurement is taken again when it changes, not on every draw.
   const signature = useMemo(() => JSON.stringify(sheet), [sheet]);
@@ -176,9 +221,15 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     if (note !== null) setNote(null);
   }
 
-  const copyText = (): string => (label.ok && lang !== null ? declarationText(label, lang) : '');
+  // ⚠️ The copied and sent text says what the paper says: with a hand-written line, that line stands where the ingredients were.
+  const copyText = (): string => {
+    if (shown === null || lang === null) return '';
+    const said = typedLine === null ? shown : { ...shown, ingredients: [{ id: 'by-hand', name: typedLine, grams: 0, allergens: [], emphasise: false }] };
+    return declarationText(said, lang);
+  };
 
   const copy = async () => {
+    if (stopsPrint) return;
     const ok = await copyToClipboard(copyText());
     setNote(ok ? 'label.copied' : 'label.copyFailed');
   };
@@ -191,7 +242,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // the page carries on; a host that went with this screen would print a blank page. It is NOT called `.preview-overlay`: that class holds back a
   // compulsory update for as long as it exists in the current app, and the habit is kept.
   const print = () => {
-    if (sheet === null || fit === null || !fit.measured || !fit.fits || roads[0]?.id !== 'os-print') return;
+    if (stopsPrint || sheet === null || fit === null || !fit.measured || !fit.fits || roads[0]?.id !== 'os-print') return;
     openPrintHost(sheet as SheetSource, fit.fontMm, sizeIdFor(profile));
     try {
       window.print();
@@ -230,7 +281,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // The Print button, by the road it is showing. Still needs a measured fit that fits, as the system's dialog does.
   const press = async () => {
     const road = roads[0];
-    if (sheet === null || fit === null || !fit.measured || !fit.fits || road === undefined) return;
+    if (stopsPrint || sheet === null || fit === null || !fit.measured || !fit.fits || road === undefined) return;
     if (road.id === 'os-print') {
       print();
       return;
@@ -295,12 +346,19 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   } else if (refusal !== undefined && refusal !== null) {
     // The caller names what stands in the way in its own words (a cake names cards, not one recipe's rows).
     content = refusal;
-  } else if (!label.ok) {
-    content = blocked(
+  } else if (shown === null) {
+    // `label` is not ok here (shown is the label whenever it is). ⚠️ ONLY THE UNDECLARED INGREDIENTS CAN BE PRINTED ANYWAY, and only
+    // by a person who runs the place: «no ingredients with a weight» (anywayLabel is null then) never is.
+    const sentence = !label.ok && (label.reason === 'no-ingredients' || label.gaps.length === 0)
+      ? t('label.blocked.noWeights')
       // Not declared with no row to name is a recipe with no rows at all: say that, not «0 ingredients…».
-      label.reason === 'no-ingredients' || label.gaps.length === 0
-        ? t('label.blocked.noWeights')
-        : t('label.blocked.notDeclared', { n: label.gaps.length }),
+      : t('label.blocked.notDeclared', { n: label.ok ? 0 : label.gaps.length });
+    content = (
+      <div className={styles.blocked}>
+        <p className={styles.blockedTitle}>{t('label.blocked')}</p>
+        <p className={styles.blockedText}>{sentence}</p>
+        {anywayLabel !== null && anyway.may ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
+      </div>
     );
   } else {
     const width = sheet === null ? '' : fmtMm(sheet.widthMm);
@@ -324,7 +382,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     // ⚠️ DISABLED, NOT HIDDEN: a missing button is a feature somebody goes looking for; a disabled one beside the
     // sentence explaining it is an answer. And it is the MEASUREMENT that enables it — never the estimate, and
     // never an answer from a node nothing could measure.
-    const canPress = sheet !== null && fit !== null && fit.measured && fit.fits && roads.length > 0;
+    const canPress = sheet !== null && fit !== null && fit.measured && fit.fits && roads.length > 0 && !stopsPrint;
     // ⚠️ THE BUTTON SAYS WHAT IT WILL DO: on a Zebra it queues or copies instead of opening a dialog, and a button
     // called «Print» that silently copies is a button nobody trusts twice. The road carries its own words (a KEY).
     const reasonIds = [labelConfigKnown ? null : `${reasonId}-paper`, why === null ? null : `${reasonId}-why`]
@@ -334,6 +392,8 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
 
     content = (
       <>
+        {/* ⚠️ ON SCREEN ONLY, above the preview: never on the paper, in the printer's code or in the copied text. */}
+        {anyway.active ? <IncompleteLine /> : null}
         {sheet !== null ? (
           <div className="lab-preview" ref={hostRef}>
             <LabelSheet ref={sheetRef} resolved={sheet as SheetSource} fontMm={fit?.fontMm ?? sheet.fontMm} />
@@ -352,7 +412,25 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
           {why === null ? null : <p className="lab-nofit" id={`${reasonId}-why`}>{why}</p>}
         </div>
 
-        <LabelCard label={label} shows={shows} />
+        {editable && canManage ? (
+          <LabelOverridePanel
+            recipeId={String((recipe as { id?: unknown } | null)?.id ?? '')}
+            stored={stored}
+            automaticLine={automaticLine}
+            onDirtyChange={onOverrideDirty}
+            {...(leaving === undefined ? {} : { leaving })}
+          />
+        ) : null}
+        <LabelCard label={shown} shows={shows} {...(typedLine === null ? {} : { ingredientsText: typedLine })} />
+        {check !== null ? (
+          <LabelCheckCard
+            id={checkId}
+            check={check}
+            describe={issueText}
+            overridden={anyway.active}
+            action={anyway.may && !anyway.active && laid !== null && laid.ok ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
+          />
+        ) : null}
         {afterCard}
 
         <div className={styles.language}>
@@ -378,20 +456,22 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
               type="button"
               className={`${styles.button} ${styles.printButton}`}
               disabled={!canPress || (sending && roads[0]?.id === 'agent')}
-              aria-describedby={!canPress && reasonIds !== '' ? reasonIds : undefined}
+              aria-describedby={!canPress && (reasonIds !== '' || stopsPrint) ? [reasonIds, stopsPrint ? checkId : ''].filter(Boolean).join(' ') : undefined}
               onClick={() => { void press(); }}
             >
               <Printer aria-hidden="true" />
               <span>{t(printWords)}</span>
             </button>
           )}
-          <button type="button" className={styles.button} onClick={() => { void copy(); }}>
+          <button type="button" className={styles.button} disabled={stopsPrint} aria-describedby={stopsPrint ? checkId : undefined} onClick={() => { void copy(); }}>
             <span>{t('label.copy')}</span>
           </button>
           <button
             type="button"
             className={styles.button}
-            onClick={() => { send({ subject: label.name || '', text: copyText() }); }}
+            disabled={stopsPrint}
+            aria-describedby={stopsPrint ? checkId : undefined}
+            onClick={() => { send({ subject: shown.name || '', text: copyText() }); }}
           >
             <Send aria-hidden="true" />
             <span>{t('ui.send')}</span>
@@ -421,6 +501,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
         ))}
       </div>
       {content}
+      {anyway.dialog}
     </div>
   );
 }

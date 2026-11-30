@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import { NUTRIENTS } from '@mise/shared/allergen-model';
+import { overrideRuns } from '@mise/shared/label-override';
 import { labelWord, nutrientName, outputLanguage } from '@mise/shared/market';
 import { containsLine, mayContainLine } from '@mise/shared/recipe-label-model';
 import type { DraftLabel, LabelShows } from '@mise/shared/recipe-label-model';
@@ -21,7 +22,10 @@ import styles from './LabelScreen.module.css';
 // ⚠️ WHAT IS WORKED OUT FOLLOWS THE SWITCH, and so does what is shown: asking for allergens only never computes a
 // nutrition table (buildLabel), and a label asked for nutrition that cannot be worked out SAYS SO rather than
 // printing the allergen half and looking finished.
-export function LabelCard({ label, shows }: { label: DraftLabel; shows: LabelShows }) {
+//
+// ⚠️ A HAND-WRITTEN LINE (`ingredientsText`, step 1b) takes the place of the automatic list; its allergen words are bold by the image
+// label's own list (runsOf, through overrideRuns). «Contains» and «May contain» and the nutrition stay the automatic ones.
+export function LabelCard({ label, shows, ingredientsText }: { label: DraftLabel; shows: LabelShows; ingredientsText?: string }) {
   const { t } = useT();
   const { location } = useSession();
   const lang = outputLanguage(location);
@@ -39,12 +43,16 @@ export function LabelCard({ label, shows }: { label: DraftLabel; shows: LabelSho
         <>
           <p className={styles.ingredients}>
             {`${labelWord('ingredients', lang)}: `}
-            {label.ingredients.map((item, index) => (
-              <Fragment key={item.id}>
-                {index > 0 ? ', ' : null}
-                <span className={item.emphasise ? styles.allergen : undefined}>{item.name}</span>
-              </Fragment>
-            ))}
+            {ingredientsText !== undefined
+              ? overrideRuns(ingredientsText).map((run, index) => (
+                <span key={index} className={run.bold ? styles.allergen : undefined}>{run.text}</span>
+              ))
+              : label.ingredients.map((item, index) => (
+                <Fragment key={item.id}>
+                  {index > 0 ? ', ' : null}
+                  <span className={item.emphasise ? styles.allergen : undefined}>{item.name}</span>
+                </Fragment>
+              ))}
             .
           </p>
           {contains === '' ? null : <p className={styles.contains}>{contains}</p>}

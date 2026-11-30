@@ -12,7 +12,7 @@ import type { Bitmap } from '@mise/shared/label-image-raster';
 import { checkLabelText, runsOf } from '@mise/shared/label-text-check';
 import type { CheckIssue } from '@mise/shared/label-text-check';
 import { normalizeLabelProfile } from '@mise/shared/label-template-model';
-import { allergenName, canPrintLabel, outputLanguage } from '@mise/shared/market';
+import { canPrintLabel, outputLanguage } from '@mise/shared/market';
 import { canLabel, recipeAllergens } from '@mise/shared/recipe-allergen-model';
 import type { RecipeAllergens } from '@mise/shared/recipe-allergen-model';
 import { imageAgentState, imageLabelJob } from '@mise/shared/image-label-print';
@@ -24,11 +24,13 @@ import { useSession } from '../session/SessionContext';
 import { announceAction } from '../telemetry/usage';
 import { copyToClipboard } from '../ui/clipboard';
 import { useAllergenTables } from './allergenTables';
+import { useIssueText } from './useIssueText';
 import { imageLabelChoice } from './imageLabelData';
 import { browserDeflate } from './labelDeflate';
 import { bitmapPng, loadLogoImage, paintBitmap, renderLogoLabelBitmap } from './labelCanvas';
 import { useLabelFonts } from './labelFonts';
 import { labelTextsOf, labelTitleOf } from './labelTexts';
+import { IncompleteLine, PrintAnywayButton, usePrintAnyway } from './PrintAnyway';
 import { closePrintHost, openImagePrintHost } from './printHost';
 import { useRecipes, useRecipesStore } from './RecipesContext';
 import { useLabelLogo } from './useLabelLogo';
@@ -112,7 +114,7 @@ const blocked = (title: string, sentences: readonly string[]): ReactNode => (
 export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
   const { t } = useT();
   const { location } = useSession();
-  const { recipes, ingredients, ingredientsLoaded } = useRecipes();
+  const { recipes, ingredients, ingredientsLoaded, labelConfig } = useRecipes();
   const tables = useAllergenTables(recipes, ingredients);
   const stillWaiting = useStillWaiting(!ingredientsLoaded);
   // What the recipe is known to contain and may contain as a trace: the same answer the standard label is gated on.
@@ -122,6 +124,22 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
   const allergens = allergensOn(location);
   const printable = canPrintLabel(location) && lang !== null;
   const typed = labelTextsOf(recipe).labelIngredientsText;
+  const complete = canLabel(declared);
+  const issueText = useIssueText();
+
+  // ⚠️ «PRINT ANYWAY» (step 1b): the reasons as the screen shows them — the ingredients nobody has declared (while the recipe is not
+  // complete) and the findings of the text check — are what the record keeps as `missing`.
+  const checkFor = useMemo(
+    () => checkLabelText(typed, { lang, declared: declared.allergens, mayContain: declared.mayContain }),
+    [typed, lang, declared],
+  );
+  const reasons = [
+    ...(complete ? [] : declared.gaps.map(gap => gap.label)),
+    ...checkFor.errors.map(issueText),
+  ];
+  const anyway = usePrintAnyway({
+    recipeId: (recipe as { id?: unknown }).id, recipeName: recipe.name, model: imageLabelChoice(labelConfig).template, reasons,
+  });
 
   let content: ReactNode;
   if (!allergens) {
@@ -135,21 +153,34 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
         {stillWaiting ? <p className={styles.checking}>{t('recipes.allergensStillWaiting')}</p> : null}
       </div>
     );
-  } else if (!canLabel(declared)) {
+  } else if (!complete && !(anyway.active && declared.gaps.length > 0 && typed.trim() !== '')) {
     // Not declared with no row to name means no rows at all: «0 ingredients are not declared» would say nothing.
-    content = blocked(t('label.blocked'), [declared.gaps.length === 0
-      ? t('label.blocked.noWeights')
-      : t('label.blocked.notDeclared', { n: declared.gaps.length })]);
+    // ⚠️ ONLY THE UNDECLARED INGREDIENTS CAN BE PRINTED ANYWAY, and only when there is a text to print: «no rows» is the
+    // no-weight refusal and «no text» is the empty-text one, and neither is ever overridden (no button then).
+    const mayOverride = anyway.may && declared.gaps.length > 0 && typed.trim() !== '';
+    content = (
+      <div className={styles.blocked}>
+        <p className={styles.blockedTitle}>{t('label.blocked')}</p>
+        <p className={styles.blockedText}>
+          {declared.gaps.length === 0 ? t('label.blocked.noWeights') : t('label.blocked.notDeclared', { n: declared.gaps.length })}
+        </p>
+        {declared.gaps.length > 0 && typed.trim() === '' ? <p className={styles.blockedText}>{t('label.image.noText')}</p> : null}
+        {mayOverride ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
+      </div>
+    );
   } else if (typed.trim() === '') {
     content = blocked(t('label.blocked'), [t('label.image.noText')]);
   } else {
-    content = <ImageLabelReady recipe={recipe} typed={typed} declared={declared} />;
+    content = <ImageLabelReady recipe={recipe} typed={typed} declared={declared} anyway={anyway} />;
   }
-  return <div className={styles.body}>{content}</div>;
+  return <div className={styles.body}>{content}{anyway.dialog}</div>;
 }
 
-// `declared` is FULLY declared (canLabel): ImageLabelBody never draws this part otherwise.
-function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe; typed: string; declared: RecipeAllergens }) {
+// `declared` is fully declared (canLabel) unless the person who runs the place has chosen «Print anyway» (`anyway.active`): then the
+// undeclared ingredients are not in it, the allergens declared are, and the text is printed as typed.
+function ImageLabelReady({ recipe, typed, declared, anyway }: {
+  recipe: CatalogueRecipe; typed: string; declared: RecipeAllergens; anyway: ReturnType<typeof usePrintAnyway>;
+}) {
   const { t } = useT();
   const { location, locationId, user } = useSession();
   const { labelConfig, printAgents } = useRecipes();
@@ -293,23 +324,12 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
     [typed, lang, declared],
   );
   const hasErrors = check.errors.length > 0;
-
-  const issueText = (issue: CheckIssue): string => {
-    switch (issue.kind) {
-      case 'lowercase': return t('label.image.issue.lowercase', { word: issue.word });
-      case 'hidden': return t('label.image.issue.hidden', { word: issue.word });
-      case 'lecithin': return t('label.image.issue.lecithin');
-      // The allergen's name is a FOOD word: the label's language, so `lang` is its last argument.
-      case 'declared-missing': return t('label.image.issue.declaredMissing', { allergen: allergenName(issue.code, lang) });
-      case 'trace-missing': return t('label.image.issue.traceMissing', { allergen: allergenName(issue.code, lang) });
-      case 'sulphites': return t('label.image.issue.sulphites');
-      case 'chocolate': return t('label.image.issue.chocolate');
-      case 'margarine': return t('label.image.issue.margarine');
-    }
-  };
+  const issueText = useIssueText();
+  // ⚠️ ERRORS STOP THE PRINTING, EXCEPT FOR A PERSON WHO RUNS THE PLACE AND HAS CHOSEN «Print anyway» (asked every time).
+  const stopsPrint = hasErrors && !anyway.active;
 
   const copyZpl = async () => {
-    if (current === null || hasErrors) return;
+    if (current === null || stopsPrint) return;
     setNote(null);
     let zpl: string;
     try {
@@ -331,7 +351,7 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
 
   // ⚠️ THE HOST IS THE PRINT'S, NOT THIS SCREEN'S (printHost.tsx explains why it outlives the screen).
   const print = () => {
-    if (current === null || hasErrors) return;
+    if (current === null || stopsPrint) return;
     openImagePrintHost(current.png);
     try {
       window.print();
@@ -343,7 +363,7 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
 
   // The agent road: the label's ZPL goes into the queue the shop computer reads.
   const sendToShopComputer = async () => {
-    if (current === null || hasErrors || sendingRef.current) return;
+    if (current === null || stopsPrint || sendingRef.current) return;
     // ⚠️ RE-JUDGED AT TAP TIME: the 30 s clock may be behind (a phone woken from sleep). A job queued for a computer that
     // stopped answering is a tap that looks like it worked. Queue nothing; re-read the clock so the screen redraws.
     if (imageAgentState(printAgents, Date.now()) !== 'ready') {
@@ -450,7 +470,10 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
           <ul className={own.issueList}>
             {check.errors.map((issue, index) => <li key={index}>{issueText(issue)}</li>)}
           </ul>
-          <p className={own.fixFirst}>{t('label.image.fixErrors')}</p>
+          {anyway.active ? null : <p className={own.fixFirst}>{t('label.image.fixErrors')}</p>}
+          {/* ⚠️ ONLY WHEN THE LABEL IS DRAWN (a layout refusal — too long, too wide — is never overridden) and only for a person who
+              runs the place; the errors are the one thing «Print anyway» steps over. */}
+          {showing && anyway.may && !anyway.active ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
         </div>
       ) : null}
       {check.available && check.warnings.length > 0 ? (
@@ -468,8 +491,8 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
   ) : null;
 
   // Off while the drawing on screen is from before the last change (it is being replaced), and while the text has errors.
-  const off = !showing || drawing || hasErrors;
-  const why = hasErrors ? checkId : undefined;
+  const off = !showing || drawing || stopsPrint;
+  const why = stopsPrint ? checkId : undefined;
   const printLabelKey: MessageKey = road === 'agent' ? 'label.print.viaAgent'
     : agentState === 'none' ? 'label.print' : 'label.print.viaSystem';
   // The sentence about the shop computer; empty when there is nothing to say.
@@ -483,6 +506,7 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
       {/* ⚠️ THE STATUS REGION IS ALWAYS THERE, EMPTY OR NOT: only a region that already exists announces what is put into
           it, so the screen reader is told when the label becomes ready or is refused, as the label screen's why-sentence is. */}
       <div role="status" className={own.live}>{content}</div>
+      {anyway.active && showing ? <IncompleteLine /> : null}
       {picture}
       {checkCard}
       {showing ? (

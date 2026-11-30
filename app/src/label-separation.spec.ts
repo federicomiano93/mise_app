@@ -39,6 +39,7 @@ const LABEL_FILES: readonly string[] = [
   './recipes/ImageLabelBody.tsx', // the «with logo» image label: PRODOTTO IL, the allergen name in the text check, the typed ingredients
   './allergenBook/bookEntry.ts', // the allergen book's one label file: each product's ingredient line, Contains / May contain, and the paper's own words in the country's language
   './recipes/LabelCard.tsx', // the label as words: the ingredients, Contains, May contain and the nutrition table
+  './recipes/useIssueText.ts', // the sentences of the text check (the image label and the hand-written line): the allergen's name in the country's words
   './records/AllergenSections.tsx', // the ingredient card's allergen rows, their group headings and the nutrient names, where an allergen is DECLARED
 ];
 

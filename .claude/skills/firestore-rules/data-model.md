@@ -129,6 +129,17 @@ match any new name there — `{ bakery, png (a `data:image/png;base64,…` addre
 height (int 1–1920), updatedAt? }`: written and deleted by `canManage` catalogue, read by members with the catalogue
 on; no other id. The current app saves recipes and `config/labels` with merge, so it keeps these keys.
 
+**«Print anyway» and the hand-written ingredients line (Mise 2, 30 Nov 2026, step 1b; rules 1abc8081, not yet deployed).**
+Recipes may carry `labelIngredientsOverride` (string ≤2000: the standard label's ingredients line as the owner wrote it,
+allergens in capitals) and `labelIngredientsBasis` (string ≤64: an FNV-1a 32-bit hex fingerprint of the AUTOMATIC line at the
+moment it was saved, so a recipe changed afterwards is noticed). Both optional, removed together; writing, changing or removing
+either needs `canManage` (an employee save that leaves both as stored passes). The label screen writes them ALONE as a merge,
+never through the recipe editor. New collection `locations/{lid}/label-overrides/{autoId}` — the record that somebody who runs
+the place printed a label that was not complete — with EXACTLY `bakery, recipeId (1–128), recipeName (≤200), model ('standard' |
+'logo' | 'nologo'), missing (string ≤2000, may be ''), by (== auth uid), at (== request.time, written with serverTimestamp())`;
+created and read by `canManage(lid,'catalogue')` only, never updated or deleted by a client. The uid only (no name, no email); how
+long it is kept is the owner's decision (P13), not settled.
+
 **Recipe shelf (Mise 2, 25 Oct 2026; `category` and `recipeCategories` are LIVE since main took them on 1 Nov, `archived` and its check are not yet deployed).** Recipes may carry `category` (string 1–100; «no
 category» is NO field — an emptied choice is a removal; a word not on the venue's list reads as «no category» and comes
 back if the word is put back) and `archived` (bool; only `true` is stored, a restore removes it). ⚠️ The rules ask

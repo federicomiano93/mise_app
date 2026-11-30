@@ -1,0 +1,20 @@
+/* «Print anyway»: the button under a refusal that a person who runs the place may override, and the line that says, on the
+   screen only, that what is drawn is not a complete label. */
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+  margin-top: var(--s3);
+}
+
+/* On the screen ONLY, above the preview: never part of the sheet, the picture or the copied text. */
+.incomplete {
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-md);
+  background: var(--danger-tint);
+  color: var(--danger-ink);
+  font-weight: 700;
+}

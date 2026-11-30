@@ -1,0 +1,66 @@
+import { useCallback, useState } from 'react';
+import type { ReactNode } from 'react';
+import { overrideRecordOf } from '@mise/shared/label-override';
+import type { OverrideModel } from '@mise/shared/label-override';
+import { useT } from '../i18n/useT';
+import { useSession } from '../session/SessionContext';
+import { Button } from '../ui/Button';
+import { useConfirm } from '../ui/useConfirm';
+import { useRecipesStore } from './RecipesContext';
+import styles from './PrintAnyway.module.css';
+
+// «Print anyway» (step 1b, 30 Nov 2026): a person who runs the place may print a label that is not complete, on their own
+// responsibility. The owner's words, which override two older rules (an ERROR never prints; an undeclared ingredient never prints)
+// ONLY here: allergens switched off, no country, nothing with a weight, and every layout refusal stay blocked, with no button.
+//
+// ⚠️ ASKED EVERY TIME (no «don't ask again»), in the app's own dialog, never the browser's. ⚠️ THE OVERRIDE IS SCREEN STATE: it lasts
+// until the person leaves the label screen or the recipe changes (the screen is mounted per recipe), and is never saved on the
+// recipe. ⚠️ THE RECORD IS WRITTEN AT THE MOMENT OF «Print», local-first: nothing waits for it, a failed write never stops the print.
+// ⚠️ WHO: canManage, the venue's «runs the place» (an owner, a manager, a partial owner as the app treats them for recipes). The
+// rules read the same word, so a person who is not one never gets as far as a write the database would refuse.
+export function usePrintAnyway({ recipeId, recipeName, model, reasons }: {
+  readonly recipeId: unknown;
+  readonly recipeName: unknown;
+  readonly model: OverrideModel;
+  // The blocked reasons as the screen shows them: what the record keeps as `missing`.
+  readonly reasons: readonly string[];
+}): { readonly may: boolean; readonly active: boolean; readonly ask: () => Promise<void>; readonly dialog: ReactNode } {
+  const { t } = useT();
+  const { canManage, user } = useSession();
+  const store = useRecipesStore();
+  const [confirm, dialog] = useConfirm();
+  const [active, setActive] = useState(false);
+  const missing = reasons.join('\u0000');
+
+  const ask = useCallback(async () => {
+    if (!canManage || active) return;
+    const yes = await confirm({
+      title: t('label.printAnyway.title'),
+      message: t('label.printAnyway.body'),
+      okLabel: t('label.printAnyway.ok'),
+      cancelLabel: t('common.cancel'),
+    });
+    if (!yes) return;
+    const record = overrideRecordOf(recipeId, recipeName, model, missing === '' ? [] : missing.split('\u0000'));
+    if (record !== null && typeof user?.uid === 'string' && user.uid !== '') store.recordLabelOverride({ ...record, by: user.uid });
+    setActive(true);
+  }, [canManage, active, confirm, t, recipeId, recipeName, model, missing, user?.uid, store]);
+
+  return { may: canManage, active, ask, dialog };
+}
+
+// The two things a refusal gets for a person who may override it.
+export function PrintAnywayButton({ onPress }: { onPress: () => void }) {
+  const { t } = useT();
+  return (
+    <div className={styles.bar}>
+      <Button variant="primary" onPress={onPress}>{t('label.printAnyway')}</Button>
+    </div>
+  );
+}
+
+// ⚠️ ON SCREEN ONLY: it is not in the sheet, the picture, the printer's code or the copied text.
+export function IncompleteLine() {
+  const { t } = useT();
+  return <p className={styles.incomplete}>{t('label.incomplete')}</p>;
+}

@@ -1,0 +1,59 @@
+/* The check of a hand-written ingredients line on the standard label: a card with the errors (they stop the printing, unless a person
+   who runs the place prints anyway) above what is to be verified. The same look as the image label's check card. */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.note {
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+
+.issues {
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-md);
+  line-height: 1.45;
+}
+
+.errors {
+  background: var(--danger-tint);
+  color: var(--danger-ink);
+}
+
+.warnings {
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+}
+
+.issuesTitle {
+  margin: 0 0 var(--s1);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.list {
+  margin: 0;
+  padding-left: var(--s5);
+}
+
+.list li + li {
+  margin-top: var(--s1);
+}
+
+.fixFirst {
+  margin: var(--s2) 0 0;
+  font-weight: 600;
+}

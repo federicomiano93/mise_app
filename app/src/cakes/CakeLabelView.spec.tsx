@@ -186,6 +186,8 @@ describe('the full-screen view', () => {
     expect(screen.getAllByText('May contain: Hazelnut').length).toBeGreaterThan(0);
     expect(screen.getByText('Check this before it goes on food')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^(Print|Print dialog)$/ })).toBeInTheDocument();
+    // ⚠️ A cake's label is built from a synthetic recipe with no stored fields: nothing can be written by hand there (step 1b).
+    expect(screen.queryByRole('button', { name: 'Edit by hand' })).not.toBeInTheDocument();
   });
 
   it('the switch works the same as on a recipe\'s label', async () => {
