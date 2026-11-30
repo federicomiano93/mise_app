@@ -21,7 +21,13 @@ export interface StoredFontMetrics {
   readonly upm: number;
   readonly chars: readonly number[];
   readonly kern: readonly (readonly [number, number, number])[];
-  readonly sizes: Readonly<Record<string, { readonly ascent: number; readonly adv: readonly number[] }>>;
+  // `ink`, at the sizes the no-logo layout measures ink at: per character (aligned with `chars`) the left edge, the top and
+  // the bottom of Pillow's own box for it alone (`getbbox(ch)`, anchor «la», in pixels from the pen and the ascender line).
+  readonly sizes: Readonly<Record<string, {
+    readonly ascent: number;
+    readonly adv: readonly number[];
+    readonly ink?: { readonly l: readonly number[]; readonly t: readonly number[]; readonly b: readonly number[] };
+  }>>;
 }
 export interface StoredLabelMetrics {
   readonly fonts: Readonly<Record<LabelFont, StoredFontMetrics>>;
@@ -30,7 +36,11 @@ export interface StoredLabelMetrics {
 interface FontTable {
   readonly upm: number;
   readonly kern: ReadonlyMap<number, number>; // first * 0x110000 + second → units
-  readonly sizes: ReadonlyMap<number, { readonly ascent: number; readonly adv: ReadonlyMap<number, number> }>;
+  readonly sizes: ReadonlyMap<number, {
+    readonly ascent: number;
+    readonly adv: ReadonlyMap<number, number>;
+    readonly ink: ReadonlyMap<number, { readonly left: number; readonly top: number; readonly bottom: number }> | null;
+  }>;
 }
 export interface LabelMetrics {
   readonly fonts: Readonly<Record<LabelFont, FontTable>>;
@@ -45,7 +55,15 @@ export function loadMetrics(stored: StoredLabelMetrics): LabelMetrics {
     kern: new Map(f.kern.map(([a, b, v]) => [pairKey(a, b), v])),
     sizes: new Map(Object.entries(f.sizes).map(([px, s]) => [
       Number(px),
-      { ascent: s.ascent, adv: new Map(f.chars.map((cp, i) => [cp, s.adv[i] as number])) },
+      {
+        ascent: s.ascent,
+        adv: new Map(f.chars.map((cp, i) => [cp, s.adv[i] as number])),
+        ink: s.ink === undefined ? null : new Map(f.chars.map((cp, i) => [cp, {
+          left: (s.ink as NonNullable<typeof s.ink>).l[i] as number,
+          top: (s.ink as NonNullable<typeof s.ink>).t[i] as number,
+          bottom: (s.ink as NonNullable<typeof s.ink>).b[i] as number,
+        }])),
+      },
     ])),
   });
   return { fonts: { regular: font(stored.fonts.regular), bold: font(stored.fonts.bold), title: font(stored.fonts.title) } };
@@ -85,6 +103,47 @@ export function measureLikePillow(metrics: LabelMetrics, text: string, font: Lab
     prev = cp;
   }
   return sixtyFourths / 64;
+}
+
+// The INK of `text` as Pillow's `ImageDraw.textbbox((0, 0), text)` gives it (anchor «la»): the left edge, the top and the
+// bottom of the letters, in pixels, the way the no-logo label script measures to centre the title, to put the first
+// letter of every line on the margin and to fit the block of ingredients. NaN fields when a character, or the size, has no
+// ink in the table (the same «cannot measure, refuse» contract as measureLikePillow).
+//
+// ⚠️ Pillow's box ALWAYS holds the baseline and the pen origin, so a «-» or a «'» has its bottom on the baseline and a
+// letter with no overhang has its left on 0 — that is what the script uses, bearing and all, and so does this. The
+// table holds the box of each character ALONE (`getbbox(ch)`); a string's box is their union at the pen positions
+// (advances and kerning in 64ths, the left edge at the whole pixel under the pen). algprobe/label-golden/build_fonts.py
+// checked that against Pillow's own textbbox on tens of thousands of strings and fails if one differs.
+export function inkLikePillow(
+  metrics: LabelMetrics, text: string, font: LabelFont, px: number,
+): { readonly left: number; readonly top: number; readonly bottom: number } {
+  const f = metrics.fonts[font];
+  const size = f.sizes.get(px);
+  const nan = { left: Number.NaN, top: Number.NaN, bottom: Number.NaN };
+  if (size === undefined || size.ink === null) return nan;
+  if (text === '') return { left: 0, top: 0, bottom: 0 };
+  let pen64 = 0;
+  let prev: number | null = null;
+  let left = Number.POSITIVE_INFINITY;
+  let top = Number.POSITIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) as number;
+    const box = size.ink.get(cp);
+    const adv = size.adv.get(cp);
+    if (box === undefined || adv === undefined) return nan;
+    if (prev !== null) {
+      const units = f.kern.get(pairKey(prev, cp));
+      if (units !== undefined) pen64 += kernSixtyFourths(units, px, f.upm);
+    }
+    left = Math.min(left, box.left + Math.floor(pen64 / 64));
+    top = Math.min(top, box.top);
+    bottom = Math.max(bottom, box.bottom);
+    pen64 += adv * 64;
+    prev = cp;
+  }
+  return { left, top, bottom };
 }
 
 // The characters of `text` that a face cannot print at a size (no glyph in the vendored font), each listed once.
