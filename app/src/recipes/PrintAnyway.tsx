@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { overrideRecordOf } from '@mise/shared/label-override';
 import type { OverrideModel } from '@mise/shared/label-override';
@@ -15,7 +15,9 @@ import styles from './PrintAnyway.module.css';
 //
 // ⚠️ ASKED EVERY TIME (no «don't ask again»), in the app's own dialog, never the browser's. ⚠️ THE OVERRIDE IS SCREEN STATE: it lasts
 // until the person leaves the label screen or the recipe changes (the screen is mounted per recipe), and is never saved on the
-// recipe. ⚠️ THE RECORD IS WRITTEN AT THE MOMENT OF «Print», local-first: nothing waits for it, a failed write never stops the print.
+// recipe. ⚠️ IT IS KEYED TO WHAT WAS OVERRIDDEN (the missing ingredients and the check errors, as one string): when the recipe changes and
+// that string changes with it, the override is off again and the button asks again — a confirmation covers the label that was in front of
+// the person, not whatever it turns into. ⚠️ THE RECORD IS WRITTEN AT THE MOMENT OF «Print», local-first: nothing waits for it, a failed write never stops the print.
 // ⚠️ WHO: canManage, the venue's «runs the place» (an owner, a manager, a partial owner as the app treats them for recipes). The
 // rules read the same word, so a person who is not one never gets as far as a write the database would refuse.
 export function usePrintAnyway({ recipeId, recipeName, model, reasons }: {
@@ -29,8 +31,10 @@ export function usePrintAnyway({ recipeId, recipeName, model, reasons }: {
   const { canManage, user } = useSession();
   const store = useRecipesStore();
   const [confirm, dialog] = useConfirm();
-  const [active, setActive] = useState(false);
+  // What the person said «Print» to, or null: the override holds only while the reasons are still exactly these.
+  const [overridden, setOverridden] = useState<string | null>(null);
   const missing = reasons.join('\u0000');
+  const active = overridden !== null && overridden === missing;
 
   const ask = useCallback(async () => {
     if (!canManage || active) return;
@@ -43,7 +47,7 @@ export function usePrintAnyway({ recipeId, recipeName, model, reasons }: {
     if (!yes) return;
     const record = overrideRecordOf(recipeId, recipeName, model, missing === '' ? [] : missing.split('\u0000'));
     if (record !== null && typeof user?.uid === 'string' && user.uid !== '') store.recordLabelOverride({ ...record, by: user.uid });
-    setActive(true);
+    setOverridden(missing);
   }, [canManage, active, confirm, t, recipeId, recipeName, model, missing, user?.uid, store]);
 
   return { may: canManage, active, ask, dialog };
@@ -60,7 +64,14 @@ export function PrintAnywayButton({ onPress }: { onPress: () => void }) {
 }
 
 // ⚠️ ON SCREEN ONLY: it is not in the sheet, the picture, the printer's code or the copied text.
+// It takes the focus when it appears (the button that opened the question is gone by then and the focus would fall to the page), but
+// never from a control the person is already on.
 export function IncompleteLine() {
   const { t } = useT();
-  return <p className={styles.incomplete}>{t('label.incomplete')}</p>;
+  const line = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const on = document.activeElement;
+    if (on === null || on === document.body) line.current?.focus();
+  }, []);
+  return <p ref={line} tabIndex={-1} className={styles.incomplete}>{t('label.incomplete')}</p>;
 }

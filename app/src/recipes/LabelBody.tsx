@@ -10,7 +10,7 @@ import type { Country, OutputLanguage } from '@mise/shared/market';
 import { buildJob, printerPresence } from '@mise/shared/print-queue-model';
 import { roadsFor, whyNoRoad } from '@mise/shared/print-roads';
 import type { RoadContext } from '@mise/shared/print-roads';
-import { buildLabelAnyway, storedOverrideOf, withIngredientsOverride } from '@mise/shared/label-override';
+import { buildLabelAnyway, overrideIsStale, storedOverrideOf, withIngredientsOverride } from '@mise/shared/label-override';
 import { checkLabelText } from '@mise/shared/label-text-check';
 import { buildLabel, declarationText, ingredientLine, LABEL_SHOWS } from '@mise/shared/recipe-label-model';
 import type { DraftLabel, LabelShows, RecipeLabelTables } from '@mise/shared/recipe-label-model';
@@ -26,6 +26,7 @@ import { useIssueText } from './useIssueText';
 import { LabelCard } from './LabelCard';
 import { LabelCheckCard } from './LabelCheckCard';
 import { LabelOverridePanel } from './LabelOverridePanel';
+import type { OverrideDraft } from './LabelOverridePanel';
 import { IncompleteLine, PrintAnywayButton, usePrintAnyway } from './PrintAnyway';
 import { LabelSheet } from './LabelSheet';
 import type { SheetSource } from './LabelSheet';
@@ -109,18 +110,17 @@ export type LabelBodyProps = {
   // Straight under the label card (a cake lists the cards it came from).
   readonly afterCard?: ReactNode;
   // A RECIPE's label screen (step 1b): its ingredients line can be written by hand («Edit by hand», for a person who runs the place) and
-  // is read from the recipe. A cake's label has no stored fields and is never editable. `onOverrideDirty` tells the screen when the editor
-  // holds a changed copy, so its own Back asks first.
+  // is read from the recipe. A cake's label has no stored fields and is never editable. The editor's copy (`draft`) is held by the
+  // screen, which asks before it is thrown away.
   readonly editable?: boolean;
-  readonly onOverrideDirty?: (dirty: boolean) => void;
-  // Set by the screen once its Back has asked and been answered «leave»: the editor's blocker then lets the move through.
-  readonly leaving?: { current: boolean };
+  readonly draft?: OverrideDraft | null;
+  readonly onDraftChange?: (draft: OverrideDraft | null) => void;
 };
 
 // Nothing to tell: the default of a screen that does not care.
-const NO_DIRTY = (): void => undefined;
+const NO_CHANGE = (): void => undefined;
 
-export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, refusal, afterCard, editable = false, onOverrideDirty = NO_DIRTY, leaving }: LabelBodyProps) {
+export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, refusal, afterCard, editable = false, draft = null, onDraftChange = NO_CHANGE }: LabelBodyProps) {
   const { t } = useT();
   const { location, locationId, user, canManage } = useSession();
   const store = useRecipesStore();
@@ -152,7 +152,10 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     () => (!label.ok && label.reason === 'not-declared' && label.gaps.length > 0 ? buildLabelAnyway(recipe, tables, { shows }) : null),
     [label, recipe, tables, shows],
   );
-  const stored = useMemo(() => (editable ? storedOverrideOf(recipe) : null), [editable, recipe]);
+  // ⚠️ THE HAND-WRITTEN LINE EXISTS ONLY WHERE THE LABEL TEXT CAN BE CHECKED (Italian output): elsewhere nothing would bold the allergen words
+  // or hold the text against the recipe's allergens. A line already stored for such a venue is NOT printed: the automatic line is.
+  const checkAvailable = lang !== null && checkLabelText('', { lang, declared: [], mayContain: [] }).available;
+  const stored = useMemo(() => (editable && checkAvailable ? storedOverrideOf(recipe) : null), [editable, checkAvailable, recipe]);
   // The label whose allergens the typed line is held against, whether or not «Print anyway» has been chosen yet.
   const judged: DraftLabel | null = label.ok ? label : anywayLabel;
   const check = useMemo(
@@ -167,11 +170,22 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   const anyway = usePrintAnyway({ recipeId: (recipe as { id?: unknown } | null)?.id, recipeName: (recipe as { name?: unknown } | null)?.name, model: 'standard', reasons });
   // What is drawn: the complete label, or — once chosen — the one built although it is not complete.
   const shown: DraftLabel | null = label.ok ? label : (anyway.active ? anywayLabel : null);
-  const automaticLine = shown === null ? '' : ingredientLine(shown);
-  const typedLine = stored !== null && shown !== null ? stored.text : null;
+  // ⚠️ THE LABEL IS LAID OUT AND MEASURED BEFORE «Print anyway» IS CHOSEN (the preview of the blocked label is drawn out of sight): the
+  // button is offered only when that label would really print — it fits the paper and a road to print it exists.
+  const candidate: DraftLabel | null = shown ?? (canManage ? anywayLabel : null);
+  const automaticLine = candidate === null ? '' : ingredientLine(candidate);
+  const typedLine = stored !== null && candidate !== null ? stored.text : null;
   // ⚠️ ERRORS OF THE TYPED LINE STOP THE PRINTING, as on the image label, until «Print anyway» is chosen.
-  const stopsPrint = check !== null && check.errors.length > 0 && !anyway.active;
+  const checkStops = check !== null && check.errors.length > 0 && !anyway.active;
+  // ⚠️ A HAND-WRITTEN LINE THAT THE RECIPE HAS OUTGROWN IS HELD BACK FROM EVERYBODY WHO MAY NOT RESOLVE IT: a person who runs the place
+  // may rebuild it or keep it; anybody else sees it, is told to ask, and cannot print, copy or send it meanwhile.
+  const stale = stored !== null && overrideIsStale(stored.basis, automaticLine);
+  const heldBack = stale && !canManage;
   const checkId = useId();
+  const staleId = useId();
+  // Print, Copy and Send are off for either reason; the sentence that says why is the one they point at.
+  const stopsPrint = checkStops || heldBack;
+  const whyStopped = heldBack ? staleId : (checkStops ? checkId : undefined);
 
   // ⚠️ THE DATE IS WORKED OUT FROM TODAY, EVERY TIME THIS SCREEN DRAWS. The recipe knows how long the food keeps;
   // only the morning knows when it was made. A date stored on the recipe would be yesterday's the moment somebody
@@ -184,14 +198,15 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   const refused = refusal !== undefined && refusal !== null;
 
   const laid: ResolvedLabel | null = useMemo(() => {
-    if (shown === null || refused || lang === null || !labelConfigKnown || !allergens || !printable) return null;
-    const resolved = resolveLabel(shown, profile, { netWeightG, dateText: dateLine }, lang);
+    if (candidate === null || refused || lang === null || !labelConfigKnown || !allergens || !printable) return null;
+    const resolved = resolveLabel(candidate, profile, { netWeightG, dateText: dateLine }, lang);
     // The hand-written line takes the place of the automatic ingredients block on the paper and in the printer's code.
     return resolved.ok && typedLine !== null ? withIngredientsOverride(resolved, typedLine) : resolved;
-  }, [shown, typedLine, refused, lang, labelConfigKnown, allergens, printable, profile, netWeightG, dateLine]);
+  }, [candidate, typedLine, refused, lang, labelConfigKnown, allergens, printable, profile, netWeightG, dateLine]);
   const sheet: Laid | null = laid !== null && laid.ok ? laid : null;
   // Everything the fit depends on, as one string: the measurement is taken again when it changes, not on every draw.
-  const signature = useMemo(() => JSON.stringify(sheet), [sheet]);
+  // «Is it the real preview or the one out of sight» is part of it: the node that is measured changes with that.
+  const signature = useMemo(() => JSON.stringify([sheet, shown !== null]), [sheet, shown]);
   const { hostRef, sheetRef, face, fit } = useSheetFit(sheet, signature);
 
   // ⚠️ THREE ROADS, DECIDED BY THE SHARED PORT (print-roads.ts) from what is true RIGHT NOW. `printerReady` is the
@@ -208,6 +223,8 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     device: { canPrint: typeof window.print === 'function', hasClipboard: typeof navigator !== 'undefined' && !!navigator.clipboard },
   };
   const roads = sheet !== null ? roadsFor(sheet, roadContext) : [];
+  // The label as laid out would really come out: it fits the paper (MEASURED, never estimated) and there is a road to print it.
+  const wouldPrint = sheet !== null && fit !== null && fit.measured && fit.fits && roads.length > 0;
   // ⚠️ WHEN THE ROAD CHANGES, THE LAST ANSWER GOES. «Copied — paste it onto the printer» beside a button that now
   // says Print, or «Sent to the shop computer» beside «the shop computer is not answering», describes a road that is
   // no longer the one on offer (driven 14 Oct 2026). Cleared while drawing, the React way to follow a changed input.
@@ -329,6 +346,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   );
 
   let content;
+  let measuring: ReactNode = null;
   if (!allergens) {
     content = blocked(t('label.blocked.allergensOff'));
   } else if (lang === null || !printable) {
@@ -357,7 +375,15 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
       <div className={styles.blocked}>
         <p className={styles.blockedTitle}>{t('label.blocked')}</p>
         <p className={styles.blockedText}>{sentence}</p>
-        {anywayLabel !== null && anyway.may ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
+        {anywayLabel !== null && anyway.may && wouldPrint ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
+      </div>
+    );
+    // ⚠️ OUT OF SIGHT, NOT OUT OF LAYOUT: the label that could be printed anyway is drawn here only so the browser can measure it.
+    measuring = sheet === null ? null : (
+      <div aria-hidden="true" className={styles.measuring}>
+        <div className="lab-preview" ref={hostRef}>
+          <LabelSheet ref={sheetRef} resolved={sheet as SheetSource} fontMm={fit?.fontMm ?? sheet.fontMm} />
+        </div>
       </div>
     );
   } else {
@@ -382,7 +408,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     // ⚠️ DISABLED, NOT HIDDEN: a missing button is a feature somebody goes looking for; a disabled one beside the
     // sentence explaining it is an answer. And it is the MEASUREMENT that enables it — never the estimate, and
     // never an answer from a node nothing could measure.
-    const canPress = sheet !== null && fit !== null && fit.measured && fit.fits && roads.length > 0 && !stopsPrint;
+    const canPress = wouldPrint && !stopsPrint;
     // ⚠️ THE BUTTON SAYS WHAT IT WILL DO: on a Zebra it queues or copies instead of opening a dialog, and a button
     // called «Print» that silently copies is a button nobody trusts twice. The road carries its own words (a KEY).
     const reasonIds = [labelConfigKnown ? null : `${reasonId}-paper`, why === null ? null : `${reasonId}-why`]
@@ -412,13 +438,17 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
           {why === null ? null : <p className="lab-nofit" id={`${reasonId}-why`}>{why}</p>}
         </div>
 
-        {editable && canManage ? (
+        {editable ? (
           <LabelOverridePanel
             recipeId={String((recipe as { id?: unknown } | null)?.id ?? '')}
             stored={stored}
             automaticLine={automaticLine}
-            onDirtyChange={onOverrideDirty}
-            {...(leaving === undefined ? {} : { leaving })}
+            stale={stale}
+            canManage={canManage}
+            canEdit={checkAvailable}
+            draft={draft}
+            onDraftChange={onDraftChange}
+            staleId={staleId}
           />
         ) : null}
         <LabelCard label={shown} shows={shows} {...(typedLine === null ? {} : { ingredientsText: typedLine })} />
@@ -428,7 +458,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
             check={check}
             describe={issueText}
             overridden={anyway.active}
-            action={anyway.may && !anyway.active && laid !== null && laid.ok ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
+            action={anyway.may && !anyway.active && wouldPrint ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
           />
         ) : null}
         {afterCard}
@@ -456,21 +486,21 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
               type="button"
               className={`${styles.button} ${styles.printButton}`}
               disabled={!canPress || (sending && roads[0]?.id === 'agent')}
-              aria-describedby={!canPress && (reasonIds !== '' || stopsPrint) ? [reasonIds, stopsPrint ? checkId : ''].filter(Boolean).join(' ') : undefined}
+              aria-describedby={!canPress && (reasonIds !== '' || stopsPrint) ? [reasonIds, whyStopped ?? ''].filter(Boolean).join(' ') : undefined}
               onClick={() => { void press(); }}
             >
               <Printer aria-hidden="true" />
               <span>{t(printWords)}</span>
             </button>
           )}
-          <button type="button" className={styles.button} disabled={stopsPrint} aria-describedby={stopsPrint ? checkId : undefined} onClick={() => { void copy(); }}>
+          <button type="button" className={styles.button} disabled={stopsPrint} aria-describedby={stopsPrint ? whyStopped : undefined} onClick={() => { void copy(); }}>
             <span>{t('label.copy')}</span>
           </button>
           <button
             type="button"
             className={styles.button}
             disabled={stopsPrint}
-            aria-describedby={stopsPrint ? checkId : undefined}
+            aria-describedby={stopsPrint ? whyStopped : undefined}
             onClick={() => { send({ subject: shown.name || '', text: copyText() }); }}
           >
             <Send aria-hidden="true" />
@@ -501,6 +531,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
         ))}
       </div>
       {content}
+      {measuring}
       {anyway.dialog}
     </div>
   );

@@ -1,82 +1,99 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import type { BlockerFunction } from 'react-router';
-import { cleanOverrideText, OVERRIDE_TEXT_MAX, overrideBasisOf, overrideIsStale } from '@mise/shared/label-override';
+import { useId, useLayoutEffect, useRef } from 'react';
+import { cleanOverrideText, OVERRIDE_TEXT_MAX, overrideBasisOf } from '@mise/shared/label-override';
 import { useT } from '../i18n/useT';
-import { markBusy } from '../session/busy';
 import { Button } from '../ui/Button';
 import { useConfirm } from '../ui/useConfirm';
-import { LeaveBlocker } from './LeaveBlocker';
 import { useRecipesStore } from './RecipesContext';
 import styles from './LabelOverridePanel.module.css';
 
-// The standard label's ingredients line written by hand (step 1b, 30 Nov 2026) — recipes only, a person who runs the place only
-// (a cake's label is built from a synthetic recipe with nothing stored: it never mounts this).
+// What the box holds while it is open: a copy of what it opened with (`opened`) and what is typed now (`text`).
+export type OverrideDraft = { readonly text: string; readonly opened: string };
+
+// The standard label's ingredients line written by hand (step 1b, 30 Nov 2026) — recipes only (a cake's label is built from a synthetic
+// recipe with nothing stored: it never mounts this).
 //
-// ⚠️ EDITING WORKS ON A COPY: the box holds a draft, nothing is saved until «Save», and leaving with a changed draft asks — through the
-// router's blocker for every way out, the label screen's own Back (it asks for itself, through `onDirtyChange`), and the browser's
-// own «leave this page?» (markBusy). ⚠️ THE TEXT IS HIS RESPONSIBILITY: when the recipe changes after it was written the screen says
-// so, and offers to rebuild from the recipe or to keep the text with today's fingerprint; printing stays possible meanwhile.
-export function LabelOverridePanel({ recipeId, stored, automaticLine, onDirtyChange, leaving }: {
+// ⚠️ EVERYBODY WHO SEES THE LABEL SEES THAT THE LINE IS HAND-WRITTEN (the chip), and when the recipe changed after it was written, that it
+// is out of date. A person who runs the place may rebuild it, keep it, or edit it; anybody else is told to ask them, and the screen holds
+// Print, Copy and Send until somebody has (LabelBody).
+//
+// ⚠️ EDITING WORKS ON A COPY: the draft lives in the LABEL SCREEN (so it survives this panel being unmounted while the screen stays open,
+// and so the screen's own leave guard can ask), nothing is saved until «Save», and Save asks first (P20: a hand-written line is printed on
+// the person's own responsibility). A save the database refuses gives the typed text back in the box.
+export function LabelOverridePanel({ recipeId, stored, automaticLine, stale, canManage, canEdit, draft, onDraftChange, staleId }: {
   recipeId: string;
   // What the recipe holds, or null for no hand-written line.
   stored: { readonly text: string; readonly basis: string } | null;
   // The automatic ingredients line the label would print today (allergens already in capitals).
   automaticLine: string;
-  onDirtyChange: (dirty: boolean) => void;
-  // The screen's Back has already asked: the blocker must not ask again.
-  leaving?: { current: boolean };
+  // The recipe changed after the line was written.
+  stale: boolean;
+  // The person runs the place.
+  canManage: boolean;
+  // The venue's labels can be held against the allergen check (Italian ones): only then may the line be written by hand.
+  canEdit: boolean;
+  draft: OverrideDraft | null;
+  onDraftChange: (draft: OverrideDraft | null) => void;
+  // The id the sentence that holds Print back is given, for the buttons to point at.
+  staleId: string;
 }) {
   const { t } = useT();
   const store = useRecipesStore();
   const fieldId = useId();
   const [confirm, dialog] = useConfirm();
-  // null = not editing. The draft is a copy of what the box opened with.
-  const [draft, setDraft] = useState<{ readonly text: string; readonly opened: string } | null>(null);
-  const asking = useRef(false);
-
-  const dirty = draft !== null && draft.text !== draft.opened;
-  useEffect(() => {
-    onDirtyChange(dirty);
-    return () => { onDirtyChange(false); };
-  }, [dirty, onDirtyChange]);
-  useEffect(() => (dirty ? markBusy() : undefined), [dirty]);
-
-  const discardQuestion = useCallback(() => confirm({
-    title: t('cat.discardChanges'),
-    message: t('label.edit.discardBody'),
-    okLabel: t('ui.discard'),
-    cancelLabel: t('common.cancel'),
-    danger: true,
-  }), [confirm, t]);
-  const shouldBlock = useCallback<BlockerFunction>(
-    ({ currentLocation, nextLocation }) => dirty && leaving?.current !== true && currentLocation.pathname !== nextLocation.pathname,
-    [dirty],
-  );
-
-  const stale = stored !== null && overrideIsStale(stored.basis, automaticLine);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const openRef = useRef<HTMLButtonElement>(null);
+  // ⚠️ A BUTTON THAT WAS PRESSED AND IS GONE TAKES THE FOCUS WITH IT: after Save, Cancel, Keep and Rebuild it goes to «Edit by hand»
+  // (or to the panel itself when that button is not there), never to the page.
+  const refocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!refocus.current) return;
+    refocus.current = false;
+    (openRef.current ?? rootRef.current)?.focus();
+  });
 
   const open = () => {
     const text = stored?.text ?? automaticLine;
-    setDraft({ text, opened: text });
+    onDraftChange({ text, opened: text });
   };
 
-  const save = () => {
+  const ask = (removing: boolean) => confirm({
+    title: t(removing ? 'label.edit.removeAsk.title' : 'label.edit.saveAsk.title'),
+    message: t(removing ? 'label.edit.rebuildAsk' : 'label.edit.saveAsk.body'),
+    okLabel: t('ui.save'),
+    cancelLabel: t('common.cancel'),
+  });
+
+  const save = async () => {
     if (draft === null) return;
-    const text = cleanOverrideText(draft.text);
-    // Nothing written, or exactly the automatic line with no hand-written one before: there is nothing to keep. A hand-written
-    // line emptied (or set back to the automatic text) is a removal, as an emptied box is for every label text.
-    if (text === '' || text === cleanOverrideText(automaticLine)) {
-      if (stored !== null) store.saveLabelOverride(recipeId, null);
-    } else {
-      store.saveLabelOverride(recipeId, { text, basis: overrideBasisOf(automaticLine) });
+    const typed = draft;
+    const text = cleanOverrideText(typed.text);
+    // Nothing written, or exactly the automatic line: a hand-written line emptied (or set back to the automatic text) is a removal, as an
+    // emptied box is for every label text. With no hand-written line before, there is nothing to keep or to ask.
+    const removing = text === '' || text === cleanOverrideText(automaticLine);
+    if (removing && stored === null) {
+      refocus.current = true;
+      onDraftChange(null);
+      return;
     }
-    setDraft(null);
+    if (!(await ask(removing))) return;
+    refocus.current = true;
+    // ⚠️ REFUSED: the editor opens again holding what was typed (the store has put the recipe back).
+    const giveBack = () => { onDraftChange(typed); };
+    store.saveLabelOverride(recipeId, removing ? null : { text, basis: overrideBasisOf(automaticLine) }, giveBack);
+    onDraftChange(null);
   };
 
   // «Cancel» throws the copy away: asked first when it holds something that was typed (P20).
   const cancel = async () => {
-    if (dirty && !(await discardQuestion())) return;
-    setDraft(null);
+    if (draft !== null && draft.text !== draft.opened && !(await confirm({
+      title: t('cat.discardChanges'),
+      message: t('label.edit.discardBody'),
+      okLabel: t('ui.discard'),
+      cancelLabel: t('common.cancel'),
+      danger: true,
+    }))) return;
+    refocus.current = true;
+    onDraftChange(null);
   };
 
   const rebuild = async () => {
@@ -87,28 +104,35 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, onDirtyCha
       cancelLabel: t('common.cancel'),
       danger: true,
     });
-    if (yes) store.saveLabelOverride(recipeId, null);
+    if (!yes) return;
+    refocus.current = true;
+    store.saveLabelOverride(recipeId, null);
   };
 
-  const keep = () => {
-    if (stored !== null) store.saveLabelOverride(recipeId, { text: stored.text, basis: overrideBasisOf(automaticLine) });
+  const keep = async () => {
+    if (stored === null || !(await ask(false))) return;
+    refocus.current = true;
+    store.saveLabelOverride(recipeId, { text: stored.text, basis: overrideBasisOf(automaticLine) });
   };
 
   return (
-    <div className={styles.panel}>
+    <div className={styles.panel} ref={rootRef} tabIndex={-1}>
       {stored !== null ? <p className={styles.chip}>{t('label.edit.chip')}</p> : null}
-      {stale ? (
+      {stored !== null && stale ? (
         <div className={styles.stale}>
-          <p className={styles.staleText}>{t('label.edit.stale')}</p>
-          <div className={styles.row}>
-            <Button variant="danger" onPress={() => { void rebuild(); }}>{t('label.edit.rebuild')}</Button>
-            <Button variant="secondary" onPress={keep}>{t('label.edit.keep')}</Button>
-          </div>
+          <p className={styles.staleText} id={staleId}>{t('label.edit.stale')}</p>
+          {canManage ? (
+            <div className={styles.row}>
+              <Button variant="danger" onPress={() => { void rebuild(); }}>{t('label.edit.rebuild')}</Button>
+              <Button variant="secondary" onPress={() => { void keep(); }}>{t('label.edit.keep')}</Button>
+            </div>
+          ) : <p className={styles.staleText}>{t('label.edit.askManager')}</p>}
         </div>
       ) : null}
-      {draft === null ? (
-        <Button variant="secondary" onPress={open}>{t('label.edit.open')}</Button>
-      ) : (
+      {canManage && canEdit && draft === null ? (
+        <Button variant="secondary" ref={openRef} onPress={open}>{t('label.edit.open')}</Button>
+      ) : null}
+      {canManage && canEdit && draft !== null ? (
         <div className={styles.editor}>
           <label htmlFor={fieldId} className={styles.editorLabel}>{t('label.edit.field')}</label>
           <textarea
@@ -117,15 +141,14 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, onDirtyCha
             value={draft.text}
             maxLength={OVERRIDE_TEXT_MAX}
             spellCheck={false}
-            onChange={event => { setDraft({ text: event.target.value, opened: draft.opened }); }}
+            onChange={event => { onDraftChange({ text: event.target.value, opened: draft.opened }); }}
           />
           <div className={styles.row}>
-            <Button variant="primary" onPress={save}>{t('ui.save')}</Button>
+            <Button variant="primary" onPress={() => { void save(); }}>{t('ui.save')}</Button>
             <Button variant="secondary" onPress={() => { void cancel(); }}>{t('common.cancel')}</Button>
           </div>
         </div>
-      )}
-      {dirty ? <LeaveBlocker shouldBlock={shouldBlock} ask={discardQuestion} asking={asking} /> : null}
+      ) : null}
       {dialog}
     </div>
   );

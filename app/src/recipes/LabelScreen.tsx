@@ -1,12 +1,16 @@
-import { useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Ref } from 'react';
+import type { BlockerFunction } from 'react-router';
 import type { CatalogueRecipe } from '@mise/shared/catalogue-model';
 import { useT } from '../i18n/useT';
+import { markBusy } from '../session/busy';
 import { FormBar } from '../ui/FormBar';
 import { useConfirm } from '../ui/useConfirm';
 import { ImageLabelBody } from './ImageLabelBody';
 import { imageLabelChoice } from './imageLabelData';
 import { LabelBody } from './LabelBody';
+import type { OverrideDraft } from './LabelOverridePanel';
+import { LeaveBlocker } from './LeaveBlocker';
 import { useRecipes } from './RecipesContext';
 import styles from './LabelScreen.module.css';
 
@@ -26,22 +30,38 @@ export function LabelScreen({ recipe, titleRef, onBack }: Props) {
   // screen and no allergens / nutrition switch (its text is typed, not worked out).
   const { labelConfig, labelConfigKnown } = useRecipes();
   const image = labelConfigKnown && imageLabelChoice(labelConfig).template === 'logo';
-  // ⚠️ THE HAND-WRITTEN INGREDIENTS LINE HOLDS A COPY WHILE IT IS EDITED: the body tells this screen when it differs from what it opened
-  // with, and Back asks first (every other way out goes through the router's blocker, which the body registers). The screen is mounted
-  // per recipe, so a change of recipe starts clean, and with it «Print anyway» (screen state, never saved).
-  const [editing, setEditing] = useState(false);
-  // Back has asked and been answered «leave»: the router's blocker must not ask a second time.
+  // ⚠️ THE HAND-WRITTEN INGREDIENTS LINE HOLDS A COPY WHILE IT IS EDITED, AND THE COPY LIVES HERE, not in the panel: the body can be
+  // replaced while this screen stays open (the label model switched, the ingredients arriving again) and a copy kept in the panel went
+  // with it. Back asks first when the copy was changed, and so does every other way out (the router's blocker, the browser's own
+  // «leave this page?»). The screen is mounted per recipe, so a change of recipe starts clean, and with it «Print anyway» (never saved).
+  const [draft, setDraft] = useState<OverrideDraft | null>(null);
+  const dirty = draft !== null && draft.text !== draft.opened;
+  // Back has asked and been answered «leave»: the router's blocker must not ask a second time. It is put back at the next change of the
+  // copy, so a move that did not happen cannot leave the guard off for good.
   const leaving = useRef(false);
+  const asking = useRef(false);
+  const changeDraft = useCallback((next: OverrideDraft | null) => {
+    leaving.current = false;
+    setDraft(next);
+  }, []);
   const [confirm, dialog] = useConfirm();
+  useEffect(() => (dirty ? markBusy() : undefined), [dirty]);
+  const discardQuestion = useCallback(() => confirm({
+    title: t('cat.discardChanges'),
+    message: t('label.edit.discardBody'),
+    okLabel: t('ui.discard'),
+    cancelLabel: t('common.cancel'),
+    danger: true,
+  }), [confirm, t]);
+  const shouldBlock = useCallback<BlockerFunction>(
+    ({ currentLocation, nextLocation }) => dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname,
+    [dirty],
+  );
   const back = async () => {
-    if (editing && !(await confirm({
-      title: t('cat.discardChanges'),
-      message: t('label.edit.discardBody'),
-      okLabel: t('ui.discard'),
-      cancelLabel: t('common.cancel'),
-      danger: true,
-    }))) return;
-    leaving.current = true;
+    if (dirty) {
+      if (!(await discardQuestion())) return;
+      leaving.current = true;
+    }
     onBack();
   };
   return (
@@ -56,7 +76,8 @@ export function LabelScreen({ recipe, titleRef, onBack }: Props) {
       />
       {image
         ? <ImageLabelBody recipe={recipe} />
-        : <LabelBody recipe={recipe} shelfLifeDays={recipe.shelfLifeDays} netWeightG={recipe.netWeightG} editable onOverrideDirty={setEditing} leaving={leaving} />}
+        : <LabelBody recipe={recipe} shelfLifeDays={recipe.shelfLifeDays} netWeightG={recipe.netWeightG} editable draft={draft} onDraftChange={changeDraft} />}
+      {dirty ? <LeaveBlocker shouldBlock={shouldBlock} ask={discardQuestion} asking={asking} /> : null}
       {dialog}
     </section>
   );

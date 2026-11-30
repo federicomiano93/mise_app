@@ -60,14 +60,15 @@ const EMPLOYEE = { role: 'staff', canManage: false, isOwner: false } as const;
 const GAP_SENTENCE = '1 ingredient is not declared. The recipe screen lists them.';
 const PREVIEW = 'Label preview, 80 × 60 mm';
 
-function open(recipe: StoredDoc, { location = IT, session = {} }: { location?: Record<string, unknown>; session?: Record<string, unknown> } = {}) {
-  const source = fakeRecipesSource({ recipes: [recipe], ingredients: INGREDIENTS, labelConfig: { template: 'logo' }, logo: LOGO });
+function open(recipe: StoredDoc, { location = IT, session = {}, others = [] }: { location?: Record<string, unknown>; session?: Record<string, unknown>; others?: StoredDoc[] } = {}) {
+  const source = fakeRecipesSource({ recipes: [recipe, ...others], ingredients: INGREDIENTS, labelConfig: { template: 'logo' }, logo: LOGO });
   const view = renderRecipes('/recipes/cake/label', { source, session: { location, language: 'en', ...session } });
   return { ...view, source };
 }
 
 const main = () => within(screen.getByRole('main'));
-const anywayButton = () => main().getByRole('button', { name: 'Print anyway' });
+// Offered only once the label has been laid out and drawn, so it arrives after the refusal.
+const anywayButton = () => main().findByRole('button', { name: 'Print anyway' }, LOAD);
 const noAnyway = () => { expect(main().queryByRole('button', { name: 'Print anyway' })).not.toBeInTheDocument(); };
 const dialog = () => screen.findByRole('alertdialog', { name: 'Print on your responsibility?' });
 const answer = async (user: ReturnType<typeof open>['user'], name: 'Print' | 'Cancel') => {
@@ -78,7 +79,7 @@ describe('an ingredient nobody has declared', () => {
   it('a person who runs the place sees «Print anyway» under the refusal', async () => {
     open(GAPPY());
     expect(await main().findByText(GAP_SENTENCE, undefined, LOAD)).toBeInTheDocument();
-    expect(anywayButton()).toBeInTheDocument();
+    expect(await anywayButton()).toBeInTheDocument();
   });
 
   it('an employee sees the refusal as before: no button', async () => {
@@ -90,19 +91,19 @@ describe('an ingredient nobody has declared', () => {
   it('⚠️ is asked EVERY time: Cancel changes nothing and writes nothing, and the question comes back at the next tap', async () => {
     const { user, source } = open(GAPPY());
     await main().findByText(GAP_SENTENCE, undefined, LOAD);
-    await user.click(anywayButton());
+    await user.click(await anywayButton());
     expect(within(await dialog()).getByText('The label may not declare every allergen.')).toBeInTheDocument();
     await answer(user, 'Cancel');
     expect(source.labelOverrides).toEqual([]);
     expect(main().queryByRole('img', { name: PREVIEW })).not.toBeInTheDocument();
-    await user.click(anywayButton());
+    await user.click(await anywayButton());
     expect(await dialog()).toBeInTheDocument();
   });
 
   it('⚠️ «Print» records exactly who, what and why, draws the label, says on screen that it is not complete, and Print works', async () => {
     const { user, source } = open(GAPPY());
     await main().findByText(GAP_SENTENCE, undefined, LOAD);
-    await user.click(anywayButton());
+    await user.click(await anywayButton());
     await answer(user, 'Print');
     expect(source.labelOverrides).toEqual([{ recipeId: 'cake', recipeName: 'Cake', model: 'logo', missing: 'Mystery', by: 'u1' }]);
     expect(await main().findByRole('img', { name: PREVIEW }, LOAD)).toBeInTheDocument();
@@ -117,7 +118,7 @@ describe('an ingredient nobody has declared', () => {
     source.refuseOverrideRecords = true;
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await main().findByText(GAP_SENTENCE, undefined, LOAD);
-    await user.click(anywayButton());
+    await user.click(await anywayButton());
     await answer(user, 'Print');
     expect(await main().findByRole('img', { name: PREVIEW }, LOAD)).toBeInTheDocument();
     expect(main().getByRole('button', { name: 'Print' })).toBeEnabled();
@@ -148,14 +149,44 @@ describe('an ingredient nobody has declared', () => {
     noAnyway();
   });
 
-  it('⚠️ a layout refusal is never overridden: a text that does not fit stays refused, no Print, no second button', async () => {
-    const { user } = open(GAPPY({ labelIngredientsText: `${CLEAN_TEXT} ${'zucchero '.repeat(400)}` }));
+  it('⚠️ a layout refusal is never overridden: a text that does not fit offers no button at all, and nothing is recorded', async () => {
+    const { source } = open(GAPPY({ labelIngredientsText: `${CLEAN_TEXT} ${'zucchero '.repeat(400)}` }));
     await main().findByText(GAP_SENTENCE, undefined, LOAD);
-    await user.click(anywayButton());
-    await answer(user, 'Print');
     expect(await main().findByText('This label cannot be printed as it is', undefined, LOAD)).toBeInTheDocument();
     noAnyway();
     expect(main().queryByRole('button', { name: 'Print' })).not.toBeInTheDocument();
+    expect(source.labelOverrides).toEqual([]);
+  });
+
+  it('⚠️ the text is held against the declared allergens of an incomplete sub-recipe too, as on the standard label', async () => {
+    const sub = { id: 'sub', name: 'Filling', ingredients: [row('Milk', 'milk'), row('Mystery')] };
+    const parent = cake({ labelIngredientsText: 'farina di GRANO, zucchero', ingredients: [row('Flour', 'flour'), { label: 'Filling', grams: 100, unit: 'g', refId: 'sub', kind: 'recipe' }] });
+    const { user, source } = open(parent, { others: [sub] });
+    await user.click(await anywayButton());
+    await answer(user, 'Print');
+    expect(await main().findByText(/Mise holds this recipe as containing Latte/, undefined, LOAD)).toBeInTheDocument();
+    expect(source.labelOverrides[0]!.missing).toContain('Latte');
+  });
+
+  it('⚠️ the confirmation covers the label in front of the person: a recipe that gains an undeclared row asks again', async () => {
+    const { user, source } = open(GAPPY());
+    await user.click(await anywayButton());
+    await answer(user, 'Print');
+    expect(await main().findByText('Label not complete', undefined, LOAD)).toBeInTheDocument();
+    act(() => {
+      source.recipes.set('cake', { ...GAPPY(), ingredients: [row('Flour', 'flour'), row('Mystery'), row('Saffron')] });
+      source.push();
+    });
+    await waitFor(() => { expect(main().queryByText('Label not complete')).not.toBeInTheDocument(); });
+    expect(await anywayButton()).toBeInTheDocument();
+  });
+
+  it('after the question the focus is not left on the page', async () => {
+    const { user } = open(GAPPY());
+    await user.click(await anywayButton());
+    await answer(user, 'Print');
+    await main().findByText('Label not complete', undefined, LOAD);
+    expect(document.activeElement).not.toBe(document.body);
   });
 });
 
@@ -166,7 +197,7 @@ describe('errors in the text of a complete recipe', () => {
     open(LOWER());
     expect(await main().findByRole('img', { name: PREVIEW }, LOAD)).toBeInTheDocument();
     expect(main().getByRole('button', { name: 'Print' })).toBeDisabled();
-    expect(anywayButton()).toBeInTheDocument();
+    expect(await anywayButton()).toBeInTheDocument();
   });
 
   it('an employee sees the errors and no button', async () => {
@@ -179,7 +210,7 @@ describe('errors in the text of a complete recipe', () => {
   it('⚠️ after the question the errors no longer stop Print, the record carries the check’s sentence, and the errors stay on screen', async () => {
     const { user, source } = open(LOWER());
     await main().findByRole('img', { name: PREVIEW }, LOAD);
-    await user.click(anywayButton());
+    await user.click(await anywayButton());
     await answer(user, 'Print');
     await waitFor(() => { expect(main().getByRole('button', { name: 'Print' })).toBeEnabled(); });
     expect(source.labelOverrides).toHaveLength(1);

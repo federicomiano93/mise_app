@@ -269,3 +269,10 @@
   color: var(--ink-2);
   font-size: var(--fs-sm);
 }
+
+/* The label that could be printed anyway, laid out for the browser to measure and never seen or read. */
+.measuring {
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}

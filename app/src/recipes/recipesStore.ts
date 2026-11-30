@@ -262,8 +262,9 @@ export interface RecipesStore {
   recordLabelOverride(entry: LabelOverrideEntry): void;
   // Stores the standard label's hand-written ingredients line with the fingerprint it was written from, or (null) takes both away,
   // LOCAL-FIRST like setArchived: the two fields travel ALONE, as a merge. A refusal puts the recipe back as it was and says
-  // `recipe-not-saved`. Returns false, and writes nothing, when the recipe is not held.
-  saveLabelOverride(id: string, change: { readonly text: string; readonly basis: string } | null): boolean;
+  // `recipe-not-saved` and calls `onRefused`, so the screen can give back the text that was typed (P20). Returns false, and writes
+  // nothing, when the recipe is not held.
+  saveLabelOverride(id: string, change: { readonly text: string; readonly basis: string } | null, onRefused?: () => void): boolean;
   // One person's line of the venue's roster, straight through to the source (never rejects, null when unreadable). Read once by
   // the HACCP label for the first name it prints; nothing is remembered here.
   readMember: RecipesSource['readMember'];
@@ -858,7 +859,7 @@ export function createRecipesStore(source: RecipesSource, deps: RecipesDeps): Re
       written.catch((err: unknown) => { deps.warn('Label override record did not sync to Firestore:', (err as { code?: unknown } | null)?.code ?? 'unknown'); });
     },
 
-    saveLabelOverride(id, change) {
+    saveLabelOverride(id, change, onRefused) {
       const prev = recipes.find(candidate => candidate.id === id) ?? null;
       if (!prev) return false;
       const held = prev as unknown as Record<string, unknown>;
@@ -883,6 +884,7 @@ export function createRecipesStore(source: RecipesSource, deps: RecipesDeps): Re
         deps.warn('Recipe label override did not sync to Firestore:', err);
         upsertLocal(held);
         say({ kind: 'recipe-not-saved', name: prev.name });
+        onRefused?.();
       });
       return true;
     },

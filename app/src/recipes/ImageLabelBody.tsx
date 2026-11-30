@@ -7,14 +7,15 @@ import type { LabelMetrics } from '@mise/shared/label-image-fonts';
 import {
   BODY_PX, SMALL_BOLD_PX, S, ingredientWords, layoutLogoLabel, producedOnWord,
 } from '@mise/shared/label-image-layout';
+import type { AllergenCode } from '@mise/shared/allergen-model';
 import type { LogoLabelInput, LogoLabelLayout } from '@mise/shared/label-image-layout';
 import type { Bitmap } from '@mise/shared/label-image-raster';
 import { checkLabelText, runsOf } from '@mise/shared/label-text-check';
 import type { CheckIssue } from '@mise/shared/label-text-check';
 import { normalizeLabelProfile } from '@mise/shared/label-template-model';
 import { canPrintLabel, outputLanguage } from '@mise/shared/market';
+import { buildLabelAnyway } from '@mise/shared/label-override';
 import { canLabel, recipeAllergens } from '@mise/shared/recipe-allergen-model';
-import type { RecipeAllergens } from '@mise/shared/recipe-allergen-model';
 import { imageAgentState, imageLabelJob } from '@mise/shared/image-label-print';
 import { MAX_IMAGE_COPIES, MAX_JOB_CHARS, imageLabelZpl } from '@mise/shared/zpl-z64';
 import { allergensOn } from '@mise/shared/venue-features';
@@ -125,13 +126,21 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
   const printable = canPrintLabel(location) && lang !== null;
   const typed = labelTextsOf(recipe).labelIngredientsText;
   const complete = canLabel(declared);
+  // ⚠️ THE ALLERGENS THE TYPED TEXT IS HELD AGAINST are the ones the standard label prints anyway: the declared ingredients, and the declared
+  // ones inside a sub-recipe that is itself incomplete too (a bigger, never a smaller, list). null: nothing could be printed at all (nothing
+  // with a weight, a sub-recipe that cannot be walked) — never overridden.
+  const anywayLabel = useMemo(() => (complete ? null : buildLabelAnyway(recipe, tables)), [complete, recipe, tables]);
+  const held: Held = useMemo(
+    () => (anywayLabel !== null ? { allergens: anywayLabel.allergens, mayContain: anywayLabel.mayContain } : { allergens: declared.allergens, mayContain: declared.mayContain }),
+    [anywayLabel, declared],
+  );
   const issueText = useIssueText();
 
   // ⚠️ «PRINT ANYWAY» (step 1b): the reasons as the screen shows them — the ingredients nobody has declared (while the recipe is not
   // complete) and the findings of the text check — are what the record keeps as `missing`.
   const checkFor = useMemo(
-    () => checkLabelText(typed, { lang, declared: declared.allergens, mayContain: declared.mayContain }),
-    [typed, lang, declared],
+    () => checkLabelText(typed, { lang, declared: held.allergens, mayContain: held.mayContain }),
+    [typed, lang, held],
   );
   const reasons = [
     ...(complete ? [] : declared.gaps.map(gap => gap.label)),
@@ -153,33 +162,39 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
         {stillWaiting ? <p className={styles.checking}>{t('recipes.allergensStillWaiting')}</p> : null}
       </div>
     );
-  } else if (!complete && !(anyway.active && declared.gaps.length > 0 && typed.trim() !== '')) {
+  } else if (!complete && !anyway.active) {
     // Not declared with no row to name means no rows at all: «0 ingredients are not declared» would say nothing.
-    // ⚠️ ONLY THE UNDECLARED INGREDIENTS CAN BE PRINTED ANYWAY, and only when there is a text to print: «no rows» is the
-    // no-weight refusal and «no text» is the empty-text one, and neither is ever overridden (no button then).
-    const mayOverride = anyway.may && declared.gaps.length > 0 && typed.trim() !== '';
-    content = (
+    // ⚠️ ONLY THE UNDECLARED INGREDIENTS CAN BE PRINTED ANYWAY, and only when there is a text to print: «no rows» is the no-weight refusal
+    // and «no text» is the empty-text one, and neither is ever overridden (no button then). And the button waits for the label to be laid out
+    // and drawn (ImageLabelReady): a layout refusal is never overridden either, and nothing may be recorded for a label that cannot come out.
+    const mayOverride = anyway.may && anywayLabel !== null && typed.trim() !== '';
+    const refusal = (button: ReactNode): ReactNode => (
       <div className={styles.blocked}>
         <p className={styles.blockedTitle}>{t('label.blocked')}</p>
         <p className={styles.blockedText}>
           {declared.gaps.length === 0 ? t('label.blocked.noWeights') : t('label.blocked.notDeclared', { n: declared.gaps.length })}
         </p>
         {declared.gaps.length > 0 && typed.trim() === '' ? <p className={styles.blockedText}>{t('label.image.noText')}</p> : null}
-        {mayOverride ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
+        {button}
       </div>
     );
+    content = mayOverride ? <ImageLabelReady recipe={recipe} typed={typed} held={held} anyway={anyway} locked={refusal} /> : refusal(null);
   } else if (typed.trim() === '') {
     content = blocked(t('label.blocked'), [t('label.image.noText')]);
   } else {
-    content = <ImageLabelReady recipe={recipe} typed={typed} declared={declared} anyway={anyway} />;
+    content = <ImageLabelReady recipe={recipe} typed={typed} held={held} anyway={anyway} locked={null} />;
   }
   return <div className={styles.body}>{content}{anyway.dialog}</div>;
 }
 
-// `declared` is fully declared (canLabel) unless the person who runs the place has chosen «Print anyway» (`anyway.active`): then the
-// undeclared ingredients are not in it, the allergens declared are, and the text is printed as typed.
-function ImageLabelReady({ recipe, typed, declared, anyway }: {
-  recipe: CatalogueRecipe; typed: string; declared: RecipeAllergens; anyway: ReturnType<typeof usePrintAnyway>;
+// The allergens and traces the text is held against.
+type Held = { readonly allergens: readonly AllergenCode[]; readonly mayContain: readonly AllergenCode[] };
+
+// `held` is what the recipe is fully declared as, unless it is not (then, once the person who runs the place has chosen «Print anyway», the
+// allergens declared, the undeclared ingredients left out) and the text is printed as typed. `locked` is the refusal still standing before
+// that choice: this component draws and measures the label meanwhile, and gives the refusal its button only when the label would be drawn.
+function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
+  recipe: CatalogueRecipe; typed: string; held: Held; anyway: ReturnType<typeof usePrintAnyway>; locked: ((button: ReactNode) => ReactNode) | null;
 }) {
   const { t } = useT();
   const { location, locationId, user } = useSession();
@@ -320,8 +335,8 @@ function ImageLabelReady({ recipe, typed, declared, anyway }: {
 
   // The text is held against what the recipe contains AND what it may contain as a trace.
   const check = useMemo(
-    () => checkLabelText(typed, { lang, declared: declared.allergens, mayContain: declared.mayContain }),
-    [typed, lang, declared],
+    () => checkLabelText(typed, { lang, declared: held.allergens, mayContain: held.mayContain }),
+    [typed, lang, held],
   );
   const hasErrors = check.errors.length > 0;
   const issueText = useIssueText();
@@ -500,6 +515,16 @@ function ImageLabelReady({ recipe, typed, declared, anyway }: {
   if (agentState === 'ready') printerSentence = <p className={own.printerReady}>{t('label.image.printerReady')}</p>;
   else if (agentState === 'offline') printerSentence = <p className="lab-nofit">{t('label.image.printerOffline')}</p>;
   else if (agentState === 'outdated') printerSentence = <p className="lab-nofit">{t('label.image.agentOutdated')}</p>;
+
+  if (locked !== null) {
+    // ⚠️ THE BUTTON ONLY WHEN THE LABEL IS DRAWN (a layout refusal, a missing logo or typeface: nothing would come out).
+    return (
+      <>
+        {locked(showing && anyway.may ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null)}
+        <div role="status" className={own.live}>{content}</div>
+      </>
+    );
+  }
 
   return (
     <>
