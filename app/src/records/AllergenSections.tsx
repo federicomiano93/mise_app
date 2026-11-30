@@ -1,16 +1,17 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
-import type { MutableRefObject, ReactNode, Ref } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject, ReactNode, Ref } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { readPackIngredients } from '@mise/shared/allergen-match';
 import type { PackReading } from '@mise/shared/allergen-match';
 import { ALLERGENS, ALLERGEN_GROUPS, NUTRIENTS } from '@mise/shared/allergen-model';
 import type { AllergenCode, NutrientKey } from '@mise/shared/allergen-model';
+import type { SheetStatus } from '@mise/shared/sheet-status';
 import { allergenGroupName, allergenName, nutrientName, outputLanguage } from '@mise/shared/market';
 import { allergensOn, nutritionOn } from '@mise/shared/venue-features';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
 import {
-  allergenStatus, nutritionMissing, proposeFromPack, proposedNote, tickByHand, withChecked, withNutrient, withPackText,
+  allergenStatus, nutritionMissing, proposeFromPack, proposedNote, tickByHand, withChecked, withNutrient, withPackText, withSheet,
 } from './allergenCardModel';
 import type { AllergenWorking, Column } from './allergenCardModel';
 import type { ItemLike } from './ingredientCardModel';
@@ -109,6 +110,55 @@ function Fold({ title, state, tone, open, onToggle, above, children }: {
       </h3>
       {above}
       <div id={bodyId} hidden={!open} className={styles.body}>{children}</div>
+    </div>
+  );
+}
+
+// «Spec sheet»: —, Waiting, To verify. One radio group (one value), the chosen one the only tab stop and the arrows moving the choice
+// with the focus, as the Orders filter does. No description under it.
+const SHEET_CHOICES: ReadonlyArray<{ value: SheetStatus | ''; key: 'sup.sheet.none' | 'sup.sheet.waiting' | 'sup.sheet.verify' }> = [
+  { value: '', key: 'sup.sheet.none' },
+  { value: 'waiting', key: 'sup.sheet.waiting' },
+  { value: 'verify', key: 'sup.sheet.verify' },
+];
+
+function SheetChoice({ value, onChoose }: { value: SheetStatus | ''; onChoose(next: SheetStatus | ''): void }) {
+  const { t } = useT();
+  const titleId = useId();
+  const radios = useRef(new Map<string, HTMLButtonElement>());
+  function onKey(event: ReactKeyboardEvent<HTMLButtonElement>, index: number) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const step = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0;
+    if (step === 0) return;
+    event.preventDefault();
+    const next = SHEET_CHOICES[(index + step + SHEET_CHOICES.length) % SHEET_CHOICES.length];
+    if (next === undefined) return;
+    onChoose(next.value);
+    radios.current.get(next.value)?.focus();
+  }
+  return (
+    <div className={styles.sheet}>
+      <p id={titleId} className={styles.sheetTitle}>{t('sup.sheet.title')}</p>
+      <div role="radiogroup" aria-labelledby={titleId} className={styles.sheetChoices}>
+        {SHEET_CHOICES.map((choice, index) => (
+          <button
+            key={choice.value}
+            ref={node => {
+              if (node) radios.current.set(choice.value, node);
+              else radios.current.delete(choice.value);
+            }}
+            type="button"
+            role="radio"
+            aria-checked={value === choice.value}
+            tabIndex={value === choice.value ? 0 : -1}
+            className={styles.sheetRadio}
+            onClick={() => { onChoose(choice.value); }}
+            onKeyDown={event => { onKey(event, index); }}
+          >
+            {t(choice.key)}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -375,6 +425,9 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
               <span>{t('sup.alg.iHaveChecked')}</span>
             </label>
           </Fold>
+
+          {/* ⚠️ A REMINDER ONLY: it never declares anything and never replaces «I have checked». Saved with the card's own Save. */}
+          <SheetChoice value={working.sheet} onChoose={sheet => { emit(withSheet(latest.current, sheet)); }} />
         </>
       ) : null}
 

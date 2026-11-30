@@ -5,6 +5,7 @@ import { allergenState } from '@mise/shared/allergen-model';
 import { ingredientDisplayName } from '@mise/shared/ingredient-name';
 import { isFood, kindOf } from '@mise/shared/ingredient-kind';
 import type { IngredientKind } from '@mise/shared/ingredient-kind';
+import { sheetStatusOf } from '@mise/shared/sheet-status';
 import { allergensOn } from '@mise/shared/venue-features';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n/useT';
@@ -82,6 +83,8 @@ export function ItemRow({ item, supplier, onOpen, isOpen, opener, register, inNo
   const kindTag = supplier === undefined && kind !== 'ingredient' ? KIND_TAG[kind] : null;
   const invoiceTag = fromInvoice(item);
   const undeclared = isFood(item) && allergensOn(location) && allergenState(item) === 'unknown';
+  // The technical-sheet reminder (never a declaration), drawn on food while the venue shows allergens, whatever the allergen state.
+  const sheet = isFood(item) && allergensOn(location) ? sheetStatusOf(item) : '';
 
   return (
     <li className={styles.item}>
@@ -102,12 +105,13 @@ export function ItemRow({ item, supplier, onOpen, isOpen, opener, register, inNo
               {room !== '' ? <span className={styles.priceRoom} aria-hidden="true" data-price-room="">{room}</span> : null}
             </span>
           ) : null}
-          {kindTag !== null || invoiceTag || offTag || undeclared ? (
+          {kindTag !== null || invoiceTag || offTag || undeclared || sheet !== '' ? (
             <span className={styles.tags}>
               {kindTag !== null ? <span className={styles.tag}>{t(kindTag)}</span> : null}
               {invoiceTag ? <span className={styles.tag}>{t('sup.fromInvoice')}</span> : null}
               {offTag ? <span className={styles.tag}>{t('sup.switchedOff')}</span> : null}
               {undeclared ? <span className={styles.tag} data-tone="todo">{t('sup.notDeclared')}</span> : null}
+              {sheet !== '' ? <span className={styles.tag} data-tone="todo">{t(sheet === 'waiting' ? 'sup.sheet.waitingTag' : 'sup.sheet.verify')}</span> : null}
             </span>
           ) : null}
         </span>

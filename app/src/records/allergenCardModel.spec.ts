@@ -3,7 +3,7 @@ import { moneyOf } from '@mise/shared/currency';
 import { moneyLayoutOf } from '@mise/shared/market';
 import {
   allergenDirty, allergenPayload, allergenStatus, allergenWorkingFrom, nutritionMissing, nutritionRefusal, proposeFromPack,
-  proposedNote, RECENT_APP_TICK_MS, tickByHand, withChecked, withNutrient, withPackText,
+  proposedNote, RECENT_APP_TICK_MS, tickByHand, withChecked, withNutrient, withPackText, withSheet,
 } from './allergenCardModel';
 import type { AllergenWorking } from './allergenCardModel';
 
@@ -388,5 +388,52 @@ describe('the dirty rule', () => {
     expect(allergenDirty(type(base, 'latte'), base)).toBe(true);
     expect(allergenDirty(withNutrient(base, 'fat', '1'), base)).toBe(true);
     expect(allergenDirty(withChecked(base, true), base)).toBe(true);
+  });
+});
+
+describe('the technical-sheet reminder (step 1a)', () => {
+  const open = (more: Record<string, unknown> = {}) => allergenWorkingFrom(declared(more), MONEY);
+
+  test('opens as stored, and an unknown value reads as none', () => {
+    expect(open({ sheetStatus: 'verify' }).sheet).toBe('verify');
+    expect(open({ sheetStatus: 'waiting' }).sheet).toBe('waiting');
+    expect(open().sheet).toBe('');
+    expect(open({ sheetStatus: 'nonsense' }).sheet).toBe('');
+  });
+
+  test('choosing is a change, choosing the same again is not', () => {
+    const base = open();
+    expect(allergenDirty(withSheet(base, 'waiting'), base)).toBe(true);
+    expect(allergenDirty(withSheet(base, ''), base)).toBe(false);
+  });
+
+  test('saves only when it changed: the value, or null when cleared; never touches the declaration', () => {
+    const item = declared();
+    const base = allergenWorkingFrom(item, MONEY);
+    expect(allergenPayload(base, item, 'ingredient', NOW, BOTH)).toStrictEqual({});
+    expect(allergenPayload(withSheet(base, 'waiting'), item, 'ingredient', NOW, BOTH)).toStrictEqual({ sheetStatus: 'waiting' });
+    const marked = declared({ sheetStatus: 'verify' });
+    const markedBase = allergenWorkingFrom(marked, MONEY);
+    expect(allergenPayload(markedBase, marked, 'ingredient', NOW, BOTH)).toStrictEqual({});
+    expect(allergenPayload(withSheet(markedBase, ''), marked, 'ingredient', NOW, BOTH)).toStrictEqual({ sheetStatus: null });
+    expect(allergenPayload(withSheet(markedBase, 'waiting'), marked, 'ingredient', NOW, BOTH)).toStrictEqual({ sheetStatus: 'waiting' });
+  });
+
+  test('a panel the venue hides writes nothing, and packaging never does', () => {
+    const item = unknownItem();
+    const changed = withSheet(allergenWorkingFrom(item, MONEY), 'verify');
+    expect(allergenPayload(changed, item, 'ingredient', NOW, { allergens: false, nutrition: true })).toStrictEqual({});
+    expect(allergenPayload(changed, item, 'packaging', NOW, BOTH)).toStrictEqual({});
+  });
+
+  test('a new ingredient writes it only when one was chosen', () => {
+    expect(allergenPayload(allergenWorkingFrom(null, MONEY), null, 'ingredient', NOW, BOTH)).not.toHaveProperty('sheetStatus');
+    expect(allergenPayload(withSheet(allergenWorkingFrom(null, MONEY), 'waiting'), null, 'ingredient', NOW, BOTH)).toHaveProperty('sheetStatus', 'waiting');
+  });
+
+  test('it never stamps «checked»: choosing a reminder on an undeclared item leaves it undeclared', () => {
+    const item = unknownItem();
+    const out = allergenPayload(withSheet(allergenWorkingFrom(item, MONEY), 'verify'), item, 'ingredient', NOW, BOTH);
+    expect(out).toStrictEqual({ sheetStatus: 'verify' });
   });
 });

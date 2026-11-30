@@ -5,6 +5,8 @@ import {
 import type { AllergenCode, AllergenFields, AllergenState, NutrientKey } from '@mise/shared/allergen-model';
 import { localNumber, typedDecimal } from '@mise/shared/currency';
 import type { Money } from '@mise/shared/currency';
+import { sheetStatusOf } from '@mise/shared/sheet-status';
+import type { SheetStatus } from '@mise/shared/sheet-status';
 import type { CardKind, ItemLike } from './ingredientCardModel';
 
 // The ingredient card's allergens, nutrition and the pack's own ingredient list (parity C98–C116): the pure half of the three
@@ -38,6 +40,9 @@ export interface AllergenWorking {
   readonly checked: boolean;
   // The pack's ingredient list as typed.
   readonly packText: string;
+  // The technical-sheet reminder («In attesa» / «Da verificare», '' for none). ⚠️ NEVER A DECLARATION: it is not part of the stamp
+  // and never moves a box; it is saved on its own, only when it changed (`allergenPayload`).
+  readonly sheet: SheetStatus | '';
   // The eight nutrition boxes as typed ('' = not filled in).
   readonly nutrition: Readonly<Record<NutrientKey, string>>;
   // The tickKey()s the APP put there and may take back. ⚠️ STARTS EMPTY even on a declared item: everything stored belongs to
@@ -73,6 +78,7 @@ export function allergenWorkingFrom(item: ItemLike | null, money: Money): Allerg
     // Pre-ticked when the item is already declared (C102).
     checked: isDeclared(item),
     packText: text(item?.packIngredients),
+    sheet: sheetStatusOf(item),
     nutrition,
     appOwned: [],
     appTickedAt: {},
@@ -112,6 +118,8 @@ export function tickByHand(
     appTickedAt: stillApp,
   };
 }
+
+export const withSheet = (working: AllergenWorking, sheet: SheetStatus | ''): AllergenWorking => ({ ...working, sheet });
 
 export const withChecked = (working: AllergenWorking, checked: boolean): AllergenWorking => ({ ...working, checked });
 
@@ -245,7 +253,7 @@ export const nutritionMissing = (working: AllergenWorking): number => missingNut
 
 // Is anything in these sections different from the copy taken at open? An app-made tick counts: the boxes changed.
 export function allergenDirty(working: AllergenWorking, baseline: AllergenWorking): boolean {
-  const comparable = (w: AllergenWorking) => [w.contains, w.may, w.checked, w.packText, NUTRIENT_KEYS.map(key => w.nutrition[key])];
+  const comparable = (w: AllergenWorking) => [w.contains, w.may, w.checked, w.packText, w.sheet, NUTRIENT_KEYS.map(key => w.nutrition[key])];
   return JSON.stringify(comparable(working)) !== JSON.stringify(comparable(baseline));
 }
 
@@ -259,6 +267,8 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 // hidden it while this card was open; the leave-without-saving question still protects that typing). `shown` is REQUIRED — a
 // caller that forgot it would write a panel nobody can see — and the card reads it at the moment of the save. A NEW ingredient
 // still writes all five (C99).
+export type AllergenPayload = Partial<AllergenFields> & { sheetStatus?: SheetStatus | null };
+
 export interface PanelsShown {
   readonly allergens: boolean;
   readonly nutrition: boolean;
@@ -267,11 +277,13 @@ export interface PanelsShown {
 export function allergenPayload(
   working: AllergenWorking, item: ItemLike | null, kind: CardKind, now: string,
   shown: PanelsShown,
-): Partial<AllergenFields> {
+): AllergenPayload {
   // Only FOOD declares allergens: packaging, resale and other never write a key of them (the card does not draw them).
   if (kind !== 'ingredient') return {};
   const draft = allergenDraft(working, item, now);
-  if (!item) return draft;
+  // ⚠️ THE REMINDER IS NOT ONE OF THE FIVE KEYS (it declares nothing): a new ingredient writes it only when one was chosen, an
+  // existing one only when it differs from what is stored — cleared, that is `null`.
+  if (!item) return working.sheet === '' ? draft : { ...draft, sheetStatus: working.sheet };
   const stored = buildAllergenFields({
     allergens: item.allergens,
     mayContain: item.mayContain,
@@ -279,7 +291,7 @@ export function allergenPayload(
     nutrition: item.nutrition,
     packIngredients: item.packIngredients,
   });
-  const out: Partial<AllergenFields> = {};
+  const out: AllergenPayload = {};
   if (shown.allergens && (!same(draft.allergens, stored.allergens) || !same(draft.mayContain, stored.mayContain)
     || draft.allergensCheckedAt !== stored.allergensCheckedAt)) {
     out.allergens = draft.allergens;
@@ -288,5 +300,6 @@ export function allergenPayload(
   }
   if (shown.allergens && draft.packIngredients !== stored.packIngredients) out.packIngredients = draft.packIngredients;
   if (shown.nutrition && !same(draft.nutrition, stored.nutrition)) out.nutrition = draft.nutrition;
+  if (shown.allergens && working.sheet !== sheetStatusOf(item)) out.sheetStatus = working.sheet === '' ? null : working.sheet;
   return out;
 }
