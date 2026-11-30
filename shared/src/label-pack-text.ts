@@ -11,10 +11,10 @@
 // A pack text that cannot stand as one line item is a GAP, never guessed at: nothing typed (`no-pack`), or several components with no
 // name in front of them (`no-name`, the owner writes «Nome (…)»). The screen blocks the label on a gap and names it.
 
-import { capitaliseAllergenWords } from './label-text-check';
+import { capitaliseAllergenWords, namesAllergen } from './label-text-check';
 import type { LabelIngredient, RecipeLabelTables } from './recipe-label-model';
 
-export type PackGapReason = 'no-pack' | 'no-name';
+export type PackGapReason = 'no-pack' | 'no-name' | 'no-allergen';
 
 export interface PackGap {
   readonly id: string;
@@ -32,10 +32,10 @@ function lookup(table: unknown, id: unknown): unknown {
 
 const LEADING_TITLE = /^(?:ingredienti|ingredients)\s*:\s*/iu;
 // The sentences about traces: they live in the label's own «May contain» line, built from the ticked codes, not in the list.
-const TRACE_SENTENCE = /^(?:può contenere|puo['’]? contenere|contiene tracce|tracce di|prodotto in uno stabilimento|may contain)/iu;
+const TRACE_SENTENCE = /^(?:può contenere|puó contenere|potrebbe contenere|puo['’]? contenere|contiene tracce|tracce di|prodotto in uno stabilimento|may contain)/iu;
 const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9';
 
-// Sentences: cut at a «.» followed by a space, outside every parenthesis.
+// Sentences: cut at a «.» followed by a space, or at a line break, outside every parenthesis.
 function sentencesOf(text: string): string[] {
   const out: string[] = [];
   let depth = 0;
@@ -44,13 +44,29 @@ function sentencesOf(text: string): string[] {
     const c = text[i];
     if (c === '(') depth++;
     else if (c === ')') depth = Math.max(0, depth - 1);
-    else if (c === '.' && depth === 0 && /\s/u.test(text[i + 1] ?? '')) {
+    else if (depth === 0 && (c === '\n' || c === '\r')) {
+      out.push(text.slice(start, i));
+      start = i + 1;
+    } else if (c === '.' && depth === 0 && /\s/u.test(text[i + 1] ?? '')) {
       out.push(text.slice(start, i + 1));
       start = i + 1;
     }
   }
   out.push(text.slice(start));
   return out.map(s => s.trim()).filter(s => s !== '');
+}
+
+// A «)» with no «(» open, or a «(» never closed: the text cannot be read as «Name (…)».
+function unbalanced(text: string): boolean {
+  let depth = 0;
+  for (const c of text) {
+    if (c === '(') depth++;
+    else if (c === ')') {
+      if (depth === 0) return true;
+      depth--;
+    }
+  }
+  return depth !== 0;
 }
 
 // Top-level components: the commas outside every parenthesis, except one between two digits («70,5%»). Empty pieces do not count.
@@ -73,10 +89,11 @@ function componentCount(text: string): number {
   return pieces;
 }
 
-// «Farina di GRANO» → «farina di GRANO»; «BURRO» and «TUORLO d’UOVO» stay: the first word is all capitals of two letters or more.
+// «Farina di GRANO» → «farina di GRANO»; «BURRO», «TUORLO d’UOVO» and «E300 acido» stay: the first word has two characters or more, a
+// letter, and no small letter.
 function lowerFirstLetter(text: string): string {
-  const first = /^\p{L}+/u.exec(text)?.[0] ?? '';
-  if (first.length >= 2 && first === first.toUpperCase()) return text;
+  const first = /^[\p{L}\p{N}]+/u.exec(text)?.[0] ?? '';
+  if (first.length >= 2 && /\p{L}/u.test(first) && first === first.toUpperCase()) return text;
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
@@ -85,8 +102,10 @@ export function packPieceOf(packText: unknown): { ok: true; text: string } | { o
   if (typeof packText !== 'string') return { ok: false, reason: 'no-pack' };
   const typed = packText.normalize('NFC').trim().replace(LEADING_TITLE, '');
   const kept = sentencesOf(typed).filter(sentence => !TRACE_SENTENCE.test(sentence));
-  const joined = kept.join(' ').replace(/\.\s*$/u, '').trim();
+  // A trailing comma, colon, semicolon or full stop is the typist's, never the list's; a line break inside a piece is a space.
+  const joined = kept.join(' ').replace(/\s+/gu, ' ').replace(/[\s,;:.]+$/u, '').trim();
   if (joined === '') return { ok: false, reason: 'no-pack' };
+  if (unbalanced(joined)) return { ok: false, reason: 'no-name' };
   if (componentCount(joined) > 1) return { ok: false, reason: 'no-name' };
   return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)) };
 }
@@ -107,7 +126,14 @@ export function composeIngredientLine(
     const card = lookup(tables.ingredients, item.id) as { packIngredients?: unknown } | null;
     if (card === null) return byName;
     const piece = packPieceOf(card.packIngredients);
-    if (piece.ok) return piece.text;
+    if (piece.ok) {
+      // ⚠️ AN ALLERGEN-BEARING INGREDIENT MUST NAME ITS OWN ALLERGEN IN CAPITALS: the line check passes when ANOTHER ingredient names it,
+      // and this one would print with no emphasis of its own.
+      const missing = item.allergens.some(code => namesAllergen(piece.text, code) === false);
+      if (!missing) return piece.text;
+      gaps.push({ id: item.id, name: item.name, reason: 'no-allergen' });
+      return byName;
+    }
     gaps.push({ id: item.id, name: item.name, reason: piece.reason });
     return byName;
   });

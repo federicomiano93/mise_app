@@ -283,3 +283,10 @@ export function capitaliseAllergenWords(text: string): string {
   }
   return out;
 }
+
+// Does the text say this allergen in CAPITALS, by one of the words the cross-check accepts for it (`DECLARED_WORDS`)? `null` when the code
+// has no words (older stored data): nothing to look for. The same whole-word boundary as `checkLabelText`'s cross-check.
+export function namesAllergen(text: string, code: AllergenCode): boolean | null {
+  const words = (DECLARED_WORDS as Readonly<Record<string, readonly string[] | undefined>>)[code];
+  return words === undefined ? null : words.some(w => new RegExp(word(w), 'u').test(text));
+}

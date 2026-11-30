@@ -1,6 +1,6 @@
 // capitaliseAllergenWords: the allergen words of a typed pack list in CAPITALS, by the same words, boundary and exceptions as the check.
 import { describe, expect, test } from 'vitest';
-import { capitaliseAllergenWords, checkLabelText } from './label-text-check';
+import { capitaliseAllergenWords, checkLabelText, namesAllergen } from './label-text-check';
 
 describe('capitaliseAllergenWords', () => {
   test('a small-letter allergen word becomes capitals, the rest is left alone', () => {
@@ -34,5 +34,17 @@ describe('capitaliseAllergenWords', () => {
   test('a text with no allergen word comes back unchanged', () => {
     expect(capitaliseAllergenWords('acqua, sale')).toBe('acqua, sale');
     expect(capitaliseAllergenWords('')).toBe('');
+  });
+});
+
+describe('namesAllergen', () => {
+  test('true for a capital word of the code, false for small letters or another allergen, null for a code with no words', () => {
+    expect(namesAllergen('farina di GRANO', 'gluten-wheat')).toBe(true);
+    expect(namesAllergen('mozzarella (LATTE)', 'milk')).toBe(true);
+    expect(namesAllergen('mozzarella', 'milk')).toBe(false);
+    expect(namesAllergen('farina di grano', 'gluten-wheat')).toBe(false);
+    expect(namesAllergen('LATTE', 'gluten-wheat')).toBe(false);
+    expect(namesAllergen('LATTEX', 'milk')).toBe(false);
+    expect(namesAllergen('LATTE', 'made-up-code' as never)).toBeNull();
   });
 });
