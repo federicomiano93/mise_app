@@ -1,5 +1,6 @@
 import { readPackIngredients } from '@mise/shared/allergen-match';
 import { checkedAt, normalizeAllergens } from '@mise/shared/allergen-model';
+import { isFood } from '@mise/shared/ingredient-kind';
 import type { AllergenCode } from '@mise/shared/allergen-model';
 import { linkOf } from '@mise/shared/catalogue-model';
 import type { CatalogueRecipe } from '@mise/shared/catalogue-model';
@@ -21,7 +22,7 @@ export type QuickOffer =
   // The text names something: only «Open», and a line saying what. `codes` are allergens and traces and the codes a doubtful word
   // could mean; `words` are the doubtful words that could not be tied to any allergen.
   | { readonly kind: 'names'; readonly codes: readonly AllergenCode[]; readonly words: readonly string[] }
-  // Only «Open»: no pack text, or the sheet is awaited.
+  // Only «Open»: no pack text, the sheet is awaited, or the item is not food (packaging never carries allergen keys).
   | { readonly kind: 'open-only' };
 
 const packText = (item: unknown): string => {
@@ -33,13 +34,24 @@ const packText = (item: unknown): string => {
 // row stays as it was, with no buttons).
 export function quickOffer(ingredient: unknown): QuickOffer {
   const text = packText(ingredient);
-  if (text === '' || sheetStatusOf(ingredient) === 'waiting') return { kind: 'open-only' };
+  if (!isFood(ingredient) || text === '' || sheetStatusOf(ingredient) === 'waiting') return { kind: 'open-only' };
+  // ⚠️ BOXES ALREADY TICKED ON THE CARD COUNT AS NAMED (review, 30 Nov 2026). The card saves ticks without the stamp — «ticked, not yet
+  // checked» is a normal saved state — and the tap writes empty lists: offering it there would erase a declared allergen with one tap.
+  // Any non-empty entry counts, even a code this app no longer knows (an old «gluten»): the lists are not ours to empty.
+  const stored = ingredient as { allergens?: unknown; mayContain?: unknown };
+  const tickedRaw = [
+    ...(Array.isArray(stored.allergens) ? stored.allergens as unknown[] : []),
+    ...(Array.isArray(stored.mayContain) ? stored.mayContain as unknown[] : []),
+  ].filter(value => String(value ?? '').trim() !== '');
+  const ticked = normalizeAllergens(tickedRaw);
   const read = readPackIngredients(text);
   const codes = normalizeAllergens([
-    ...read.allergens, ...read.mayContain, ...read.questions.flatMap(question => question.could),
+    ...ticked, ...read.allergens, ...read.mayContain, ...read.questions.flatMap(question => question.could),
   ]);
   const words = read.questions.filter(question => question.could.length === 0).map(question => text.slice(question.from, question.to));
-  if (read.allergens.length > 0 || read.mayContain.length > 0 || read.questions.length > 0) return { kind: 'names', codes, words };
+  if (tickedRaw.length > 0 || read.allergens.length > 0 || read.mayContain.length > 0 || read.questions.length > 0) {
+    return { kind: 'names', codes, words };
+  }
   return { kind: 'offer', warnings: verifyKindsIn(text) };
 }
 

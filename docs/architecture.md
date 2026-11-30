@@ -608,7 +608,8 @@ queue and the other roads arrive in 3d-4. The usage record names the screen `rec
   (`recipes/recipeCostRoutes.ts`), and NOTHING else from `foodcost/` (`recipes/foodcostHost.spec.ts` fails on any other): the Food cost
   editor drawn under the recipe at `/recipes/<id>/cost…`. (1) T15, «+ Add "…" as an ingredient»: `recipes/` may
   import `../suppliers/CreateIngredientOverlay` and NOTHING else from `suppliers/` (`RecipesSection.createIngredient.spec.tsx`
-  fails on any other). The overlay draws `records/IngredientCard` hosted (`host`: no router blocker of its own, its Back handed
+  fails on any other). Since step 1a of the label work (30 Nov 2026) `recipes/AllergenCard.tsx` takes `useSuppliersWriter` from
+  that same file (a re-export) and writes the one-tap «No allergens» through the write-only store too — the only other writer. The overlay draws `records/IngredientCard` hosted (`host`: no router blocker of its own, its Back handed
   to the editor through a ref) in a `FormDialog` (`phoneFull`: a card from 700px, the whole screen below). It saves through
   the **write-only Suppliers store** (`SuppliersWritesProvider`: created, never started, so it opens no listener and reads no
   price — the Catalogue loads no money); `CreateIngredientProvider` sits inside the Catalogue's `StatusMessageProvider` and

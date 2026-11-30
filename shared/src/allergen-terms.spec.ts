@@ -14,20 +14,49 @@ import { ALLERGENS } from './allergen-model';
 
 const legacy = legacyJs as unknown as typeof ported;
 
+// ⚠️ THE ONE PLANNED DIFFERENCE (30 Nov 2026): words Mise 2 added after the review of the one-tap «No allergens» — real
+// pack words the list missed. The rollback copy (js/) is not rebuilt for them: rolling back loses them, which is how it was.
+// The port must be the original PLUS EXACTLY THESE, each in this place in its language's list.
+const MISE2_ADDED: Readonly<Record<string, { en: readonly string[]; it: readonly string[] }>> = {
+  'gluten-wheat': { en: [], it: ['farina 00', 'farina tipo 00', 'farina 0', 'farina tipo 0', 'farina tipo 1', 'farina tipo 2'] },
+  eggs: { en: ['egg whites', 'egg yolks', 'yolk', 'yolks'], it: ['albumi', 'tuorli'] },
+  milk: { en: ['cheeses', 'cheddar'], it: ['formaggi'] },
+  sulphites: {
+    en: ['e 220', 'e 221', 'e 222', 'e 223', 'e 224', 'e 226', 'e 227', 'e 228'],
+    it: ['e 220', 'e 221', 'e 222', 'e 223', 'e 224', 'e 226', 'e 227', 'e 228'],
+  },
+};
+const withoutAdded = (code: string, lang: 'en' | 'it', words: readonly string[]): string[] =>
+  words.filter(word => !(MISE2_ADDED[code]?.[lang] ?? []).includes(word));
+
 describe('allergen-terms: the port is the original, word for word', () => {
   test('the same exports', () => {
     expect(Object.keys(ported).sort()).toStrictEqual(Object.keys(legacy).sort());
     expect(Object.keys(legacy).sort()).toStrictEqual(['AMBIGUOUS', 'NEGATIVE_PHRASES', 'REMAPS', 'TERMS', 'TRACES_MARKERS']);
   });
 
-  test.each(['TERMS', 'NEGATIVE_PHRASES', 'REMAPS', 'AMBIGUOUS', 'TRACES_MARKERS'] as const)('%s deep-equals the original', (name) => {
+  test.each(['NEGATIVE_PHRASES', 'REMAPS', 'AMBIGUOUS', 'TRACES_MARKERS'] as const)('%s deep-equals the original', (name) => {
     expect(ported[name]).toStrictEqual(legacy[name]);
   });
 
-  test('TERMS keeps the original’s order of codes, and of words inside each language', () => {
+  test('TERMS is the original plus exactly the Mise 2 additions, in the original’s order', () => {
     expect(Object.keys(ported.TERMS)).toStrictEqual(Object.keys(legacy.TERMS));
     for (const code of Object.keys(legacy.TERMS)) {
-      expect(JSON.stringify(ported.TERMS[code])).toBe(JSON.stringify(legacy.TERMS[code]));
+      const mine = ported.TERMS[code]!;
+      const theirs = legacy.TERMS[code]!;
+      expect(withoutAdded(code, 'en', mine.en), `${code} en`).toStrictEqual(theirs.en);
+      expect(withoutAdded(code, 'it', mine.it), `${code} it`).toStrictEqual(theirs.it);
+    }
+  });
+
+  test('every Mise 2 addition is in the port and none was in the original', () => {
+    for (const [code, langs] of Object.entries(MISE2_ADDED)) {
+      for (const lang of ['en', 'it'] as const) {
+        for (const word of langs[lang]) {
+          expect(ported.TERMS[code]![lang], `${code} ${lang} ${word}`).toContain(word);
+          expect(legacy.TERMS[code]![lang], `${code} ${lang} ${word}`).not.toContain(word);
+        }
+      }
     }
   });
 

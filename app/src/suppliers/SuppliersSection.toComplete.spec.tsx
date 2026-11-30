@@ -95,7 +95,7 @@ describe('the card’s «Spec sheet» choice', () => {
 
   it('opens on what is stored, and saves «Waiting», «To verify» and clearing as null — with the card’s own Save', async () => {
     const view = await open('declared');
-    expect(radio(view.region, '—')).toHaveAttribute('aria-checked', 'true');
+    expect(radio(view.region, 'None')).toHaveAttribute('aria-checked', 'true');
     await view.user.click(radio(view.region, 'Waiting'));
     expect(radio(view.region, 'Waiting')).toHaveAttribute('aria-checked', 'true');
     expect((await save(view)).sheetStatus).toBe('waiting');
@@ -110,7 +110,7 @@ describe('the card’s «Spec sheet» choice', () => {
   it('clearing writes null, and the allergen keys are untouched', async () => {
     const view = await open('verify');
     expect(radio(view.region, 'To verify')).toHaveAttribute('aria-checked', 'true');
-    await view.user.click(radio(view.region, '—'));
+    await view.user.click(radio(view.region, 'None'));
     const data = await save(view);
     expect(data.sheetStatus).toBeNull();
     expect(data).not.toHaveProperty('allergensCheckedAt');

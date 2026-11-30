@@ -47,7 +47,10 @@ export const TERMS: Readonly<Record<string, Readonly<{ en: string[]; it: string[
     it: ['grano', 'grano tenero', 'grano duro', 'farina di grano', 'farina di frumento', 'frumento',
       'semola', 'semola rimacinata', 'semolino', 'manitoba', 'cuscus', 'couscous', 'bulgur',
       'seitan', 'pangrattato', 'pan grattato', 'amido di frumento', 'amido di grano',
-      'glutine di frumento', 'crusca di frumento', 'germe di grano', 'farro'],
+      'glutine di frumento', 'crusca di frumento', 'germe di grano', 'farro',
+      // + 30 Nov 2026: in Italian law «farina tipo 00 / 0 / 1 / 2» names a SOFT-WHEAT flour
+      // grade, so the grade alone means wheat even when the pack never says «grano».
+      'farina 00', 'farina tipo 00', 'farina 0', 'farina tipo 0', 'farina tipo 1', 'farina tipo 2'],
   }),
   'gluten-rye': Object.freeze({
     en: ['rye', 'rye flour', 'pumpernickel'],
@@ -117,10 +120,12 @@ export const TERMS: Readonly<Record<string, Readonly<{ en: string[]; it: string[
       'astice', 'aragosta', 'granchio', 'canocchia', 'cicala di mare', 'krill'],
   }),
   'eggs': Object.freeze({
-    en: ['egg', 'eggs', 'egg white', 'egg yolk', 'dried egg', 'pasteurised egg', 'pasteurized egg',
+    // + 30 Nov 2026 (review of the one-tap «No allergens»): words a real pack uses that the list
+    // missed, so a text carrying them never looks allergen-free.
+    en: ['egg', 'eggs', 'egg white', 'egg whites', 'egg yolk', 'egg yolks', 'yolk', 'yolks', 'dried egg', 'pasteurised egg', 'pasteurized egg',
       'albumen', 'ovalbumin', 'ovomucoid', 'lysozyme', 'e1105', 'mayonnaise', 'meringue',
       'custard', 'aioli', 'hollandaise', 'bearnaise', 'egg pasta'],
-    it: ['uova', 'uovo', 'albume', 'tuorlo', 'uovo pastorizzato', 'uovo in polvere', 'ovoprodotto',
+    it: ['uova', 'uovo', 'albume', 'albumi', 'tuorlo', 'tuorli', 'uovo pastorizzato', 'uovo in polvere', 'ovoprodotto',
       'ovoalbumina', 'ovotransferrina', 'lisozima', 'e1105', 'maionese', 'meringa',
       'crema pasticcera', 'zabaione', 'pasta all uovo'],
   }),
@@ -143,9 +148,9 @@ export const TERMS: Readonly<Record<string, Readonly<{ en: string[]; it: string[
       'calcium caseinate', 'lactose', 'lactalbumin', 'lactoglobulin', 'milk powder',
       'skimmed milk powder', 'milk solids', 'milk protein', 'ghee', 'yoghurt', 'yogurt',
       'quark', 'mascarpone', 'ricotta', 'mozzarella', 'parmesan', 'condensed milk',
-      'evaporated milk', 'dulce de leche', 'butter'],
+      'evaporated milk', 'dulce de leche', 'butter', 'cheeses', 'cheddar'],
     it: ['latte', 'latte intero', 'latte scremato', 'latte in polvere', 'latte condensato',
-      'burro', 'burro chiarificato', 'panna', 'panna acida', 'crema di latte', 'formaggio',
+      'burro', 'burro chiarificato', 'panna', 'panna acida', 'crema di latte', 'formaggio', 'formaggi',
       'latticini', 'siero di latte', 'siero', 'proteine del latte', 'grassi del latte',
       'caseina', 'caseinato', 'caseinato di sodio', 'lattosio', 'lattoalbumina',
       'lattoglobulina', 'cagliata', 'yogurt', 'ricotta', 'mascarpone', 'mozzarella',
@@ -185,10 +190,12 @@ export const TERMS: Readonly<Record<string, Readonly<{ en: string[]; it: string[
   'sulphites': Object.freeze({
     en: ['sulphite', 'sulphites', 'sulfite', 'sulfites', 'sulphur dioxide', 'sulfur dioxide',
       'metabisulphite', 'metabisulfite', 'sodium metabisulphite', 'potassium metabisulphite',
-      'bisulphite', 'e220', 'e221', 'e222', 'e223', 'e224', 'e226', 'e227', 'e228'],
+      'bisulphite', 'e220', 'e221', 'e222', 'e223', 'e224', 'e226', 'e227', 'e228',
+      // + 30 Nov 2026: the same codes written with a space or a hyphen.
+      'e 220', 'e 221', 'e 222', 'e 223', 'e 224', 'e 226', 'e 227', 'e 228'],
     it: ['solfiti', 'solfito', 'anidride solforosa', 'metabisolfito', 'metabisolfito di sodio',
       'metabisolfito di potassio', 'bisolfito', 'e220', 'e221', 'e222', 'e223', 'e224',
-      'e226', 'e227', 'e228'],
+      'e226', 'e227', 'e228', 'e 220', 'e 221', 'e 222', 'e 223', 'e 224', 'e 226', 'e 227', 'e 228'],
   }),
 });
 

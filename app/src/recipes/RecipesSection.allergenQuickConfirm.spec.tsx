@@ -47,8 +47,9 @@ const item = (name: string) => within(list().getAllByRole('listitem').find(li =>
 describe('what is offered', () => {
   it('«No allergens» only where the pack text is present, reads clean, and the sheet is not awaited', async () => {
     await open();
-    for (const name of ['Sugar', 'Wine', 'Chocolate', 'Margarine', 'Old']) expect(item(name).getByRole('button', { name: `No allergens: ${name}` })).toBeVisible();
-    for (const name of ['Biscuit', 'Waiting', 'Bare', 'Trace']) {
+    for (const name of ['Sugar', 'Wine', 'Chocolate', 'Margarine']) expect(item(name).getByRole('button', { name: `No allergens: ${name}` })).toBeVisible();
+    // «Old» has Milk ticked on its card, not yet checked: the tap would erase it, so only Open.
+    for (const name of ['Biscuit', 'Waiting', 'Bare', 'Trace', 'Old']) {
       expect(item(name).queryByRole('button', { name: /^No allergens/ })).not.toBeInTheDocument();
       expect(item(name).getByRole('button', { name: `Open ${name}` })).toBeVisible();
     }
@@ -90,6 +91,14 @@ describe('what is offered', () => {
 });
 
 describe('the tap and Undo', () => {
+  it('a tap the server refuses does not stay green: the row offers the tap again', async () => {
+    const { user, supplierSource } = await open();
+    supplierSource.refuseWrites.ingredientSave = true;
+    await user.click(item('Sugar').getByRole('button', { name: 'No allergens: Sugar' }));
+    await waitFor(() => { expect(list().queryByText('Sugar · No allergens')).not.toBeInTheDocument(); });
+    expect(item('Sugar').getByRole('button', { name: 'No allergens: Sugar' })).toBeVisible();
+  });
+
   it('writes exactly four keys, turns the row green with Undo, and Undo writes back what was there', async () => {
     const { user, supplierSource } = await open();
     await user.click(item('Sugar').getByRole('button', { name: 'No allergens: Sugar' }));
@@ -115,13 +124,12 @@ describe('the tap and Undo', () => {
     expect(second.data).toMatchObject({ name: 'Sugar', allergens: [], mayContain: [], allergensCheckedAt: '' });
   });
 
-  it('Undo restores the previous lists of an ingredient that had some', async () => {
+  it('an ingredient with a box already ticked (not yet checked) is never offered the tap, and says what is ticked', async () => {
     const half = ing('half', 'Half', { packIngredients: 'sale', allergens: [], mayContain: ['milk'], allergensCheckedAt: '' });
-    const { user, supplierSource } = await open({}, [half], single(half));
-    await user.click(screen.getByRole('button', { name: 'No allergens: Half' }));
-    await user.click(screen.getByRole('button', { name: 'Undo: Half' }));
-    const back = supplierSource.writes[1] as unknown as { data: Record<string, unknown> };
-    expect(back.data).toMatchObject({ allergens: [], mayContain: ['milk'], allergensCheckedAt: '' });
+    const { supplierSource } = await open({}, [half], single(half));
+    expect(screen.queryByRole('button', { name: 'No allergens: Half' })).not.toBeInTheDocument();
+    expect(item('Half').getByText('The text names: Milk')).toBeVisible();
+    expect(supplierSource.writes).toHaveLength(0);
   });
 
   it('keeps the confirmed row and its Undo when the last gap is done and the card turns complete', async () => {

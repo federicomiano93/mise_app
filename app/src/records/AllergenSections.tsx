@@ -154,6 +154,8 @@ function SheetChoice({ value, onChoose }: { value: SheetStatus | ''; onChoose(ne
             className={styles.sheetRadio}
             onClick={() => { onChoose(choice.value); }}
             onKeyDown={event => { onKey(event, index); }}
+            // «—» reads as nothing to a screen reader: the none choice is named in words.
+            aria-label={choice.value === '' ? t('sup.sheet.noneName') : undefined}
           >
             {t(choice.key)}
           </button>

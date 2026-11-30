@@ -414,6 +414,9 @@ const MISE2_DIFFERENT_VALUES: Readonly<Record<string, readonly string[]>> = {
   'ingredient-kind': ['INGREDIENT_KINDS'],
   // The line type 'altro' (non-food, imported as kind 'other'), sorted after resale (14 Nov 2026).
   'invoice-zip/products': ['TYPE_ORDER'],
+  // Pack words the list missed (formaggi, tuorli, farina tipo 00, E 220 …), added after the review of the one-tap «No allergens»
+  // (30 Nov 2026). allergen-terms.spec.ts pins the port as the original PLUS EXACTLY those words.
+  'allergen-terms': ['TERMS'],
 };
 
 describe.each(PAIRS)('parity: %s', (_name, tsModule, jsModule) => {
