@@ -89,6 +89,9 @@ interface ResolvedLike {
     text?: string | null;
     prefix?: string;
     parts?: readonly { text: string; emphasise?: unknown }[] | null;
+    // A hand-written ingredients line (label-override.ts): its text with the allergen words marked bold. `text` still holds the
+    // whole line, which is what the printer's own code reads.
+    runs?: readonly { text: string; bold: boolean }[] | null;
   }[];
 }
 
@@ -103,6 +106,17 @@ export function sheetModel(resolved: ResolvedLike, fontMm: number = resolved.fon
     // wrong is the printed one — which is the only one that ends up on food.
     const scale = (resolved.scale && resolved.scale[block.role]) || 1;
     const gapEm = i < resolved.blocks.length - 1 ? resolved.blockGapEm : 0;
+    if (block.runs && block.runs.length > 0) {
+      // A line the owner wrote: its allergen words (already in capitals) are bold, by the same list as the image label. On a
+      // printer that emphasises by capitals the words are capitals already and no bold class is drawn, as for the automatic line.
+      const caps = resolved.emphasis === 'caps';
+      return {
+        role: block.role, fontEm: scale, gapEm,
+        text: '', prefix: block.prefix || '',
+        parts: block.runs.map(run => ({ text: run.text, allergen: run.bold && !caps })),
+        separator: '', closing: '.',
+      };
+    }
     if (block.parts) {
       // ⚠️ THE ALLERGENS ARE EMPHASISED INSIDE THE LIST, which is what the
       // regulation asks for — not only summarised on the line underneath.
