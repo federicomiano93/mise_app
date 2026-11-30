@@ -2404,3 +2404,25 @@ His decisions D1–D4 of 29 Nov 2026 (mockup approved). No data model change, **
 - The sheet is now the ONLY place lab mode lives («Produce in the lab» and the «Resume» banner).
 - Specs: `FoodcostSection.cardReturn.spec.tsx`, `FoodcostSection.sheetLab.spec.tsx`, `recipesPath.spec.ts` (the address Food cost spells is the sheet's own).
 - **Not driven yet:** the real tablet (SM-T550) and the measurement against the targets (`measure-mise2-recipe-cost.mjs`); lab mode stacked on the sheet.
+
+## Step 1b — Print anyway and the hand-written line, as built (30 Nov 2026) — NEW IN MISE 2, no original in the current app
+
+The owner's words (29 Nov 2026): print labels that are not complete, and write the ingredients by hand, on his own responsibility. They override two older rules (an ERROR never prints; an undeclared ingredient never prints) ONLY as written below. Pure model: `shared/src/label-override.ts`. Screens: `LabelBody.tsx`, `ImageLabelBody.tsx`, `PrintAnyway.tsx`, `LabelOverridePanel.tsx`, `LabelScreen.tsx`.
+
+**Print anyway**
+- Only `canManage`. Overrides: the undeclared-ingredients refusal (both labels) and the text check's ERRORS (image label; the standard label's hand-written line). NEVER overrides: allergens off, no country, nothing with a weight, an empty typed text, any layout refusal (too long, too wide, unsupported letters), a sub-recipe that cannot be walked (missing, a cycle, too deep).
+- The label built anyway lists every ingredient by name; the undeclared ones are not emphasised and add no allergen. «Contains» / «May contain» are the declared ingredients' only, including the declared ones inside a sub-recipe that is itself incomplete (a bigger, never a smaller, list). A row nobody linked or whose ingredient is gone is named at the end by its typed name, **at any depth** (sub-recipes walked with the same branch and depth guards as `flattenIngredients`). The image label's text is checked against that same allergen set.
+- ⚠️ The button is offered only when the label would really come out: image label, once the layout is known, not refused and drawn; standard label, once the label (laid out and measured out of sight while the refusal stands) fits the paper and a print road exists. So no record is ever written for a label that cannot print.
+- Asked EVERY time (`confirmDialog`). The override is screen state keyed to a signature of what was overridden (the missing names and the check errors): when the recipe changes and that changes, it is off and the button asks again. The danger line «Label not complete» is on screen only and takes the focus when it appears.
+- The record `locations/{lid}/label-overrides/{autoId}` is written at «Print», local-first, a failed write never stops the print.
+
+**The hand-written ingredients line (standard label, recipes only)**
+- Fields `labelIngredientsOverride` + `labelIngredientsBasis` (FNV-1a 32 of the automatic line). Written ALONE as a merge; removal sends both as null.
+- «Edit by hand» only for a manager AND only where the text check exists (Italian output): elsewhere no editor, and a line already stored for such a venue is NOT printed (the automatic line is, no chip).
+- The chip «Edited by hand» is shown to everyone who sees the label. When the recipe changed after the edit: a manager gets «Rebuild from the recipe» / «Keep my text»; anyone else sees the old line, «Ask the manager», and Print, Copy and Send are off until a manager resolves it.
+- Save, «Keep my text» and an emptied box (= back to the recipe text) ask first (P20). A save the database refuses reopens the editor holding the typed text (`saveLabelOverride(id, change, onRefused)`).
+- The editor's copy lives in `LabelScreen` (survives the body being replaced); the screen's Back, the router blocker and `markBusy` guard it. `leaving` is reset at the next change of the copy and set only when a changed copy was thrown away.
+- After Save, Cancel, Keep, Rebuild the focus goes to «Edit by hand» (or the panel); after Print anyway to the «Label not complete» line.
+
+**Specs:** `label-override.spec.ts`, `RecipesSection.printAnyway.spec.tsx`, `RecipesSection.printAnywayImage.spec.tsx`.
+**Not driven yet:** a real browser and tablet (the measurement is stubbed in jsdom), the focus order with a screen reader.
