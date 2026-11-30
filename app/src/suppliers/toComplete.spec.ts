@@ -33,7 +33,7 @@ describe('needsCompleting', () => {
 // ── The tree-nut family that used to have no box (30 Nov 2026) ────────────────────────────────────────────────────────────
 describe('needsCompleting: a checked ingredient whose pack warned about the whole tree-nut family', () => {
   const PACK = 'Zucchero, cacao. Può contenere tracce di sesamo e FRUTTA A GUSCIO.';
-  const checked = { name: 'Chococream', allergensCheckedAt: '2026-11-01T10:00:00.000Z', allergens: [], mayContain: ['sesame'], packIngredients: PACK };
+  const checked = { name: 'Cocoa spread', allergensCheckedAt: '2026-11-01T10:00:00.000Z', allergens: [], mayContain: ['sesame'], packIngredients: PACK };
 
   test('it shows until somebody ticks the family under «traces» and confirms again', () => {
     expect(needsCompleting(checked)).toBe(true);
