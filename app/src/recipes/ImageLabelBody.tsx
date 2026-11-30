@@ -2,11 +2,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Printer } from 'lucide-react';
 import type { CatalogueRecipe } from '@mise/shared/catalogue-model';
-import { measureLikePillow, unsupportedChars } from '@mise/shared/label-image-fonts';
+import { inkLikePillow, measureLikePillow, unsupportedChars } from '@mise/shared/label-image-fonts';
 import type { LabelMetrics } from '@mise/shared/label-image-fonts';
 import {
   BODY_PX, SMALL_BOLD_PX, S, ingredientWords, layoutLogoLabel, producedOnWord,
 } from '@mise/shared/label-image-layout';
+import { layoutNoLogoLabel } from '@mise/shared/label-image-layout-nologo';
+import type { NoLogoLabelInput, NoLogoLabelLayout } from '@mise/shared/label-image-layout-nologo';
 import type { AllergenCode } from '@mise/shared/allergen-model';
 import type { LogoLabelInput, LogoLabelLayout } from '@mise/shared/label-image-layout';
 import type { Bitmap } from '@mise/shared/label-image-raster';
@@ -28,7 +30,7 @@ import { useAllergenTables } from './allergenTables';
 import { useIssueText } from './useIssueText';
 import { imageLabelChoice } from './imageLabelData';
 import { browserDeflate } from './labelDeflate';
-import { bitmapPng, loadLogoImage, paintBitmap, renderLogoLabelBitmap } from './labelCanvas';
+import { bitmapPng, loadLogoImage, paintBitmap, renderLogoLabelBitmap, renderNoLogoLabelBitmap } from './labelCanvas';
 import { useLabelFonts } from './labelFonts';
 import { labelTextsOf, labelTitleOf } from './labelTexts';
 import { IncompleteLine, PrintAnywayButton, usePrintAnyway } from './PrintAnyway';
@@ -41,8 +43,8 @@ import { useStillWaiting } from './useStillWaiting';
 import styles from './LabelScreen.module.css';
 import own from './ImageLabelBody.module.css';
 
-// The label screen for the «with logo» model: the product label, 80 × 60 mm, drawn as an IMAGE (the owner's script,
-// ported in shared/src/label-image-*.ts) and put on paper through the shop computer's print queue, through the system's
+// The label screen for the two image models, «with logo» and «without logo»: the product label, 80 × 60 mm, drawn as an IMAGE (the
+// owner's script, ported in shared/src/label-image-*.ts; the model decides the layout and whether there is a logo at all) and put on paper through the shop computer's print queue, through the system's
 // print dialog, or as the Zebra's own code to paste into its setup program. NEW IN MISE 2 (no original in js/).
 //
 // ⚠️⚠️ THE ROAD OF PRINT IS THE SHOP COMPUTER'S HEARTBEAT, NOT THE VENUE'S PRINTER SETTING (shared/image-label-print.ts).
@@ -76,6 +78,10 @@ import own from './ImageLabelBody.module.css';
 // is nothing to hold them against — an allergen the text forgot would go on the food unnoticed. (Until 25 Oct 2026 this
 // was only a warning; the owner chose the block.)
 
+// What the screen needs of either layout (the «with logo» one and the «no logo» one): what to draw and why it may be refused.
+type ImageLayout = Pick<LogoLabelLayout, 'elements' | 'titleLines' | 'titleSize' | 'tooLong' | 'tooWide' | 'unmeasurable' | 'refused'>;
+type ImageInput = Pick<LogoLabelInput, 'ingredients' | 'header' | 'producedOn'>;
+
 // 80 mm in CSS pixels (96 to the inch): the width the preview has when the screen is wide enough to show it real size.
 const ACTUAL_PX = (80 * 96) / 25.4;
 
@@ -91,7 +97,7 @@ export function clampCopies(text: string): number {
 // The characters of the label's texts that its fonts cannot print, each once and in the order they first appear. The
 // size does not change WHICH characters are missing, only that the size is in the table, so each face is asked at a size
 // the layout really uses.
-function missingChars(metrics: LabelMetrics, input: LogoLabelInput, layout: LogoLabelLayout): string[] {
+function missingChars(metrics: LabelMetrics, input: ImageInput, layout: ImageLayout): string[] {
   const found: string[] = [];
   const add = (list: string[]) => { for (const ch of list) if (!found.includes(ch)) found.push(ch); };
   for (const line of layout.titleLines) add(unsupportedChars(metrics, line, 'title', layout.titleSize * S));
@@ -207,7 +213,9 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
   const { location, locationId, user } = useSession();
   const { labelConfig, printAgents } = useRecipes();
   const store = useRecipesStore();
-  const logo = useLabelLogo();
+  // ⚠️ THE «NO LOGO» LABEL HAS NO LOGO: none is watched, waited for or asked for (`useLabelLogo(false)` answers «none» at once).
+  const noLogo = imageLabelChoice(labelConfig).template === 'nologo';
+  const logo = useLabelLogo(!noLogo);
   const fonts = useLabelFonts();
   const metrics = useLabelMetrics();
   const checkId = useId();
@@ -216,7 +224,7 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // `layout` and `logoPng` say WHAT the drawing was made from, so a drawing made from something else can be told apart.
   const [drawn, setDrawn] = useState<{
-    readonly bitmap: Bitmap; readonly png: string; readonly layout: LogoLabelLayout; readonly logoPng: string;
+    readonly bitmap: Bitmap; readonly png: string; readonly layout: ImageLayout; readonly logoPng: string;
   } | null>(null);
   const [drawFailed, setDrawFailed] = useState(false);
   const [shownWidth, setShownWidth] = useState<number | null>(null);
@@ -259,8 +267,8 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
   const logoWidth = logoData === null ? 0 : logoData.width;
   const logoHeight = logoData === null ? 0 : logoData.height;
 
-  const input: LogoLabelInput | null = useMemo(() => {
-    if (logoPng === null) return null;
+  const logoInput: LogoLabelInput | null = useMemo(() => {
+    if (noLogo || logoPng === null) return null;
     return {
       title,
       ingredients: typed,
@@ -268,12 +276,24 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
       logo: { width: logoWidth, height: logoHeight },
       producedOn: producedOnWord(lang),
     };
-  }, [title, typed, businessName, businessAddress, logoPng, logoWidth, logoHeight, lang]);
+  }, [noLogo, title, typed, businessName, businessAddress, logoPng, logoWidth, logoHeight, lang]);
+  const noLogoInput: NoLogoLabelInput | null = useMemo(() => {
+    if (!noLogo) return null;
+    return { title, ingredients: typed, header: [businessName, businessAddress], producedOn: producedOnWord(lang) };
+  }, [noLogo, title, typed, businessName, businessAddress, lang]);
+  const input: ImageInput | null = logoInput ?? noLogoInput;
 
-  const layout: LogoLabelLayout | null = useMemo(() => {
-    if (input === null || usable === null) return null;
-    return layoutLogoLabel(input, (text, font, px) => measureLikePillow(usable, text, font, px));
-  }, [input, usable]);
+  const layout: ImageLayout | null = useMemo(() => {
+    if (usable === null) return null;
+    const measure = (text: string, font: 'regular' | 'bold' | 'title', px: number) => measureLikePillow(usable, text, font, px);
+    if (noLogoInput !== null) {
+      const laid: NoLogoLabelLayout = layoutNoLogoLabel(noLogoInput, measure, (text, font, px) => inkLikePillow(usable, text, font, px));
+      return laid;
+    }
+    return logoInput === null ? null : layoutLogoLabel(logoInput, measure);
+  }, [logoInput, noLogoInput, usable]);
+  // What a drawing is told apart by: the logo's picture, or nothing for the label that has none.
+  const logoKey = noLogo ? '' : logoPng;
 
   // The dots, drawn once the logo, the typeface, the widths and a layout that may be printed are all there. A result that
   // arrives after any of them changed is dropped.
@@ -282,31 +302,33 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
   // when the inputs no longer make a label that may be printed.
   useEffect(() => {
     setDrawFailed(false);
-    if (layout === null || layout.refused || usable === null || logoPng === null || fonts !== 'ready') {
+    if (layout === null || layout.refused || usable === null || logoKey === null || fonts !== 'ready') {
       setDrawn(null);
       return undefined;
     }
     let alive = true;
     void (async () => {
       try {
-        const image = await loadLogoImage(logoPng);
-        const bitmap = renderLogoLabelBitmap(layout, usable, image);
+        // The «no logo» label has no picture: its layout has no image element, and none is loaded.
+        const bitmap = noLogo || logoPng === null
+          ? renderNoLogoLabelBitmap(layout, usable)
+          : renderLogoLabelBitmap(layout, usable, await loadLogoImage(logoPng));
         const png = bitmapPng(bitmap);
         // ⚠️ DECODED BEFORE PRINT IS PRESSED: window.print() does not wait for a picture that is still being decoded, and
         // a label printed blank is a wasted label. The result is not used; it only warms the browser's own copy.
         await loadLogoImage(png).catch(() => undefined);
-        if (alive) setDrawn({ bitmap, png, layout, logoPng });
+        if (alive) setDrawn({ bitmap, png, layout, logoPng: logoKey });
       } catch {
         if (alive) setDrawFailed(true);
       }
     })();
     return () => { alive = false; };
-  }, [layout, usable, logoPng, fonts]);
+  }, [layout, usable, logoKey, logoPng, noLogo, fonts]);
 
   // A label that may be printed, drawn from exactly what is in the screen now. Anything else is either not there
   // (refused, or still to load) or a drawing from before the last change, which stays visible but cannot be used.
-  const mayDraw = layout !== null && !layout.refused && logoPng !== null && fonts === 'ready';
-  const drawing = mayDraw && drawn !== null && (drawn.layout !== layout || drawn.logoPng !== logoPng);
+  const mayDraw = layout !== null && !layout.refused && logoKey !== null && fonts === 'ready';
+  const drawing = mayDraw && drawn !== null && (drawn.layout !== layout || drawn.logoPng !== logoKey);
   const current = drawn !== null && !drawing && mayDraw ? drawn : null;
 
   useEffect(() => {
@@ -441,11 +463,11 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
   // Missing parts, in the order somebody can fix them: the text is checked by the first half, then the logo, the typeface
   // and the widths.
   let content: ReactNode;
-  if (logo.status === 'none' || logo.status === 'unreadable') {
+  if (!noLogo && (logo.status === 'none' || logo.status === 'unreadable')) {
     content = blocked(t('label.blocked'), [t('label.image.noLogo')]);
-  } else if (logo.status === 'loading') {
+  } else if (!noLogo && logo.status === 'loading') {
     content = neutral('label.image.logoLoading');
-  } else if (logo.status === 'failed') {
+  } else if (!noLogo && logo.status === 'failed') {
     content = blocked(t('label.blocked'), [t('label.image.logoFailed')]);
   } else if (fonts === 'failed') {
     content = blocked(t('label.blocked'), [t('label.preview.fontMissing')]);
@@ -456,7 +478,7 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
   } else if (layout.refused) {
     const reasons: string[] = [];
     if (layout.tooLong) reasons.push(t('label.image.tooLong'));
-    if (layout.tooWide.includes('header')) reasons.push(t('label.image.headerTooWide'));
+    if (layout.tooWide.includes('header')) reasons.push(t(noLogo ? 'label.image.headerTooWideNoLogo' : 'label.image.headerTooWide'));
     if (layout.tooWide.includes('title')) reasons.push(t('label.image.titleTooWide'));
     if (layout.tooWide.includes('word')) reasons.push(t('label.image.wordTooWide'));
     if (layout.unmeasurable && input !== null) {

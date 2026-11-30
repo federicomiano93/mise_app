@@ -19,11 +19,14 @@ export type LogoState =
   | { readonly status: 'loading' | 'none' | 'unreadable' | 'failed' }
   | { readonly status: 'ready'; readonly logo: LabelLogo };
 
-export function useLabelLogo(): LogoState {
+// ⚠️ `watching` false (the «no logo» label): nothing is watched and the answer is «none» at once. That label has no logo, so a venue
+// that prints it never reads or waits for one.
+export function useLabelLogo(watching: boolean = true): LogoState {
   const store = useRecipesStore();
   const [state, setState] = useState<LogoState>({ status: 'loading' });
 
   useEffect(() => {
+    if (!watching) return undefined;
     setState({ status: 'loading' });
     return store.watchLabelLogo(
       (data, meta) => {
@@ -38,7 +41,7 @@ export function useLabelLogo(): LogoState {
         setState(previous => (previous.status === 'loading' ? { status: 'failed' } : previous));
       },
     );
-  }, [store]);
+  }, [store, watching]);
 
-  return state;
+  return watching ? state : { status: 'none' };
 }

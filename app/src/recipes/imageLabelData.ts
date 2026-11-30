@@ -1,4 +1,4 @@
-// imageLabelData.ts — what the «with logo» image label reads from the venue's data, checked: which model the venue
+// imageLabelData.ts — what the image labels («with logo», «no logo») read from the venue's data, checked: which model the venue
 // prints with and whether it is turned round (two keys of config/labels), and the logo (label-assets/logo). NEW IN
 // MISE 2 (no original in js/).
 //
@@ -7,8 +7,14 @@
 
 import { CANVAS_H, LOGO_W } from '@mise/shared/label-image-layout';
 
-export type LabelTemplate = 'standard' | 'logo';
-export const LABEL_TEMPLATES: readonly LabelTemplate[] = ['standard', 'logo'];
+export type LabelTemplate = 'standard' | 'logo' | 'nologo';
+export const LABEL_TEMPLATES: readonly LabelTemplate[] = ['standard', 'logo', 'nologo'];
+
+// The two models that are an IMAGE (the «with logo» and the «no logo» label): the same screen, the same hand-typed texts, the same
+// refusals and print roads. Only the layout, and whether there is a logo, differ.
+export function isImageTemplate(template: LabelTemplate): boolean {
+  return template !== 'standard';
+}
 
 export interface ImageLabelChoice {
   readonly template: LabelTemplate;
@@ -16,11 +22,11 @@ export interface ImageLabelChoice {
   readonly rotate180: boolean;
 }
 
-// ⚠️ ONLY THE TWO KNOWN WORDS COUNT, and anything else is the standard label: a model the app does not know would draw
+// ⚠️ ONLY THE KNOWN WORDS COUNT, and anything else is the standard label: a model the app does not know would draw
 // nothing. ⚠️ TURNED ROUND UNLESS SOMEBODY SAID OTHERWISE (`rotate180 !== false`): the owner's script prints ^POI because
 // his printer's driver does, so the paper comes out as it does today until he says it should not.
 export function imageLabelChoice(labelConfig: Readonly<Record<string, unknown>> | null | undefined): ImageLabelChoice {
-  const template = labelConfig?.template === 'logo' ? 'logo' : 'standard';
+  const template: LabelTemplate = labelConfig?.template === 'logo' ? 'logo' : labelConfig?.template === 'nologo' ? 'nologo' : 'standard';
   return { template, rotate180: labelConfig?.rotate180 !== false };
 }
 

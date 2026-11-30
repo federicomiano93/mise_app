@@ -22,9 +22,13 @@ line, Liberation Sans Bold for the title. They are loaded only by the label scre
 Subset with fontTools 4.60.1 (WOFF2 through brotlicffi), timestamps not recalculated so a rebuild is byte-identical,
 by `algprobe/label-golden/build_fonts.py` (outside the repo, next to the golden harness). Kept: U+0020–007E,
 U+00A0–017F, U+2010–2027, U+2030, U+2039, U+203A, U+20AC, U+2122 (Liberation has no U+2011, U+2023–2025, U+2027). The
-same script writes `shared/src/fixtures/label-image-metrics.json` — every advance at every size the layout uses, the
-kerning pairs and the ascents — and checks the kerning sums against Pillow on every pair at every size, so the layout
-measures under Node exactly as the script measured with Pillow. A character outside the subset is refused by the label
+same script writes `shared/src/fixtures/label-image-metrics.json` — every advance at every size the layouts use (title
+20–40 px, body 18.3–25.8 px in steps of 0.5, «PRODOTTO IL:» 14 px, all × 4), the kerning pairs and the ascents — and
+checks the kerning sums against Pillow on every pair at every size, so the layout measures under Node exactly as the
+script measured with Pillow. Since step 2 of the labels (the label without a logo) the table also holds, for the sizes
+that layout measures by INK, each character's own Pillow box (left, top, bottom); `inkLikePillow` unions them and the
+script checks that against Pillow's `textbbox` on every string of both golden corpora and a few thousand random ones.
+The woff2 subsets above did not change (same sources, same hashes). A character outside the subset is refused by the label
 screen, never drawn in a fallback face.
 
 ## Licences

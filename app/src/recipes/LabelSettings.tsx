@@ -76,6 +76,8 @@ function Controls() {
   const profile = normalizeLabelProfile(labelConfig);
   const image = imageLabelChoice(labelConfig);
   const isLogo = image.template === 'logo';
+  const isNoLogo = image.template === 'nologo';
+  const isImage = isLogo || isNoLogo;
   // The sentence under the page when a refused save was put back: which one (the labels' or the categories').
   const [failed, setFailed] = useState<MessageKey | null>(null);
   const [customOpen, setCustomOpen] = useState(false);
@@ -139,11 +141,12 @@ function Controls() {
           choices={[
             { value: 'standard' as const, text: t('label.settings.model.standard') },
             { value: 'logo' as const, text: t('label.settings.model.logo') },
+            { value: 'nologo' as const, text: t('label.settings.model.nologo') },
           ]}
           selected={image.template}
           onSelect={template => { if (template !== image.template) save({ template }); }}
         />
-        {isLogo ? (
+        {isImage ? (
           <SwitchRow
             title={t('label.settings.rotate')}
             sub={t('label.settings.rotateNote')}
@@ -153,9 +156,9 @@ function Controls() {
         ) : null}
       </Card>
 
-      {isLogo ? (
+      {isImage ? (
         <>
-          <Card title={t('label.settings.header')} intro={t('label.settings.headerNote')}>
+          <Card title={t('label.settings.header')} intro={t(isNoLogo ? 'label.settings.headerNoLogoNote' : 'label.settings.headerNote')}>
             <TextSetting
               label={t('label.settings.businessName')}
               saved={profile.businessName}
@@ -167,11 +170,11 @@ function Controls() {
               onSave={text => { save({ businessAddress: text }); }}
             />
           </Card>
-          <LogoCard />
+          {isLogo ? <LogoCard /> : null}
         </>
       ) : null}
 
-      {isLogo ? null : (
+      {isImage ? null : (
       <>
       <Card title={t('label.settings.title')}>
         <SegmentedChoice

@@ -55,30 +55,30 @@ const pickFile = (name = 'logo.png') => {
 const PAPER = 'Label printing';
 
 describe('the model choice', () => {
-  it('offers Standard and With logo, with Standard chosen by default, and the standard cards in place', async () => {
+  it('offers Standard, With logo and Without logo, with Standard chosen by default, and the standard cards in place', async () => {
     await openSettings({ labelConfig: null });
     expect(within(group('Label model')).getAllByRole('radio').map(radio => radio.textContent))
-      .toEqual(['Standard', 'With logo (Zebra 80 × 60)']);
+      .toEqual(['Standard', 'With logo', 'Without logo']);
     expect(choice('Label model', 'Standard')).toBeChecked();
     expect(settings().getByRole('heading', { level: 3, name: PAPER })).toBeInTheDocument();
     expect(settings().getByRole('heading', { level: 3, name: 'What else goes on the label' })).toBeInTheDocument();
     expect(settings().queryByRole('region', { name: 'Logo' })).not.toBeInTheDocument();
     expect(settings().queryByRole('switch', { name: 'Print turned round' })).not.toBeInTheDocument();
-    expect(settings().getByText(/prints the shop’s own label, made as an image/)).toBeInTheDocument();
+    expect(settings().getByText(/print the shop’s own label, made as an image/)).toBeInTheDocument();
   });
 
   it('saves the model on the tap and only when it changes', async () => {
     const { source, user } = await openSettings({ labelConfig: null });
     await user.click(choice('Label model', 'Standard'));
     expect(source.labelSaves).toEqual([]);
-    await user.click(choice('Label model', 'With logo (Zebra 80 × 60)'));
+    await user.click(choice('Label model', 'With logo'));
     expect(source.labelSaves).toEqual([{ template: 'logo' }]);
-    expect(choice('Label model', 'With logo (Zebra 80 × 60)')).toBeChecked();
+    expect(choice('Label model', 'With logo')).toBeChecked();
   });
 
   it('⚠️ with the logo model hides the paper and «what else» cards, and shows the header, the logo and the rotate switch', async () => {
     await openSettings();
-    expect(choice('Label model', 'With logo (Zebra 80 × 60)')).toBeChecked();
+    expect(choice('Label model', 'With logo')).toBeChecked();
     expect(settings().queryByRole('heading', { level: 3, name: PAPER })).not.toBeInTheDocument();
     expect(settings().queryByRole('heading', { level: 3, name: 'What else goes on the label' })).not.toBeInTheDocument();
     expect(settings().queryByRole('radiogroup', { name: 'Label size' })).not.toBeInTheDocument();
@@ -123,6 +123,49 @@ describe('the model choice', () => {
     expect(region.getByRole('radiogroup', { name: 'Modello di etichetta' })).toBeInTheDocument();
     expect(region.getByRole('switch', { name: 'Stampa capovolta' })).toBeInTheDocument();
     expect(region.getByRole('heading', { level: 3, name: 'Intestazione' })).toBeInTheDocument();
+  });
+});
+
+describe('the «without logo» model', () => {
+  it('saves the model on the tap', async () => {
+    const { source, user } = await openSettings({ labelConfig: null });
+    await user.click(choice('Label model', 'Without logo'));
+    expect(source.labelSaves).toEqual([{ template: 'nologo' }]);
+    expect(choice('Label model', 'Without logo')).toBeChecked();
+  });
+
+  it('⚠️ keeps the header and the rotate switch, says the lines go at the foot, and has no logo card and no paper cards', async () => {
+    const { source, user } = await openSettings({ labelConfig: { template: 'nologo' } });
+    expect(choice('Label model', 'Without logo')).toBeChecked();
+    expect(settings().getByRole('heading', { level: 3, name: 'Header' })).toBeInTheDocument();
+    expect(settings().getByText('The two lines printed at the foot of the label.')).toBeInTheDocument();
+    expect(settings().queryByText('The two lines printed at the top right of the label.')).not.toBeInTheDocument();
+    expect(settings().getByRole('textbox', { name: 'Business name' })).toBeInTheDocument();
+    expect(settings().getByRole('textbox', { name: 'Address' })).toBeInTheDocument();
+    expect(settings().getByRole('switch', { name: 'Print turned round' })).toBeChecked();
+    expect(settings().queryByRole('heading', { level: 3, name: 'Logo' })).not.toBeInTheDocument();
+    expect(settings().queryByRole('region', { name: 'Logo' })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('logo-file')).not.toBeInTheDocument();
+    expect(settings().queryByRole('heading', { level: 3, name: PAPER })).not.toBeInTheDocument();
+    expect(settings().queryByRole('radiogroup', { name: 'Label size' })).not.toBeInTheDocument();
+    await user.type(settings().getByRole('textbox', { name: 'Business name' }), 'Bakery Ltd{Enter}');
+    expect(source.labelSaves).toEqual([{ businessName: 'Bakery Ltd' }]);
+  });
+
+  it('going from Without logo to With logo brings the logo card, and the header note changes back', async () => {
+    const { source, user } = await openSettings({ labelConfig: { template: 'nologo' } });
+    await user.click(choice('Label model', 'With logo'));
+    expect(source.labelSaves).toEqual([{ template: 'logo' }]);
+    expect(await settings().findByRole('heading', { level: 3, name: 'Logo' })).toBeInTheDocument();
+    expect(settings().getByText('The two lines printed at the top right of the label.')).toBeInTheDocument();
+  });
+
+  it('says its words in Italian', async () => {
+    await openSettings({ lang: 'it', labelConfig: { template: 'nologo' } });
+    const region = within(screen.getByRole('region', { name: 'Impostazioni' }));
+    expect(within(region.getByRole('radiogroup', { name: 'Modello di etichetta' })).getAllByRole('radio').map(r => r.textContent))
+      .toEqual(['Standard', 'Con logo', 'Senza logo']);
+    expect(region.getByText('Le due righe stampate in fondo all’etichetta.')).toBeInTheDocument();
   });
 });
 

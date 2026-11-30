@@ -30,7 +30,7 @@ import {
   stepWorkingRow, toggleDivider, totalText, workingFrom,
 } from './editorModel';
 import type { Chosen, DropPosition, Row, Working } from './editorModel';
-import { imageLabelChoice } from './imageLabelData';
+import { imageLabelChoice, isImageTemplate } from './imageLabelData';
 import { IngredientRow } from './IngredientRow';
 import { HACCP_STORAGE_MAX, LABEL_NAME_MAX, LABEL_TEXT_MAX } from './labelTexts';
 import { LinkDialog } from './LinkDialog';
@@ -591,7 +591,7 @@ export function RecipeEditor({ id, recipe, titleRef, onTyped }: Props) {
 
   // ── What is drawn ────────────────────────────────────────────────────────────────────────────────────────────
   const profile = normalizeLabelProfile(labelConfig);
-  const logoModel = imageLabelChoice(labelConfig).template === 'logo';
+  const logoModel = isImageTemplate(imageLabelChoice(labelConfig).template);
   // ⚠️ THE HACCP STORAGE BOX IS DRAWN ONLY WHEN THE VENUE PRINTS THAT FIELD (Settings → HACCP label → Storage → Printed): a box
   // whose text no label would carry is clutter. A recipe's stored text is kept either way (cleanWorking passes it through).
   const haccpStorageOn = haccpSettingsOf(labelConfig).fields.storage === 'print';

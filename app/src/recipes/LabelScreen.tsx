@@ -7,7 +7,7 @@ import { markBusy } from '../session/busy';
 import { FormBar } from '../ui/FormBar';
 import { useConfirm } from '../ui/useConfirm';
 import { ImageLabelBody } from './ImageLabelBody';
-import { imageLabelChoice } from './imageLabelData';
+import { imageLabelChoice, isImageTemplate } from './imageLabelData';
 import { LabelBody } from './LabelBody';
 import type { OverrideDraft } from './LabelOverridePanel';
 import { LeaveBlocker } from './LeaveBlocker';
@@ -29,7 +29,7 @@ export function LabelScreen({ recipe, titleRef, onBack }: Props) {
   // arrived: until then the standard screen is drawn, exactly as before this model existed. The image label has its own
   // screen and no allergens / nutrition switch (its text is typed, not worked out).
   const { labelConfig, labelConfigKnown } = useRecipes();
-  const image = labelConfigKnown && imageLabelChoice(labelConfig).template === 'logo';
+  const image = labelConfigKnown && isImageTemplate(imageLabelChoice(labelConfig).template);
   // ⚠️ THE HAND-WRITTEN INGREDIENTS LINE HOLDS A COPY WHILE IT IS EDITED, AND THE COPY LIVES HERE, not in the panel: the body can be
   // replaced while this screen stays open (the label model switched, the ingredients arriving again) and a copy kept in the panel went
   // with it. Back asks first when the copy was changed, and so does every other way out (the router's blocker, the browser's own
