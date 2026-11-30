@@ -99,6 +99,7 @@ function Body({ cake, level, onOpenIngredient, onOpenRecipe }: { cake: Cake; lev
       recipe={build.recipe}
       netWeightG={build.totalGrams}
       source={source}
+      onOpenIngredient={onOpenIngredient}
       intro={intro}
       refusal={refusal}
       afterCard={answer.state === 'ready' ? <FromCards cards={build.cards} cake={cake} total={build.totalGrams} Heading={Heading} /> : null}

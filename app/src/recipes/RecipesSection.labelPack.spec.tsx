@@ -121,6 +121,13 @@ describe('an ingredient with no usable pack text holds the label back', () => {
     expect(source.labelOverrides[0]).toMatchObject({ recipeId: 'bread', model: 'standard', missing: 'Sale Delta · no ingredient list' });
   });
 
+  it('⚠️ an allergen-bearing ingredient whose pack does not name its allergen is a gap, though another ingredient names it', async () => {
+    const mozzarella = declared('salt', 'Mozzarella Kappa', ['milk'], { packIngredients: 'mozzarella' });
+    await openLabel(BREAD(), [FLOUR, MILK, mozzarella], { session: MANAGER });
+    expect(await main().findByText('allergen not in the list')).toBeInTheDocument();
+    expect(main().getByText('Mozzarella Kappa')).toBeInTheDocument();
+  });
+
   it('several components with no name in front say so', async () => {
     const bare = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, zucchero' });
     await openLabel(BREAD(), [FLOUR, MILK, bare], { session: MANAGER });
@@ -140,6 +147,14 @@ describe('the hand-written line and the English venue', () => {
     await openLabel(BREAD({ labelIngredientsOverride: 'farina di GRANO, LATTE', labelIngredientsBasis: overrideBasisOf(composed) }), [FLOUR, MILK, SALT], { session: MANAGER });
     await waitFor(() => { expect(sheet()!.textContent).toContain('Ingredienti: farina di GRANO, LATTE.'); });
     expect(main().queryByText('The recipe changed after your edit')).not.toBeInTheDocument();
+  });
+
+  it('⚠️ a stored hand line gets past a pack gap: the label is shown and printable, with no «not complete» list', async () => {
+    const noPack = declared('salt', 'Sale Delta', [], {});
+    await openLabel(BREAD({ labelIngredientsOverride: 'farina di GRANO, LATTE', labelIngredientsBasis: overrideBasisOf('Farina di GRANO tenero, LATTE, Sale Delta') }), [FLOUR, MILK, noPack], { session: MANAGER });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('Ingredienti: farina di GRANO, LATTE.'); });
+    expect(main().queryByText('no ingredient list')).not.toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
   });
 
   it('a hand line made on the old name line is reported stale', async () => {

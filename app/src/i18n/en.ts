@@ -1919,6 +1919,7 @@ export const en = {
   // An ingredient the label's list cannot be written from (its pack text).
   'label.pack.noPack': 'no ingredient list',
   'label.pack.noName': 'no name before the list',
+  'label.pack.noAllergen': 'allergen not in the list',
   // The standard label's ingredients line, written by hand.
   'label.edit.open': 'Edit by hand',
   'label.edit.field': 'Ingredients on the label',

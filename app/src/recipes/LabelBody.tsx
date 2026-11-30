@@ -57,6 +57,7 @@ const SHOW_KEYS: Readonly<Record<LabelShows, MessageKey>> = {
 const PACK_REASON_KEYS: Readonly<Record<PackGapReason, MessageKey>> = {
   'no-pack': 'label.pack.noPack',
   'no-name': 'label.pack.noName',
+  'no-allergen': 'label.pack.noAllergen',
 };
 
 // A resolved label that could be laid out (the other answer is «no paper», which is not «no screen»).
@@ -118,12 +119,15 @@ export type LabelBodyProps = {
   readonly editable?: boolean;
   readonly draft?: OverrideDraft | null;
   readonly onDraftChange?: (draft: OverrideDraft | null) => void;
+  // The door to an ingredient's card from a «no pack text» row. Absent on a recipe's own label: the screen goes there itself. A cake label
+  // (`source` given) has only the door its editor hands in (it parks the unsaved cake first), and none at all when it hands none.
+  readonly onOpenIngredient?: (ingredientId: string) => void;
 };
 
 // Nothing to tell: the default of a screen that does not care.
 const NO_CHANGE = (): void => undefined;
 
-export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, refusal, afterCard, editable = false, draft = null, onDraftChange = NO_CHANGE }: LabelBodyProps) {
+export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, refusal, afterCard, editable = false, draft = null, onDraftChange = NO_CHANGE, onOpenIngredient }: LabelBodyProps) {
   const { t } = useT();
   const { location, locationId, user, canManage, role } = useSession();
   const navigate = useNavigate();
@@ -146,10 +150,11 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   const lang = outputLanguage(location);
   // ⚠️ ONLY WHO MAY OPEN SUPPLIERS GETS A DOOR TO AN INGREDIENT'S CARD (the same question the rail and the allergen card ask).
   const mayOpenSuppliers = visibleSectionIds(location, canManage, role).has('suppliers');
-  const openIngredient = (id: string) => {
+  const goToIngredient = (id: string) => {
     const address = ingredientCardAddress(id);
     if (address !== null) void navigate(address, { state: TO_INGREDIENT_CARD });
   };
+  const door = onOpenIngredient ?? (source === undefined && mayOpenSuppliers ? goToIngredient : undefined);
   const allergens = allergensOn(location);
   const printable = canPrintLabel(location) && lang !== null;
   const profile = useMemo(() => normalizeLabelProfile(labelConfig), [labelConfig]);
@@ -177,7 +182,9 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     () => (composeOn && judged !== null ? composeIngredientLine(judged, tables) : null),
     [composeOn, judged, tables],
   );
-  const packGaps = composedJudged?.gaps ?? [];
+  // ⚠️ A STORED HAND LINE GETS PAST THE PACK GAPS: what is printed is the person's own text (held against the recipe by its own check below),
+  // so an ingredient with no pack text has nothing to hold the label back for. The stale test still reads the composed line.
+  const packGaps = stored !== null ? [] : (composedJudged?.gaps ?? []);
   const check = useMemo(() => {
     if (judged === null || lang === null) return null;
     if (stored !== null) return checkLabelText(stored.text, { lang, declared: judged.allergens, mayContain: judged.mayContain });
@@ -424,8 +431,8 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
                     {' · '}
                     <span className={styles.packGapReason}>{t(PACK_REASON_KEYS[gap.reason])}</span>
                   </span>
-                  {mayOpenSuppliers ? (
-                    <Button aria-label={t('cat.alg.openFor', { name: gap.name })} onPress={() => { openIngredient(gap.id); }}>{t('cat.alg.open')}</Button>
+                  {door !== undefined ? (
+                    <Button aria-label={t('cat.alg.openFor', { name: gap.name })} onPress={() => { door(gap.id); }}>{t('cat.alg.open')}</Button>
                   ) : null}
                 </li>
               ))}

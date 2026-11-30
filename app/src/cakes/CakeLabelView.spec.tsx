@@ -242,6 +242,25 @@ describe('what stops the label', () => {
     expect(router.state.location.state).toMatchObject({ parkedCake: 'c1' });
   });
 
+  it('⚠️ an ingredient with no pack text (Italian venue) holds the cake label back, and its «Open» uses the cake\'s own set-aside door', async () => {
+    const { user, router } = await open({}, { location: IT, lang: 'en' });
+    await user.click(await screen.findByRole('button', { name: /^Cake label/ }, LOAD));
+    expect((await screen.findAllByText('no ingredient list')).length).toBeGreaterThan(0);
+    await user.click(await screen.findByRole('button', { name: 'Open flour' }));
+    await waitFor(() => { expect(router.state.location.pathname).toBe('/suppliers/ingredient/flour'); });
+    expect(router.state.location.state).toMatchObject({ fromList: true });
+    await act(async () => { await router.navigate(-1); });
+    await waitFor(() => { expect(router.state.location.pathname).toBe('/cakes/c1'); });
+    expect(router.state.location.state).toMatchObject({ parkedCake: 'c1' });
+  });
+
+  it('a person who is not shown Ingredients & suppliers gets the pack gap rows without an «Open»', async () => {
+    const { user } = await open({}, { location: { ...IT, sections: { catalogue: false, orders: false } }, lang: 'en' });
+    await user.click(await screen.findByRole('button', { name: /^Cake label/ }, LOAD));
+    expect((await screen.findAllByText('no ingredient list')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Open flour' })).not.toBeInTheDocument();
+  });
+
   it('«Open in Recipes» goes to the recipe through the same set-aside', async () => {
     const { user, router } = await open(blockedSeed());
     await user.click(await screen.findByRole('button', { name: /^Cake label.*Not yet/ }, LOAD));

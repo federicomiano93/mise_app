@@ -101,13 +101,19 @@ export function DeclarationCard({ recipe }: { recipe: CatalogueRecipe }) {
   const traces = mayContainLine(label, lang);
   // ⚠️ THE SENT TEXT SAYS WHAT THE LABEL'S PAPER SAYS: for a venue whose labels pass the Italian check, the ingredients are the line composed
   // from the pack texts (label-pack-text.ts, the owner's «opzione A»), as ONE item, the way the label screen's copy substitutes its line.
-  // A gap prints by its name there; the label screen is what blocks on it. Everywhere else the names, as before.
+  // ⚠️ ONLY A COMPOSITION THAT WOULD PASS ON THE LABEL IS SENT: no pack gap, and the line's own text check clean (traces are the «May contain»
+  // line's, so `mayContain` is empty). Otherwise exactly what was sent before — the names — rather than a half-written list.
   const text = () => {
-    const composed = checkLabelText('', { lang, declared: [], mayContain: [] }).available;
-    const said = composed
-      ? { ...label, ingredients: [{ id: 'composed', name: composeIngredientLine(label, tables).line, grams: 0, allergens: [], emphasise: false }] }
-      : label;
-    return declarationText(said, lang, { withNutrition: false });
+    if (checkLabelText('', { lang, declared: [], mayContain: [] }).available) {
+      const composed = composeIngredientLine(label, tables);
+      const clean = composed.gaps.length === 0
+        && checkLabelText(composed.line, { lang, declared: label.allergens, mayContain: [] }).errors.length === 0;
+      if (clean) {
+        const said = { ...label, ingredients: [{ id: 'composed', name: composed.line, grams: 0, allergens: [], emphasise: false }] };
+        return declarationText(said, lang, { withNutrition: false });
+      }
+    }
+    return declarationText(label, lang, { withNutrition: false });
   };
 
   const copy = async () => {

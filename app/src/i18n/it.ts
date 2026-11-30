@@ -1791,6 +1791,7 @@ export const it: Messages = {
   'label.incomplete': 'Etichetta non completa',
   'label.pack.noPack': 'manca l’elenco ingredienti',
   'label.pack.noName': 'manca il nome davanti all’elenco',
+  'label.pack.noAllergen': 'manca l’allergene nell’elenco',
   'label.edit.open': 'Modifica a mano',
   'label.edit.field': 'Ingredienti in etichetta',
   'label.edit.chip': 'Modificato a mano',

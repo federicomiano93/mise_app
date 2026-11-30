@@ -356,6 +356,13 @@ describe('the language of the food and the language of the screen', () => {
       cleanup();
       return decodeURIComponent(url.slice('https://wa.me/?text='.length));
     };
+    // An ingredient with no pack text: the composition has a gap, so what is sent is the names, exactly as before.
+    const gapped = [withPacks[0]!, withPacks[1]!, { ...SALT }];
+    const { user: gappedUser } = await open([CAKE], gapped, 'cake', { location: IT, lang: 'en' });
+    await gappedUser.click(await within(await screen.findByRole('main')).findByRole('button', { name: 'Send' }));
+    await gappedUser.click(await screen.findByRole('button', { name: /WhatsApp/ }));
+    expect(decodeURIComponent(String(popup.mock.calls.at(-1)?.[0]).slice('https://wa.me/?text='.length))).toContain('Ingredienti: FLOUR, MILK, salt.');
+    cleanup();
     expect(await sent(IT)).toContain('Ingredienti: Preparato per colomba (farina di GRANO tenero, zucchero), LATTE, sale.');
     expect(await sent(GB)).toContain('Ingredients: FLOUR, MILK, salt.');
   });
