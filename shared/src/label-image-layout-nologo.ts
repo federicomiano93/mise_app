@@ -17,7 +17,7 @@
 // ⚠️⚠️ TOO LONG IS REFUSED, NEVER SHRUNK, NEVER CUT — the script's three «errors» and the cases it drew cut. The
 // ingredients are printed at 18.3 px of DejaVu Sans or bigger, never smaller (an «x» 1.25 mm high, the legal minimum
 // 1.2 mm): if the block does not leave 14 dots above and below, the label says so (`tooLong`). A title still too wide
-// (or too tall) at 22 px, a header line wider than the label, one word of the ingredients wider than the line, a letter the
+// (or too tall) at 22 px, a header line wider than the label inside its margins, one word of the ingredients wider than the line, a letter the
 // fonts do not hold: refused too (`tooWide`, `unmeasurable`), where the script drew them cut or cut off.
 //
 // ⚠️ WHAT THIS LABEL KEEPS OF MISE'S OWN, NOT THE SCRIPT'S: the BOLD words are Mise's checked words (`runsOf`), not the
@@ -104,6 +104,9 @@ export interface NoLogoLabelLayout {
   // Text that would be cut off or run over the edge: a header line wider than the label, a title that does not fit at 22
   // px, a single word of the ingredients wider than its 586 dots. Refuse.
   readonly tooWide: readonly ('header' | 'title' | 'word')[];
+  // Something the label cannot be printed without: the ingredients (empty or only blanks) or the operator's identity (both
+  // header lines empty: food-labelling law needs the operator's name and address). Refuse, never print anyway.
+  readonly missing: readonly ('ingredients' | 'header')[];
   // A width or an ink that could not be measured (a character the fonts do not hold): refuse, never guess.
   readonly unmeasurable: boolean;
   // Any of the three: the label must not be printed.
@@ -201,6 +204,9 @@ export function layoutNoLogoLabel(input: NoLogoLabelInput, rawMeasure: Measure, 
   const zone = zoneBottom - zoneTop;
   const target = FILL * zone;
   const allWords = ingredientWords(nfc(input.ingredients));
+  const missing: ('ingredients' | 'header')[] = [];
+  if (allWords.length === 0) missing.push('ingredients');
+  if (input.header.every(h => nfc(h).trim() === '')) missing.push('header');
 
   const lay = (bodySize: number, leading: number) => {
     const px = Math.round(bodySize * S);
@@ -230,13 +236,14 @@ export function layoutNoLogoLabel(input: NoLogoLabelInput, rawMeasure: Measure, 
     // brackets included). ⚠️ As the script does it, the last line is measured whole in the REGULAR face and the top by the
     // word «INGREDIENTI», whatever the text says.
     const inkTop = ink(CAPITALS_WORD, 'regular', px).top / S;
-    const inkBottom = ink((rows[rows.length - 1] as string[]).join(' '), 'regular', px).bottom / S;
+    const inkBottom = allWords.length === 0 ? inkTop : ink((rows[rows.length - 1] as string[]).join(' '), 'regular', px).bottom / S;
     const height = (rows.length - 1) * leading + (inkBottom - inkTop);
     return { bodySize, px, leading, rows, space, inkTop, height, runWidth, wordTooWide };
   };
 
+  // ⚠️ NO INGREDIENTS: nothing to lay out, and a row with no first word would break the drawing. Only the foot is drawn.
   let L = lay(BODY_SIZE, BODY_LEADING);
-  if (L.height < target) {
+  if (allWords.length > 0 && L.height < target) {
     // A short list: the leading that would bring the block to the target with the lines it has now (∞ with one line).
     const needed = (b: typeof L): number => {
       const n = b.rows.length;
@@ -244,8 +251,12 @@ export function layoutNoLogoLabel(input: NoLogoLabelInput, rawMeasure: Measure, 
     };
     let bodySize = BODY_SIZE;
     while (needed(L) > LEADING_MAX * bodySize && round2(bodySize + BODY_STEP) <= BODY_MAX) {
-      bodySize = round2(bodySize + BODY_STEP);
-      L = lay(bodySize, BODY_LEADING * bodySize / BODY_SIZE);
+      // ⚠️ GROWTH STOPS AT THE LAST SIZE WHERE EVERY WORD STILL FITS ITS LINE: a word is refused only if it does not fit even at
+      // 18.3 px, never because the text was made bigger than the word allows.
+      const grown = lay(round2(bodySize + BODY_STEP), BODY_LEADING * round2(bodySize + BODY_STEP) / BODY_SIZE);
+      if (grown.wordTooWide) break;
+      bodySize = grown.bodySize;
+      L = grown;
     }
     const leading = Math.max(BODY_LEADING * bodySize / BODY_SIZE, Math.min(LEADING_MAX * bodySize, needed(L)));
     L = lay(bodySize, leading);
@@ -257,7 +268,7 @@ export function layoutNoLogoLabel(input: NoLogoLabelInput, rawMeasure: Measure, 
   let y = zoneTop + spaceAround - L.inkTop;
   for (const row of L.rows) {
     // The ink of the first letter starts exactly on the margin.
-    const first = runsOf(row[0] as string)[0];
+    const first = row[0] === undefined ? undefined : runsOf(row[0])[0];
     let x = MARGIN_LEFT * S;
     if (first !== undefined) x -= ink(first.text, first.bold ? 'bold' : 'regular', L.px).left;
     row.forEach((w, i) => {
@@ -280,7 +291,8 @@ export function layoutNoLogoLabel(input: NoLogoLabelInput, rawMeasure: Measure, 
   const bodyPx = Math.round(BODY_SIZE * S);
   for (const [i, dy] of HEADER_Y.entries()) {
     const line = nfc(input.header[i] as string).trim();
-    if (measure(line, 'regular', bodyPx) > CANVAS_W) tooWide.add('header');
+    // Inside the same side margins as the title and the body (588 dots): never clipped, and the die-cut drifts at the paper edge.
+    if (measure(line, 'regular', bodyPx) > (MARGIN_RIGHT - MARGIN_LEFT) * S) tooWide.add('header');
     centred(dy, line, 'regular', bodyPx);
   }
 
@@ -289,6 +301,7 @@ export function layoutNoLogoLabel(input: NoLogoLabelInput, rawMeasure: Measure, 
   const long = unmeasurable ? false : tooLong;
   return {
     elements, titleLines, titleSize: size, bodySize: L.bodySize, lineSpacing: L.leading, lines: L.rows, spaceAround,
-    tooLong: long, tooWide: wide, unmeasurable, refused: long || wide.length > 0 || unmeasurable,
+    tooLong: long, tooWide: wide, missing, unmeasurable,
+    refused: long || wide.length > 0 || missing.length > 0 || unmeasurable,
   };
 }

@@ -165,9 +165,53 @@ describe('what the script drew cut or stopped on is refused here', () => {
     expect([snow.unmeasurable, snow.refused, snow.tooWide, snow.tooLong]).toEqual([true, true, [], false]);
     const inTitle = layoutNoLogoLabel({ ...base(), title: 'PANE ☃' }, table, tableInk);
     expect([inTitle.unmeasurable, inTitle.refused, inTitle.tooWide]).toEqual([true, true, []]);
-    const nfd = layoutNoLogoLabel({ ...base(), title: 'PIÙ BUONO', ingredients: 'farina, così sale' }, table, tableInk);
+    const composed = layoutNoLogoLabel({ ...base(), title: 'PIÙ BUONO', ingredients: 'farina, così sale' }, table, tableInk);
+    const nfd = layoutNoLogoLabel({ ...base(), title: 'PIÙ BUONO', ingredients: 'farina, così sale' }, table, tableInk);
     expect([nfd.unmeasurable, nfd.refused]).toEqual([false, false]);
     expect(nfd.titleLines).toEqual(['PIÙ BUONO']);
+    expect(nfd).toEqual(composed);
+  });
+
+  test('growth stops where every word still fits: a short list of long glued words is laid out, not refused', () => {
+    const glued = 'acqua,farina,sale,lievito,zucchero,olio,semi,miele,uva';
+    const laid = layoutNoLogoLabel({ ...base(), ingredients: glued }, table, tableInk);
+    expect([laid.tooWide, laid.refused]).toEqual([[], false]);
+    expect(laid.bodySize).toBeGreaterThanOrEqual(18.3);
+    expect(laid.bodySize).toBeLessThan(25.8);
+    // One half-point bigger and the word would not fit its line: that is where the growth stopped.
+    const px = Math.round((laid.bodySize + 0.5) * 4);
+    const wider = Math.max(...glued.split(' ').map(w => table(w, 'regular', px)));
+    expect(wider).toBeGreaterThan(586 * 4);
+    // A word wider than the line even at 18.3 is still refused.
+    const huge = layoutNoLogoLabel({ ...base(), ingredients: glued.repeat(3) }, table, tableInk);
+    expect([huge.bodySize, huge.tooWide, huge.refused]).toEqual([18.3, ['word'], true]);
+  });
+
+  test('empty or blank ingredients are refused with their own reason, never an error', () => {
+    for (const ingredients of ['', '   ', ' \n ']) {
+      const laid = layoutNoLogoLabel({ ...base(), ingredients }, table, tableInk);
+      expect([laid.missing, laid.refused, laid.unmeasurable, laid.tooLong]).toEqual([['ingredients'], true, false, false]);
+    }
+  });
+
+  test('no operator on the label: both header lines empty or blank is refused with its own reason; one line is enough', () => {
+    for (const header of [['', ''], ['  ', ' 	']] as const) {
+      const laid = layoutNoLogoLabel({ ...base(), header }, table, tableInk);
+      expect([laid.missing, laid.refused]).toEqual([['header'], true]);
+    }
+    const one = layoutNoLogoLabel({ ...base(), header: ['', base().header[1]] }, table, tableInk);
+    expect([one.missing, one.refused]).toEqual([[], false]);
+    expect(layoutNoLogoLabel(base(), table, tableInk).missing).toEqual([]);
+  });
+
+  test('a header line must fit inside the side margins (588 dots), not the whole 640 — a deliberate deviation from the script', () => {
+    // The script only refuses a line wider than the whole label; here it is never clipped, and the die-cut drifts at the paper edge.
+    let n = 1;
+    while (table('X'.repeat(n + 1), 'regular', 73) <= 588 * 4) n++;
+    const fits = layoutNoLogoLabel({ ...base(), header: ['X'.repeat(n), ''] }, table, tableInk);
+    const over = layoutNoLogoLabel({ ...base(), header: ['X'.repeat(n + 1), ''] }, table, tableInk);
+    expect(table('X'.repeat(n + 1), 'regular', 73)).toBeLessThanOrEqual(640 * 4);
+    expect([fits.tooWide, over.tooWide]).toEqual([[], ['header']]);
   });
 
   test('an empty header line keeps its place and draws nothing', () => {

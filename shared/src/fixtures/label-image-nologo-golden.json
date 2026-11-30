@@ -5472,7 +5472,7 @@
   },
   {
    "id": "title-apostrophe",
-   "title": "'NZUDDI D’ARANCIA",
+   "title": "'L’ALBERO D’ORO",
    "ingredients": "INGREDIENTI: farina di FARRO, pasta d’arancia, NOCCIOLE, uvetta, cannella.",
    "header": [
     "PANIFICIO DI PROVA di MARIA ROSSI",
@@ -5492,9 +5492,9 @@
    "layout": {
     "texts": [
      {
-      "x": 486.0,
+      "x": 567.5703125,
       "y": 126.0,
-      "text": "'NZUDDI D’ARANCIA",
+      "text": "'L’ALBERO D’ORO",
       "font": "title",
       "px": 160
      },
@@ -5613,7 +5613,7 @@
     ]
    },
    "widths": {
-    "title|160|'NZUDDI D’ARANCIA": 1588.0,
+    "title|160|'L’ALBERO D’ORO": 1424.859375,
     "regular|73| ": 23.0,
     "regular|73|INGREDIENTI:": 502.0,
     "regular|73|farina": 212.0,
@@ -5794,7 +5794,7 @@
     "regular|73|VIA DELLE PROVE, 12 - 00000 - FINTOPOLI (XX)": 1721.984375
    },
    "inks": {
-    "title|160|'NZUDDI D’ARANCIA": [
+    "title|160|'L’ALBERO D’ORO": [
      0,
      33,
      147
@@ -31658,7 +31658,7 @@
   },
   {
    "id": "list-apostrophes",
-   "title": "TORCETTI DI PROVA",
+   "title": "BISCOTTI DELL’ORSO",
    "ingredients": "INGREDIENTI: farina di GRANO tenero tipo 00, fiocchi d’AVENA, pasta d'arancia, olio d’oliva, estratto di malto d’ORZO, d’AVENA, l’UOVA, dell’ANACARDI.",
    "header": [
     "PANIFICIO DI PROVA di MARIA ROSSI",
@@ -31678,9 +31678,9 @@
    "layout": {
     "texts": [
      {
-      "x": 470.6171875,
+      "x": 417.5703125,
       "y": 126.0,
-      "text": "TORCETTI DI PROVA",
+      "text": "BISCOTTI DELL’ORSO",
       "font": "title",
       "px": 160
      },
@@ -31932,7 +31932,7 @@
     ]
    },
    "widths": {
-    "title|160|TORCETTI DI PROVA": 1618.765625,
+    "title|160|BISCOTTI DELL’ORSO": 1724.859375,
     "regular|73| ": 23.0,
     "regular|73|INGREDIENTI:": 502.0,
     "regular|73|farina": 212.0,
@@ -32321,7 +32321,7 @@
     "regular|73|VIA DELLE PROVE, 12 - 00000 - FINTOPOLI (XX)": 1721.984375
    },
    "inks": {
-    "title|160|TORCETTI DI PROVA": [
+    "title|160|BISCOTTI DELL’ORSO": [
      0,
      33,
      147
