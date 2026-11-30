@@ -1929,6 +1929,8 @@ async function configAndLogs() {
 
   await expectAllowed('labels: the model and the rotation of the image label', () =>
     mergeWrite(`${A}/config/labels`, { bakery: 'main', template: 'logo', rotate180: true }));
+  await expectAllowed('labels: the sale label without a logo', () =>
+    mergeWrite(`${A}/config/labels`, { bakery: 'main', template: 'nologo' }));
   await expectDenied('labels: a model the app has never heard of',
     () => mergeWrite(`${A}/config/labels`, { bakery: 'main', template: 'fancy' }));
   await expectDenied('labels: a rotation sent as a word',

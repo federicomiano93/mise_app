@@ -1722,8 +1722,9 @@ service cloud.firestore {
               || (request.resource.data.businessAddress is string
                   && request.resource.data.businessAddress.size() <= 200))
           // A CLOSED SET: a model the app has never heard of would draw nothing.
+          // 'nologo' (30 Nov 2026): the sale label with the business lines at the foot and no logo.
           && (!('template' in request.resource.data)
-              || request.resource.data.template in ['standard', 'logo'])
+              || request.resource.data.template in ['standard', 'logo', 'nologo'])
           && (!('rotate180' in request.resource.data)
               || request.resource.data.rotate180 is bool)
           // A list of words, capped so it cannot be used as free storage. The words
