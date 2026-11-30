@@ -133,7 +133,7 @@ describe('which screen a label opens', () => {
     // The preview is painted from the very dots that go to the printer.
     // ⚠️ WAITED FOR: the paint runs in an effect, which React may run a moment AFTER the preview is in the page.
     await waitFor(() => { expect(canvas.paint).toHaveBeenCalledWith(expect.anything(), canvas.bitmap); });
-    expect(main().getByText('Check this before it goes on food')).toBeInTheDocument();
+    expect(main().queryByText('Check this before it goes on food')).not.toBeInTheDocument();
   });
 
   it('keeps the standard screen until the label settings have arrived', async () => {

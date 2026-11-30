@@ -5,8 +5,7 @@ import { normalizeShelfLifeDays } from '@mise/shared/catalogue-model';
 import { dateText, normalizeLabelProfile, resolveLabel, sizeIdFor, useByDate } from '@mise/shared/label-template-model';
 import type { ResolvedLabel } from '@mise/shared/label-template-model';
 import { toZpl, zplFits } from '@mise/shared/label-zpl';
-import { canPrintLabel, countryOf, outputLanguage } from '@mise/shared/market';
-import type { Country, OutputLanguage } from '@mise/shared/market';
+import { canPrintLabel, outputLanguage } from '@mise/shared/market';
 import { buildJob, printerPresence } from '@mise/shared/print-queue-model';
 import { roadsFor, whyNoRoad } from '@mise/shared/print-roads';
 import type { RoadContext } from '@mise/shared/print-roads';
@@ -46,15 +45,6 @@ const SHOW_KEYS: Readonly<Record<LabelShows, MessageKey>> = {
   nutrition: 'label.shows.nutrition',
   both: 'label.shows.both',
 };
-
-// The language and the country in the sentence that explains why the label is in that language. Both are the
-// INTERFACE's words (the sentence is addressed to the person making the label), so they come from the dictionary,
-// never from market.ts: an Italian sentence with English words dropped into it is the mistake this avoids.
-const LANGUAGE_IN: Readonly<Record<OutputLanguage, MessageKey>> = {
-  en: 'language.en.inSentence',
-  it: 'language.it.inSentence',
-};
-const COUNTRY_IN: Readonly<Record<Country, MessageKey>> = { GB: 'country.GB.in', IT: 'country.IT.in' };
 
 // A resolved label that could be laid out (the other answer is «no paper», which is not «no screen»).
 type Laid = Extract<ResolvedLabel, { ok: true }>;
@@ -472,21 +462,6 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
         ) : null}
         {afterCard}
 
-        <div className={styles.language}>
-          <p className={styles.languageLine}>
-            {t('label.languageNote', {
-              language: t(LANGUAGE_IN[lang]),
-              country: countryWords(t, countryOf(location)),
-            })}
-          </p>
-          <p className={styles.languageLine}>{t('label.ingredientNamesNote')}</p>
-        </div>
-
-        <div className={styles.caveat}>
-          <p className={styles.caveatTitle}>{t('label.caveat.title')}</p>
-          <p className={styles.caveatText}>{t('label.caveat.body')}</p>
-        </div>
-
         <div className={styles.actions}>
           {/* A paper that could not be laid out has no Print button at all (no paper is not no screen); an unknown
               paper has one, off. */}
@@ -544,10 +519,4 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
       {anyway.dialog}
     </div>
   );
-}
-
-// «in the United Kingdom» / «in Italy»: the whole phrase per country, because Italian takes the article for one and
-// not the other. A venue with no country never reaches this (the screen has refused already).
-function countryWords(t: (key: MessageKey) => string, country: Country | null): string {
-  return country === null ? '' : t(COUNTRY_IN[country]);
 }

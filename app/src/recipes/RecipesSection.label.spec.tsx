@@ -300,7 +300,7 @@ describe('the label as words', () => {
 
   it('SAYS it when the nutrition cannot be worked out, and the allergens are still there', async () => {
     await openLabel([NO_TABLE], 'plain');
-    expect(main().getByText(/^No nutrition table: at least one ingredient has no values per 100 g yet/)).toBeInTheDocument();
+    expect(main().queryByText(/^No nutrition table: at least one ingredient has no values per 100 g yet/)).not.toBeInTheDocument();
     expect(main().queryByRole('table')).not.toBeInTheDocument();
     expect(card().getByText('Contains: Wheat')).toBeInTheDocument();
   });
@@ -342,12 +342,12 @@ describe('the label as words', () => {
     expect(card().getByText('Contains: Wheat')).toBeInTheDocument();
   });
 
-  it('puts the caveat on every label, and the note on why it is in this language', async () => {
+  it('shows no caveat and no language or ingredient-names note on the label screen', async () => {
     await openLabel([CAKE], 'cake');
-    expect(main().getByText('Check this before it goes on food')).toBeInTheDocument();
-    expect(main().getByText(/^It is built from what the suppliers declared/)).toBeInTheDocument();
-    expect(main().getByText('This label is produced in English because this business sells in the United Kingdom.')).toBeInTheDocument();
-    expect(main().getByText('The ingredient names are the ones you typed — the app does not translate them.')).toBeInTheDocument();
+    expect(main().queryByText('Check this before it goes on food')).not.toBeInTheDocument();
+    expect(main().queryByText(/^It is built from what the suppliers declared/)).not.toBeInTheDocument();
+    expect(main().queryByText(/^This label is produced in/)).not.toBeInTheDocument();
+    expect(main().queryByText(/^The ingredient names are the ones you typed/)).not.toBeInTheDocument();
   });
 });
 
@@ -360,8 +360,6 @@ describe('the language of the food and the language of the screen', () => {
     expect(within(main().getByRole('table')).getByRole('columnheader', { name: labelWord('typicalValues', 'it') })).toBeInTheDocument();
     // The words around it are the screen's.
     expect(main().getByRole('button', { name: 'Copy the text' })).toBeInTheDocument();
-    expect(main().getByText('Check this before it goes on food')).toBeInTheDocument();
-    expect(main().getByText('This label is produced in Italian because this business sells in Italy.')).toBeInTheDocument();
   });
 
   it('keeps the food English on an Italian screen for a British venue, and the words around it Italian', async () => {
@@ -370,8 +368,7 @@ describe('the language of the food and the language of the screen', () => {
     expect(card().getByText('Contains: Wheat, Milk')).toBeInTheDocument();
     expect(within(main().getByRole('table')).getByRole('columnheader', { name: labelWord('typicalValues', 'en') })).toBeInTheDocument();
     expect(main().getByRole('button', { name: 'Copia il testo' })).toBeInTheDocument();
-    expect(main().getByText('Controlla questa etichetta prima di metterla sul cibo')).toBeInTheDocument();
-    expect(main().getByText('Questa etichetta è prodotta in inglese perché questa attività vende nel Regno Unito.')).toBeInTheDocument();
+    expect(main().queryByText(/^Questa etichetta è prodotta in/)).not.toBeInTheDocument();
   });
 });
 

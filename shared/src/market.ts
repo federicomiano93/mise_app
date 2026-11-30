@@ -339,9 +339,9 @@ export function nutrientName(nutrient: { readonly key: string; readonly label: s
 //                          country this business sells in…"
 //
 // ⚠️ EVERY ONE OF THEM IS INTERFACE TEXT, and interface text belongs to the READER, so on an
-// Italian venue all three were the wrong language. They are now `label.languageNote` /
-// `label.ingredientNamesNote` / `label.blocked.noCountry` in the dictionary, built by the label
-// screen, which may hold both halves.
+// Italian venue all three were the wrong language. The label screen no longer shows the first two
+// at all; the third is `label.blocked.noCountry` in the dictionary, built by the label screen, which
+// may hold both halves.
 //
 // ⚠️ AND THE REASON THEY COULD NOT SIMPLY BE WRAPPED IN t() WHERE THEY STOOD: this file may not
 // import the dictionary AT ALL, and correctly — it builds what a label SAYS and nothing else, so it

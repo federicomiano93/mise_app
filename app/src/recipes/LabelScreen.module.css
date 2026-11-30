@@ -171,49 +171,6 @@
   font-size: var(--fs-sm);
 }
 
-.missing {
-  margin: var(--s3) 0 0;
-  padding: var(--s3);
-  border-radius: var(--r-md);
-  background: var(--warn-tint);
-  color: var(--warn-ink);
-  line-height: 1.45;
-}
-
-/* Why the label is in this language: right under the card, not at the end of a scroll. */
-.language {
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-}
-
-.languageLine {
-  margin: 0;
-}
-
-.languageLine + .languageLine {
-  margin-top: var(--s1);
-}
-
-/* The sentence that must not be dropped: a draft for a human to check. */
-.caveat {
-  padding: var(--s3) var(--s4);
-  border-radius: var(--r-md);
-  background: var(--warn-tint);
-  color: var(--warn-ink);
-  font-size: var(--fs-sm);
-  line-height: 1.45;
-}
-
-.caveatTitle {
-  margin: 0 0 var(--s1);
-  font-weight: 700;
-}
-
-.caveatText {
-  margin: 0;
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

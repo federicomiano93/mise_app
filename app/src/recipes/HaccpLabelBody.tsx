@@ -459,12 +459,6 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
           </p>
         </>
       ) : null}
-      {showing && printsAllergens ? (
-        <div className={styles.caveat}>
-          <p className={styles.caveatTitle}>{t('label.caveat.title')}</p>
-          <p className={styles.caveatText}>{t('label.caveat.body')}</p>
-        </div>
-      ) : null}
       {showing ? (
         <div className={styles.actions}>
           <button type="button" className={`${styles.button} ${styles.printButton}`} disabled={off} onClick={print}>
