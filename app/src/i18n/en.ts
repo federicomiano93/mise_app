@@ -2213,6 +2213,7 @@ export const en = {
   'sup.notDeclared': 'not declared',
   'sup.sheet.title': 'Spec sheet',
   'sup.sheet.none': '—',
+  'sup.sheet.noneName': 'None',
   'sup.sheet.waiting': 'Waiting',
   'sup.sheet.verify': 'To verify',
   'sup.sheet.waitingTag': 'Waiting for spec sheet',

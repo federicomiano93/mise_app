@@ -141,7 +141,11 @@ export function SuppliersList({ tab, openSupplierId, onTab, onOpenSupplier, open
   const importDoor = useCallback((node: HTMLButtonElement | null) => { handBack.register(IMPORT_OPENER, node); }, [handBack]);
   const priceChangesDoor = useCallback((node: HTMLButtonElement | null) => { handBack.register(PRICE_CHANGES_OPENER, node); }, [handBack]);
   const snapshot = useSuppliers();
-  const searchOpener = useCallback((node: HTMLInputElement | null) => { handBack.register(SEARCH_OPENER, node); }, [handBack]);
+  const searchInput = useRef<HTMLInputElement | null>(null);
+  const searchOpener = useCallback((node: HTMLInputElement | null) => {
+    searchInput.current = node;
+    handBack.register(SEARCH_OPENER, node);
+  }, [handBack]);
   const tabs = useRef(new Map<SuppliersTab, HTMLButtonElement>());
 
   const [text, setText] = useState('');
@@ -244,7 +248,11 @@ export function SuppliersList({ tab, openSupplierId, onTab, onOpenSupplier, open
               type="button"
               className={styles.filterChip}
               aria-pressed={onlyToComplete}
-              onClick={() => { setOnlyToComplete(!onlyToComplete); }}
+              onClick={() => {
+                // Turned off with nothing left to complete, the chip itself goes: the focus moves to the search, never the page body.
+                if (onlyToComplete && toCompleteCount === 0) searchInput.current?.focus();
+                setOnlyToComplete(!onlyToComplete);
+              }}
             >
               {t('sup.toComplete', { n: toCompleteCount })}
             </button>

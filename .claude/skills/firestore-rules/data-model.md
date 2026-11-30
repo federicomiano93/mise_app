@@ -79,7 +79,8 @@ both halves.
   behaviour: own tab, never offered to a recipe row or as a Food cost ingredient, no allergens.
   `packUnit` stays whitelisted for good. `sheetStatus` (`'waiting'` | `'verify'` | null, Mise 2 since the
   one-tap allergen confirmation) is only a technical-sheet REMINDER: it never declares anything and never
-  replaces `allergensCheckedAt`; the invoice import never writes it, the ingredient merge leaves A's as it is.
+  replaces `allergensCheckedAt`; the invoice import never writes it, the ingredient merge leaves A's as it is. Once production carries it, it
+  stays whitelisted for good (a merged write is judged on the whole document).
 - `ingredient-prices/{ingredientId}` — `{ priceUnit, pricePerUnit (NET), unitWeightKg,
   priceUpdatedAt, vatRate }`, behind `canManage(lid,'foodcost')`. `vatRate` ∈ 0/4/5/10/20/22 or
   null = «not stated», never read as 0. ⚠️ **`vatRate` lives ONLY here** — `splitPriceFields` drains

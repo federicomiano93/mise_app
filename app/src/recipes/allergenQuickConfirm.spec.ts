@@ -24,8 +24,52 @@ describe('quickOffer', () => {
     expect(allergen.kind).toBe('names');
     const trace = quickOffer({ packIngredients: 'zucchero. Può contenere tracce di latte' });
     expect(trace).toMatchObject({ kind: 'names', codes: ['milk'] });
-    const doubtful = quickOffer({ packIngredients: 'noci' });
-    expect(doubtful.kind).toBe('names');
+    const nut = quickOffer({ packIngredients: 'noci' });
+    expect(nut).toMatchObject({ kind: 'names', codes: ['nuts-walnut'] });
+  });
+
+  test('a doubtful word that could mean an allergen, and one tied to none, both turn into names', () => {
+    // «lecitina» alone: soya or egg could be its origin — the code list carries what it could mean.
+    const lecithin = quickOffer({ packIngredients: 'zucchero, lecitina' });
+    expect(lecithin.kind).toBe('names');
+    if (lecithin.kind === 'names') expect(lecithin.codes.length + lecithin.words.length).toBeGreaterThan(0);
+  });
+
+  test('boxes already ticked on the card are never emptied by the tap: only Open, with their names', () => {
+    // «Ticked, not yet checked» is a normal saved state: the pack text alone would look clean.
+    expect(quickOffer({ packIngredients: 'formaggio misto', allergens: ['milk'] }))
+      .toMatchObject({ kind: 'names', codes: ['milk'] });
+    expect(quickOffer({ packIngredients: 'zucchero', mayContain: ['eggs'] }))
+      .toMatchObject({ kind: 'names', codes: ['eggs'] });
+    // A code this app no longer knows still counts: the lists are not ours to empty.
+    expect(quickOffer({ packIngredients: 'zucchero', allergens: ['gluten'] }).kind).toBe('names');
+    // Empty or blank entries are nothing ticked.
+    expect(quickOffer({ packIngredients: 'zucchero', allergens: [], mayContain: [''] }).kind).toBe('offer');
+  });
+
+  test('an item that is not food is never offered (packaging carries no allergen keys)', () => {
+    expect(quickOffer({ kind: 'packaging', packIngredients: 'zucchero' })).toEqual({ kind: 'open-only' });
+    expect(quickOffer({ kind: 'resale', packIngredients: 'zucchero' })).toEqual({ kind: 'open-only' });
+  });
+
+  test.each([
+    ['formaggi misti', 'milk'],
+    ['tuorli d’uovo pastorizzati', 'eggs'],
+    ['albumi', 'eggs'],
+    ['farina tipo 00, acqua', 'gluten-wheat'],
+    ['farina 0', 'gluten-wheat'],
+    ['vino, conservante: E 220', 'sulphites'],
+    ['vino, conservante: E-224', 'sulphites'],
+    ['cheddar cheese', 'milk'],
+    ['egg yolks', 'eggs'],
+  ])('a pack word the list once missed is named, never offered: %s', (text, code) => {
+    expect(quickOffer({ packIngredients: text })).toMatchObject({ kind: 'names' });
+    const offer = quickOffer({ packIngredients: text });
+    if (offer.kind === 'names') expect(offer.codes).toContain(code);
+  });
+
+  test('«farina» of another grain is not made wheat by the new grades', () => {
+    expect(quickOffer({ packIngredients: 'farina di riso' })).toEqual({ kind: 'offer', warnings: [] });
   });
 });
 

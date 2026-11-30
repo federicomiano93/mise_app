@@ -5,6 +5,7 @@ import { allergenName, outputLanguage } from '@mise/shared/market';
 import { ALLERGEN_REASON_TEXT, recipeAllergens, rowState } from '@mise/shared/recipe-allergen-model';
 import type { RecipeAllergens } from '@mise/shared/recipe-allergen-model';
 import type { CatalogueRecipe } from '@mise/shared/catalogue-model';
+import { ingredientDisplayName } from '@mise/shared/ingredient-name';
 import { ingredientCardAddress } from '@mise/shared/recipe-link';
 import { sheetStatusOf } from '@mise/shared/sheet-status';
 import { supplierLabel } from '@mise/shared/supplier-label';
@@ -31,6 +32,8 @@ interface ConfirmedRow {
   readonly key: string;
   readonly id: string;
   readonly name: string;
+  // The name the store's «not saved» message carries for this ingredient's save (ingredientDisplayName of what was sent).
+  readonly savedName: string;
   readonly previous: ReturnType<typeof undoPayload>;
 }
 
@@ -103,6 +106,16 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
   const confirmButtons = useRef(new Map<string, HTMLButtonElement>());
   // Where the focus goes once the row it was on has changed (the tapped button is gone).
   const pendingFocus = useRef<{ key: string; to: 'undo' | 'gap' } | null>(null);
+
+  // ⚠️ A REFUSED TAP MUST NOT LEAVE THE GREEN ROW (review, 30 Nov 2026): Firestore takes the change back and the ingredient is a gap
+  // again, so its confirmed row goes and the gap shows once more. The store has already announced the refusal.
+  useEffect(() => {
+    if (writer === null) return undefined;
+    return writer.onMessage(message => {
+      if (message.kind !== 'ingredient-not-saved') return;
+      setConfirmed(list => list.filter(row => row.savedName !== message.name));
+    });
+  }, [writer]);
 
   useEffect(() => {
     if (!returning || labelButton.current === null) return;
@@ -230,8 +243,11 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
     const refId = gap.target.refId;
     const ingredient = tables.ingredients[refId];
     if (ingredient === undefined) return;
-    writer.saveIngredient(refId, confirmPayload(ingredient, new Date().toISOString()));
-    setConfirmed(list => [...list.filter(row => row.id !== refId), { index: gap.index, key: gap.key, id: refId, name: gap.label, previous: undoPayload(ingredient) }]);
+    const payload = confirmPayload(ingredient, new Date().toISOString());
+    writer.saveIngredient(refId, payload);
+    setConfirmed(list => [...list.filter(row => row.id !== refId), {
+      index: gap.index, key: gap.key, id: refId, name: gap.label, savedName: ingredientDisplayName(payload), previous: undoPayload(ingredient),
+    }]);
     setAnnounced(t('cat.alg.confirmed', { name: gap.label }));
     pendingFocus.current = { key: gap.key, to: 'undo' };
   };

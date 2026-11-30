@@ -2071,6 +2071,7 @@ export const it: Messages = {
   'sup.notDeclared': 'non dichiarato',
   'sup.sheet.title': 'Scheda tecnica',
   'sup.sheet.none': '—',
+  'sup.sheet.noneName': 'Nessuna',
   'sup.sheet.waiting': 'In attesa',
   'sup.sheet.verify': 'Da verificare',
   'sup.sheet.waitingTag': 'In attesa di scheda',
