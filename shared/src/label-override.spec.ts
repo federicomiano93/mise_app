@@ -135,6 +135,35 @@ describe('the label built although it is not complete', () => {
     expect(label.ingredients.map(i => i.name)).toEqual(['Flour', 'Butter', 'Mystery']);
   });
 
+  const subRow = (refId: string, grams = 100) => ({ label: 'Filling', grams, unit: 'g', refId, kind: 'recipe' });
+
+  it('names an unlinked row inside a sub-recipe, and one inside a sub-recipe of a sub-recipe', () => {
+    const inner = { id: 'inner', name: 'Glaze', ingredients: [row('Salt', 'salt', 5), row('Rum essence', undefined, 0)] };
+    const sub = { id: 'sub', name: 'Filling', ingredients: [row('Butter', 'butter', 100), subRow('inner', 5)] };
+    const parent = { id: 'p', name: 'Tart', ingredients: [row('Flour', 'flour', 300), subRow('sub', 105)] };
+    const label = buildLabelAnyway(parent, { ...tables, recipes: { sub, inner } })!;
+    expect(label.ingredients.map(i => i.name)).toEqual(['Flour', 'Butter', 'Salt', 'Rum essence']);
+    expect(label.ingredients[3]!.emphasise).toBe(false);
+    expect(label.allergens).toEqual(['gluten-wheat', 'milk']);
+  });
+
+  it('names a row whose ingredient is gone, inside a sub-recipe', () => {
+    const sub = { id: 'sub', name: 'Filling', ingredients: [row('Butter', 'butter', 100), row('Old jam', 'deleted', 20)] };
+    const parent = { id: 'p', name: 'Tart', ingredients: [row('Flour', 'flour', 300), subRow('sub', 120)] };
+    const label = buildLabelAnyway(parent, { ...tables, recipes: { sub } })!;
+    expect(label.ingredients.map(i => i.name)).toEqual(['Flour', 'Butter', 'Old jam']);
+  });
+
+  it('is not offered when a sub-recipe cannot be walked: missing, a cycle, or too deep', () => {
+    const missing = { id: 'p', name: 'Tart', ingredients: [row('Flour', 'flour', 300), subRow('nowhere'), row('Vanilla', undefined, 0)] };
+    expect(buildLabelAnyway(missing, tables)).toBeNull();
+    const loop = { id: 'loop', name: 'Loop', ingredients: [row('Flour', 'flour', 300), subRow('loop'), row('Vanilla', undefined, 0)] };
+    expect(buildLabelAnyway(loop, { ...tables, recipes: { loop } })).toBeNull();
+    const chain: Record<string, unknown> = {};
+    for (let i = 0; i < 12; i++) chain[`c${i}`] = { id: `c${i}`, name: `C${i}`, ingredients: [row('Flour', 'flour', 10), subRow(`c${i + 1}`, 10), row('Vanilla', undefined, 0)] };
+    expect(buildLabelAnyway(chain.c0, { ...tables, recipes: chain })).toBeNull();
+  });
+
   it('honours the switch like buildLabel: allergens only has no nutrition', () => {
     expect(buildLabelAnyway(GAPPY, tables, { shows: 'allergens' })!.nutrition).toBeNull();
     expect(buildLabelAnyway(GAPPY, tables, { shows: 'nonsense' })!.shows).toBe('both');

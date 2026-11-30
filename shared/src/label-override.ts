@@ -18,7 +18,9 @@ import { isDeclared, normalizeAllergens, normalizeMayContain } from './allergen-
 import type { AllergenCode } from './allergen-model';
 import { runsOf } from './label-text-check';
 import type { TextRun } from './label-text-check';
+import { linkOf } from './catalogue-model';
 import { canLabel, recipeAllergens } from './recipe-allergen-model';
+import { MAX_RECIPE_DEPTH } from './recipe-cost-model';
 import type { AllergenRow } from './recipe-allergen-model';
 import { flattenIngredients, LABEL_SHOWS, nutritionPer100g } from './recipe-label-model';
 import type { DraftLabel, LabelIngredient, LabelShows, RecipeLabelTables } from './recipe-label-model';
@@ -137,15 +139,17 @@ export function buildLabelAnyway(recipe: unknown, tables: RecipeLabelTables = {}
     return { id: item.id, name: item.name, grams: Math.round(item.grams * 10) / 10, allergens: own, emphasise: own.length > 0 };
   });
 
-  // A row nobody linked has no place in the flattened list: it is named at the end, so the label does not read as if the
-  // row were not there. A name already in the list is not said twice.
+  // A row nobody linked, or whose ingredient is gone, has no place in the flattened list: it is named at the end by the name it was
+  // typed with, at ANY depth, so the label does not read as if the row were not there. A name already in the list is not said twice.
+  // When a sub-recipe cannot be walked (cycle, too deep, missing) nobody can say what is missing: the label is not offered.
+  const unnamed = unnamedRows(recipe, tables, startDepth);
+  if (unnamed === null) return null;
   const known = new Set(ingredients.map(item => item.name.trim().toLowerCase()));
-  for (const gap of declared.gaps) {
-    const key = gap.label.trim().toLowerCase();
-    // A sub-recipe row is not named: its own ingredients are already in the list.
-    if (key === '' || known.has(key) || gap.reason === 'sub-incomplete') continue;
+  for (const name of unnamed) {
+    const key = name.trim().toLowerCase();
+    if (key === '' || known.has(key)) continue;
     known.add(key);
-    ingredients.push({ id: `gap:${key}`, name: gap.label, grams: 0, allergens: [], emphasise: false });
+    ingredients.push({ id: `gap:${key}`, name, grams: 0, allergens: [], emphasise: false });
   }
   for (const code of found) traces.delete(code);
 
@@ -163,6 +167,35 @@ export function buildLabelAnyway(recipe: unknown, tables: RecipeLabelTables = {}
     nutritionMissing: wants !== 'allergens' && nutrition === null,
     gaps: declared.gaps,
   };
+}
+
+// The typed names of every row nobody linked and every row whose ingredient is gone, in the order they appear, inside sub-recipes too.
+// `null` when a sub-recipe cannot be walked (a cycle, too deep, missing). The same branch and depth guards as flattenIngredients; a blank
+// line (no typed name) is not a gap, as in recipeAllergens.
+function unnamedRows(recipe: unknown, tables: RecipeLabelTables, depth: number, seen: ReadonlySet<string> = new Set<string>()): string[] | null {
+  const card = recipe as { id?: unknown; ingredients?: unknown } | null | undefined;
+  const rows: readonly unknown[] = (card && Array.isArray(card.ingredients)) ? card.ingredients : [];
+  const branch: ReadonlySet<string> = card && card.id ? new Set([...seen, String(card.id)]) : seen;
+  const names: string[] = [];
+  for (const row of rows) {
+    const label = String((row && (row as { label?: unknown }).label) || '').trim();
+    const link = linkOf(row);
+    if (!link) {
+      if (label !== '') names.push(label);
+      continue;
+    }
+    if (link.kind === 'recipe') {
+      if (branch.has(link.refId) || depth >= MAX_RECIPE_DEPTH) return null;
+      const sub = lookupIn(tables.recipes, link.refId);
+      if (!sub) return null;
+      const inner = unnamedRows(sub, tables, depth + 1, new Set([...branch, link.refId]));
+      if (inner === null) return null;
+      names.push(...inner);
+      continue;
+    }
+    if (!lookupIn(tables.ingredients, link.refId) && label !== '') names.push(label);
+  }
+  return names;
 }
 
 function lookupIn(table: unknown, id: unknown): unknown {
