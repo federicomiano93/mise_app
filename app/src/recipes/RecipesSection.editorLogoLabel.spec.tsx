@@ -34,10 +34,10 @@ async function save(user: { click: (el: Element) => Promise<void> }, region: HTM
   await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 }
 
-describe('the «Label with logo» block', () => {
+describe('the «Sale label» block', () => {
   it('⚠️ is absent with the standard model (and with no profile at all)', async () => {
     const { region } = await openEditor({}, { template: 'standard' });
-    expect(within(region).queryByRole('heading', { name: 'Label with logo' })).not.toBeInTheDocument();
+    expect(within(region).queryByRole('heading', { name: 'Sale label' })).not.toBeInTheDocument();
     expect(within(region).queryByLabelText('Title on the label')).not.toBeInTheDocument();
     expect(within(region).queryByLabelText('Ingredients on the label')).not.toBeInTheDocument();
   });
@@ -49,8 +49,15 @@ describe('the «Label with logo» block', () => {
 
   it('is there with the logo model, under the exact heading the label screen names, with the stored texts', async () => {
     const { region } = await openEditor({ labelName: 'FOCACCIA|GENOVESE', labelIngredientsText: 'farina di GRANO tenero' });
-    expect(await within(region).findByRole('heading', { level: 3, name: 'Label with logo' })).toBeInTheDocument();
+    expect(await within(region).findByRole('heading', { level: 3, name: 'Sale label' })).toBeInTheDocument();
     expect(titleBox(region).value).toBe('FOCACCIA|GENOVESE');
+    expect(textBox(region).value).toBe('farina di GRANO tenero');
+  });
+
+  it('is there with the «without logo» model too: the same two texts', async () => {
+    const { region } = await openEditor({ labelName: 'FOCACCIA', labelIngredientsText: 'farina di GRANO tenero' }, { template: 'nologo' });
+    expect(await within(region).findByRole('heading', { level: 3, name: 'Sale label' })).toBeInTheDocument();
+    expect(titleBox(region).value).toBe('FOCACCIA');
     expect(textBox(region).value).toBe('farina di GRANO tenero');
   });
 
@@ -126,7 +133,7 @@ describe('the «Label with logo» block', () => {
     const source = fakeRecipesSource({ recipes: [recipe('r1', { name: 'Focaccia' })], labelConfig: LOGO_CONFIG });
     renderRecipes('/recipes/r1/edit', { source, lang: 'it', session: { language: 'it' } });
     const region = await screen.findByRole('region', { name: 'Modifica ricetta' }, LOAD);
-    expect(await within(region).findByRole('heading', { level: 3, name: 'Etichetta con logo' })).toBeInTheDocument();
+    expect(await within(region).findByRole('heading', { level: 3, name: 'Etichetta di vendita' })).toBeInTheDocument();
     expect(within(region).getByRole('textbox', { name: 'Titolo sull’etichetta' })).toBeInTheDocument();
     expect(within(region).getByRole('textbox', { name: 'Ingredienti sull’etichetta' })).toBeInTheDocument();
   });

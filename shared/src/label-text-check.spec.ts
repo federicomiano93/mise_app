@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from 'vitest';
 import { golden } from './fixtures/label-image-golden';
-import { BOLD_WORDS, CHECKED_WORDS, checkLabelText, ingredientAt, runsOf } from './label-text-check';
+import { BOLD_WORDS, CHECKED_WORDS, checkLabelText, ingredientAt, runsOf, verifyKindsIn } from './label-text-check';
 
 const it = { lang: 'it' } as const;
 
@@ -141,5 +141,25 @@ describe('the rest', () => {
     expect(ingredientAt(t, t.indexOf('birra'))).toBe(' birra (contiene ORZO, alcol 5°)');
     const n = 'crema (zucchero, birra), sale';
     expect(ingredientAt(n, n.indexOf('birra'))).toBe(' birra');
+  });
+});
+
+describe('verifyKindsIn (the DA VERIFICARE words alone)', () => {
+  test('finds sulphites, chocolate and margarine, in the check\'s order', () => {
+    expect(verifyKindsIn('Zucchero, vino bianco')).toEqual(['sulphites']);
+    expect(verifyKindsIn('aceto di mele')).toEqual(['sulphites']);
+    expect(verifyKindsIn('cioccolato fondente, margarina')).toEqual(['chocolate', 'margarine']);
+    expect(verifyKindsIn('uvetta, margarina, cioccolato')).toEqual(['sulphites', 'chocolate', 'margarine']);
+  });
+
+  test('sulphites already named in capitals are not asked again; plain text finds nothing', () => {
+    expect(verifyKindsIn('vino, SOLFITI')).toEqual([]);
+    expect(verifyKindsIn('zucchero, sale')).toEqual([]);
+    expect(verifyKindsIn('')).toEqual([]);
+  });
+
+  test('says exactly what checkLabelText warns with', () => {
+    const text = 'marsala, cioccolato, margarina';
+    expect(verifyKindsIn(text)).toEqual(checkLabelText(text, { lang: 'it' }).warnings.map(w => w.kind));
   });
 });

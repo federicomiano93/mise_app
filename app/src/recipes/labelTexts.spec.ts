@@ -133,3 +133,25 @@ describe('the HACCP label’s storage text', () => {
     expect(labelTextPatchOf({})).toEqual({});
   });
 });
+
+describe('the standard label’s hand-written ingredients line (step 1b)', () => {
+  test('the store keeps the text and its fingerprint, which the shared normaliser drops', () => {
+    const held = normalizeStoredRecipe({ ...STORED, labelIngredientsOverride: 'farina di GRANO, sale', labelIngredientsBasis: 'abc12345' }) as unknown as Record<string, unknown>;
+    expect(held.labelIngredientsOverride).toBe('farina di GRANO, sale');
+    expect(held.labelIngredientsBasis).toBe('abc12345');
+    const shared = normalizeCatalogueRecipe(STORED) as unknown as Record<string, unknown>;
+    expect('labelIngredientsOverride' in shared).toBe(false);
+  });
+
+  test('both or neither: a blank or non-string text is no field, and a fingerprint alone is none', () => {
+    for (const bad of [{ labelIngredientsOverride: '   ', labelIngredientsBasis: 'x' }, { labelIngredientsOverride: 4 }, { labelIngredientsBasis: 'x' }]) {
+      const held = normalizeStoredRecipe({ ...STORED, ...bad }) as unknown as Record<string, unknown>;
+      expect('labelIngredientsOverride' in held).toBe(false);
+      expect('labelIngredientsBasis' in held).toBe(false);
+    }
+  });
+
+  test('a recipe save never sends them: the label screen owns them (merge keeps what is stored)', () => {
+    expect(labelTextPatchOf({ labelIngredientsOverride: 'x', labelIngredientsBasis: 'y' })).toEqual({});
+  });
+});

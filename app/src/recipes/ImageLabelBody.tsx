@@ -2,19 +2,22 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Printer } from 'lucide-react';
 import type { CatalogueRecipe } from '@mise/shared/catalogue-model';
-import { measureLikePillow, unsupportedChars } from '@mise/shared/label-image-fonts';
+import { inkLikePillow, measureLikePillow, unsupportedChars } from '@mise/shared/label-image-fonts';
 import type { LabelMetrics } from '@mise/shared/label-image-fonts';
 import {
   BODY_PX, SMALL_BOLD_PX, S, ingredientWords, layoutLogoLabel, producedOnWord,
 } from '@mise/shared/label-image-layout';
+import { layoutNoLogoLabel } from '@mise/shared/label-image-layout-nologo';
+import type { NoLogoLabelInput, NoLogoLabelLayout } from '@mise/shared/label-image-layout-nologo';
+import type { AllergenCode } from '@mise/shared/allergen-model';
 import type { LogoLabelInput, LogoLabelLayout } from '@mise/shared/label-image-layout';
 import type { Bitmap } from '@mise/shared/label-image-raster';
 import { checkLabelText, runsOf } from '@mise/shared/label-text-check';
 import type { CheckIssue } from '@mise/shared/label-text-check';
 import { normalizeLabelProfile } from '@mise/shared/label-template-model';
-import { allergenName, canPrintLabel, outputLanguage } from '@mise/shared/market';
+import { canPrintLabel, outputLanguage } from '@mise/shared/market';
+import { anywayAllergens } from '@mise/shared/label-override';
 import { canLabel, recipeAllergens } from '@mise/shared/recipe-allergen-model';
-import type { RecipeAllergens } from '@mise/shared/recipe-allergen-model';
 import { imageAgentState, imageLabelJob } from '@mise/shared/image-label-print';
 import { MAX_IMAGE_COPIES, MAX_JOB_CHARS, imageLabelZpl } from '@mise/shared/zpl-z64';
 import { allergensOn } from '@mise/shared/venue-features';
@@ -24,11 +27,13 @@ import { useSession } from '../session/SessionContext';
 import { announceAction } from '../telemetry/usage';
 import { copyToClipboard } from '../ui/clipboard';
 import { useAllergenTables } from './allergenTables';
+import { useIssueText } from './useIssueText';
 import { imageLabelChoice } from './imageLabelData';
 import { browserDeflate } from './labelDeflate';
-import { bitmapPng, loadLogoImage, paintBitmap, renderLogoLabelBitmap } from './labelCanvas';
+import { bitmapPng, loadLogoImage, paintBitmap, renderLogoLabelBitmap, renderNoLogoLabelBitmap } from './labelCanvas';
 import { useLabelFonts } from './labelFonts';
 import { labelTextsOf, labelTitleOf } from './labelTexts';
+import { IncompleteLine, PrintAnywayButton, usePrintAnyway } from './PrintAnyway';
 import { closePrintHost, openImagePrintHost } from './printHost';
 import { useRecipes, useRecipesStore } from './RecipesContext';
 import { useLabelLogo } from './useLabelLogo';
@@ -38,8 +43,8 @@ import { useStillWaiting } from './useStillWaiting';
 import styles from './LabelScreen.module.css';
 import own from './ImageLabelBody.module.css';
 
-// The label screen for the «with logo» model: the product label, 80 × 60 mm, drawn as an IMAGE (the owner's script,
-// ported in shared/src/label-image-*.ts) and put on paper through the shop computer's print queue, through the system's
+// The label screen for the two image models, «with logo» and «without logo»: the product label, 80 × 60 mm, drawn as an IMAGE (the
+// owner's script, ported in shared/src/label-image-*.ts; the model decides the layout and whether there is a logo at all) and put on paper through the shop computer's print queue, through the system's
 // print dialog, or as the Zebra's own code to paste into its setup program. NEW IN MISE 2 (no original in js/).
 //
 // ⚠️⚠️ THE ROAD OF PRINT IS THE SHOP COMPUTER'S HEARTBEAT, NOT THE VENUE'S PRINTER SETTING (shared/image-label-print.ts).
@@ -73,6 +78,11 @@ import own from './ImageLabelBody.module.css';
 // is nothing to hold them against — an allergen the text forgot would go on the food unnoticed. (Until 25 Oct 2026 this
 // was only a warning; the owner chose the block.)
 
+// What the screen needs of either layout (the «with logo» one and the «no logo» one): what to draw and why it may be refused.
+type ImageLayout = Pick<LogoLabelLayout, 'elements' | 'titleLines' | 'titleSize' | 'tooLong' | 'tooWide' | 'unmeasurable' | 'refused'>
+  & Partial<Pick<NoLogoLabelLayout, 'missing'>>;
+type ImageInput = Pick<LogoLabelInput, 'ingredients' | 'header' | 'producedOn'>;
+
 // 80 mm in CSS pixels (96 to the inch): the width the preview has when the screen is wide enough to show it real size.
 const ACTUAL_PX = (80 * 96) / 25.4;
 
@@ -88,7 +98,7 @@ export function clampCopies(text: string): number {
 // The characters of the label's texts that its fonts cannot print, each once and in the order they first appear. The
 // size does not change WHICH characters are missing, only that the size is in the table, so each face is asked at a size
 // the layout really uses.
-function missingChars(metrics: LabelMetrics, input: LogoLabelInput, layout: LogoLabelLayout): string[] {
+function missingChars(metrics: LabelMetrics, input: ImageInput, layout: ImageLayout): string[] {
   const found: string[] = [];
   const add = (list: string[]) => { for (const ch of list) if (!found.includes(ch)) found.push(ch); };
   for (const line of layout.titleLines) add(unsupportedChars(metrics, line, 'title', layout.titleSize * S));
@@ -112,7 +122,7 @@ const blocked = (title: string, sentences: readonly string[]): ReactNode => (
 export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
   const { t } = useT();
   const { location } = useSession();
-  const { recipes, ingredients, ingredientsLoaded } = useRecipes();
+  const { recipes, ingredients, ingredientsLoaded, labelConfig } = useRecipes();
   const tables = useAllergenTables(recipes, ingredients);
   const stillWaiting = useStillWaiting(!ingredientsLoaded);
   // What the recipe is known to contain and may contain as a trace: the same answer the standard label is gated on.
@@ -122,6 +132,35 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
   const allergens = allergensOn(location);
   const printable = canPrintLabel(location) && lang !== null;
   const typed = labelTextsOf(recipe).labelIngredientsText;
+  const complete = canLabel(declared);
+  // ⚠️ THE ALLERGENS THE TYPED TEXT IS HELD AGAINST are the ones the standard label prints anyway: the declared ingredients, and the declared
+  // ones inside a sub-recipe that is itself incomplete too (a bigger, never a smaller, list). null: nothing could be printed at all (nothing
+  // with a weight, a sub-recipe that cannot be walked) — never overridden.
+  // ⚠️ NO WEIGHT NEEDED HERE: the label prints the typed text, so the only question is whether the recipe can be walked (no cycle, nothing
+  // too deep, no sub-recipe missing). The standard label, which prints the rows, also needs one with a weight.
+  const walk = useMemo(() => (complete ? null : anywayAllergens(recipe, tables)), [complete, recipe, tables]);
+  const held: Held = useMemo(
+    () => (walk !== null ? { allergens: walk.allergens, mayContain: walk.mayContain } : { allergens: declared.allergens, mayContain: declared.mayContain }),
+    [walk, declared],
+  );
+  const issueText = useIssueText();
+
+  // ⚠️ «PRINT ANYWAY» (step 1b): the reasons as the screen shows them — the ingredients nobody has declared (while the recipe is not
+  // complete) and the findings of the text check — are what the record keeps as `missing`.
+  const checkFor = useMemo(
+    () => checkLabelText(typed, { lang, declared: held.allergens, mayContain: held.mayContain }),
+    [typed, lang, held],
+  );
+  const errorTexts = checkFor.errors.map(issueText);
+  const reasons = [...new Set([...(complete ? [] : declared.gaps.map(gap => gap.label)), ...(walk === null ? [] : walk.unnamed), ...errorTexts])];
+  // What the person says «Print» to, whole: every missing row with the reason it is missing, the unnamed rows at any depth, whether the
+  // recipe can still be walked, and the check errors. Any change consumes the confirmation (PrintAnyway.tsx).
+  // The allergens the text is held against are part of it too: an ingredient inside a sub-recipe that loses its check asks again.
+  const signature = JSON.stringify([complete ? [] : declared.gaps.map(gap => [gap.label, gap.reason]), walk === null ? null : walk.unnamed, errorTexts,
+    [held.allergens, held.mayContain]]);
+  const anyway = usePrintAnyway({
+    recipeId: (recipe as { id?: unknown }).id, recipeName: recipe.name, model: imageLabelChoice(labelConfig).template, reasons, signature,
+  });
 
   let content: ReactNode;
   if (!allergens) {
@@ -135,26 +174,49 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
         {stillWaiting ? <p className={styles.checking}>{t('recipes.allergensStillWaiting')}</p> : null}
       </div>
     );
-  } else if (!canLabel(declared)) {
+  } else if (!complete && !anyway.active) {
     // Not declared with no row to name means no rows at all: «0 ingredients are not declared» would say nothing.
-    content = blocked(t('label.blocked'), [declared.gaps.length === 0
-      ? t('label.blocked.noWeights')
-      : t('label.blocked.notDeclared', { n: declared.gaps.length })]);
+    // ⚠️ ONLY THE UNDECLARED INGREDIENTS CAN BE PRINTED ANYWAY, and only when there is a text to print: «no rows» is the no-weight refusal
+    // and «no text» is the empty-text one, and neither is ever overridden (no button then). And the button waits for the label to be laid out
+    // and drawn (ImageLabelReady): a layout refusal is never overridden either, and nothing may be recorded for a label that cannot come out.
+    const mayOverride = anyway.may && walk !== null && declared.gaps.length > 0 && typed.trim() !== '';
+    const refusal = (button: ReactNode): ReactNode => (
+      <div className={styles.blocked}>
+        <p className={styles.blockedTitle}>{t('label.blocked')}</p>
+        <p className={styles.blockedText}>
+          {declared.gaps.length === 0 ? t('label.blocked.noWeights') : t('label.blocked.notDeclared', { n: declared.gaps.length })}
+        </p>
+        {declared.gaps.length > 0 && typed.trim() === '' ? <p className={styles.blockedText}>{t('label.image.noText')}</p> : null}
+        {button}
+      </div>
+    );
+    // ⚠️ DIFFERENT KEYS FOR THE REFUSAL AND THE LABEL: the canvas only exists once the label is shown, and the effects that paint and measure it
+    // run when the component mounts, so the one that drew while the refusal stood would never paint the canvas that appears after the choice.
+    content = mayOverride ? <ImageLabelReady key="locked" recipe={recipe} typed={typed} held={held} anyway={anyway} locked={refusal} /> : refusal(null);
   } else if (typed.trim() === '') {
     content = blocked(t('label.blocked'), [t('label.image.noText')]);
   } else {
-    content = <ImageLabelReady recipe={recipe} typed={typed} declared={declared} />;
+    content = <ImageLabelReady key="open" recipe={recipe} typed={typed} held={held} anyway={anyway} locked={null} />;
   }
-  return <div className={styles.body}>{content}</div>;
+  return <div className={styles.body}>{content}{anyway.dialog}</div>;
 }
 
-// `declared` is FULLY declared (canLabel): ImageLabelBody never draws this part otherwise.
-function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe; typed: string; declared: RecipeAllergens }) {
+// The allergens and traces the text is held against.
+type Held = { readonly allergens: readonly AllergenCode[]; readonly mayContain: readonly AllergenCode[] };
+
+// `held` is what the recipe is fully declared as, unless it is not (then, once the person who runs the place has chosen «Print anyway», the
+// allergens declared, the undeclared ingredients left out) and the text is printed as typed. `locked` is the refusal still standing before
+// that choice: this component draws and measures the label meanwhile, and gives the refusal its button only when the label would be drawn.
+function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
+  recipe: CatalogueRecipe; typed: string; held: Held; anyway: ReturnType<typeof usePrintAnyway>; locked: ((button: ReactNode) => ReactNode) | null;
+}) {
   const { t } = useT();
   const { location, locationId, user } = useSession();
   const { labelConfig, printAgents } = useRecipes();
   const store = useRecipesStore();
-  const logo = useLabelLogo();
+  // ⚠️ THE «NO LOGO» LABEL HAS NO LOGO: none is watched, waited for or asked for (`useLabelLogo(false)` answers «none» at once).
+  const noLogo = imageLabelChoice(labelConfig).template === 'nologo';
+  const logo = useLabelLogo(!noLogo);
   const fonts = useLabelFonts();
   const metrics = useLabelMetrics();
   const checkId = useId();
@@ -163,7 +225,7 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // `layout` and `logoPng` say WHAT the drawing was made from, so a drawing made from something else can be told apart.
   const [drawn, setDrawn] = useState<{
-    readonly bitmap: Bitmap; readonly png: string; readonly layout: LogoLabelLayout; readonly logoPng: string;
+    readonly bitmap: Bitmap; readonly png: string; readonly layout: ImageLayout; readonly logoPng: string;
   } | null>(null);
   const [drawFailed, setDrawFailed] = useState(false);
   const [shownWidth, setShownWidth] = useState<number | null>(null);
@@ -206,8 +268,8 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
   const logoWidth = logoData === null ? 0 : logoData.width;
   const logoHeight = logoData === null ? 0 : logoData.height;
 
-  const input: LogoLabelInput | null = useMemo(() => {
-    if (logoPng === null) return null;
+  const logoInput: LogoLabelInput | null = useMemo(() => {
+    if (noLogo || logoPng === null) return null;
     return {
       title,
       ingredients: typed,
@@ -215,12 +277,24 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
       logo: { width: logoWidth, height: logoHeight },
       producedOn: producedOnWord(lang),
     };
-  }, [title, typed, businessName, businessAddress, logoPng, logoWidth, logoHeight, lang]);
+  }, [noLogo, title, typed, businessName, businessAddress, logoPng, logoWidth, logoHeight, lang]);
+  const noLogoInput: NoLogoLabelInput | null = useMemo(() => {
+    if (!noLogo) return null;
+    return { title, ingredients: typed, header: [businessName, businessAddress], producedOn: producedOnWord(lang) };
+  }, [noLogo, title, typed, businessName, businessAddress, lang]);
+  const input: ImageInput | null = logoInput ?? noLogoInput;
 
-  const layout: LogoLabelLayout | null = useMemo(() => {
-    if (input === null || usable === null) return null;
-    return layoutLogoLabel(input, (text, font, px) => measureLikePillow(usable, text, font, px));
-  }, [input, usable]);
+  const layout: ImageLayout | null = useMemo(() => {
+    if (usable === null) return null;
+    const measure = (text: string, font: 'regular' | 'bold' | 'title', px: number) => measureLikePillow(usable, text, font, px);
+    if (noLogoInput !== null) {
+      const laid: NoLogoLabelLayout = layoutNoLogoLabel(noLogoInput, measure, (text, font, px) => inkLikePillow(usable, text, font, px));
+      return laid;
+    }
+    return logoInput === null ? null : layoutLogoLabel(logoInput, measure);
+  }, [logoInput, noLogoInput, usable]);
+  // What a drawing is told apart by: the logo's picture, or nothing for the label that has none.
+  const logoKey = noLogo ? '' : logoPng;
 
   // The dots, drawn once the logo, the typeface, the widths and a layout that may be printed are all there. A result that
   // arrives after any of them changed is dropped.
@@ -229,31 +303,33 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
   // when the inputs no longer make a label that may be printed.
   useEffect(() => {
     setDrawFailed(false);
-    if (layout === null || layout.refused || usable === null || logoPng === null || fonts !== 'ready') {
+    if (layout === null || layout.refused || usable === null || logoKey === null || fonts !== 'ready') {
       setDrawn(null);
       return undefined;
     }
     let alive = true;
     void (async () => {
       try {
-        const image = await loadLogoImage(logoPng);
-        const bitmap = renderLogoLabelBitmap(layout, usable, image);
+        // The «no logo» label has no picture: its layout has no image element, and none is loaded.
+        const bitmap = noLogo || logoPng === null
+          ? renderNoLogoLabelBitmap(layout, usable)
+          : renderLogoLabelBitmap(layout, usable, await loadLogoImage(logoPng));
         const png = bitmapPng(bitmap);
         // ⚠️ DECODED BEFORE PRINT IS PRESSED: window.print() does not wait for a picture that is still being decoded, and
         // a label printed blank is a wasted label. The result is not used; it only warms the browser's own copy.
         await loadLogoImage(png).catch(() => undefined);
-        if (alive) setDrawn({ bitmap, png, layout, logoPng });
+        if (alive) setDrawn({ bitmap, png, layout, logoPng: logoKey });
       } catch {
         if (alive) setDrawFailed(true);
       }
     })();
     return () => { alive = false; };
-  }, [layout, usable, logoPng, fonts]);
+  }, [layout, usable, logoKey, logoPng, noLogo, fonts]);
 
   // A label that may be printed, drawn from exactly what is in the screen now. Anything else is either not there
   // (refused, or still to load) or a drawing from before the last change, which stays visible but cannot be used.
-  const mayDraw = layout !== null && !layout.refused && logoPng !== null && fonts === 'ready';
-  const drawing = mayDraw && drawn !== null && (drawn.layout !== layout || drawn.logoPng !== logoPng);
+  const mayDraw = layout !== null && !layout.refused && logoKey !== null && fonts === 'ready';
+  const drawing = mayDraw && drawn !== null && (drawn.layout !== layout || drawn.logoPng !== logoKey);
   const current = drawn !== null && !drawing && mayDraw ? drawn : null;
 
   useEffect(() => {
@@ -289,27 +365,16 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
 
   // The text is held against what the recipe contains AND what it may contain as a trace.
   const check = useMemo(
-    () => checkLabelText(typed, { lang, declared: declared.allergens, mayContain: declared.mayContain }),
-    [typed, lang, declared],
+    () => checkLabelText(typed, { lang, declared: held.allergens, mayContain: held.mayContain }),
+    [typed, lang, held],
   );
   const hasErrors = check.errors.length > 0;
-
-  const issueText = (issue: CheckIssue): string => {
-    switch (issue.kind) {
-      case 'lowercase': return t('label.image.issue.lowercase', { word: issue.word });
-      case 'hidden': return t('label.image.issue.hidden', { word: issue.word });
-      case 'lecithin': return t('label.image.issue.lecithin');
-      // The allergen's name is a FOOD word: the label's language, so `lang` is its last argument.
-      case 'declared-missing': return t('label.image.issue.declaredMissing', { allergen: allergenName(issue.code, lang) });
-      case 'trace-missing': return t('label.image.issue.traceMissing', { allergen: allergenName(issue.code, lang) });
-      case 'sulphites': return t('label.image.issue.sulphites');
-      case 'chocolate': return t('label.image.issue.chocolate');
-      case 'margarine': return t('label.image.issue.margarine');
-    }
-  };
+  const issueText = useIssueText();
+  // ⚠️ ERRORS STOP THE PRINTING, EXCEPT FOR A PERSON WHO RUNS THE PLACE AND HAS CHOSEN «Print anyway» (asked every time).
+  const stopsPrint = hasErrors && !anyway.active;
 
   const copyZpl = async () => {
-    if (current === null || hasErrors) return;
+    if (current === null || stopsPrint) return;
     setNote(null);
     let zpl: string;
     try {
@@ -331,7 +396,7 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
 
   // ⚠️ THE HOST IS THE PRINT'S, NOT THIS SCREEN'S (printHost.tsx explains why it outlives the screen).
   const print = () => {
-    if (current === null || hasErrors) return;
+    if (current === null || stopsPrint) return;
     openImagePrintHost(current.png);
     try {
       window.print();
@@ -343,7 +408,7 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
 
   // The agent road: the label's ZPL goes into the queue the shop computer reads.
   const sendToShopComputer = async () => {
-    if (current === null || hasErrors || sendingRef.current) return;
+    if (current === null || stopsPrint || sendingRef.current) return;
     // ⚠️ RE-JUDGED AT TAP TIME: the 30 s clock may be behind (a phone woken from sleep). A job queued for a computer that
     // stopped answering is a tap that looks like it worked. Queue nothing; re-read the clock so the screen redraws.
     if (imageAgentState(printAgents, Date.now()) !== 'ready') {
@@ -399,11 +464,11 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
   // Missing parts, in the order somebody can fix them: the text is checked by the first half, then the logo, the typeface
   // and the widths.
   let content: ReactNode;
-  if (logo.status === 'none' || logo.status === 'unreadable') {
+  if (!noLogo && (logo.status === 'none' || logo.status === 'unreadable')) {
     content = blocked(t('label.blocked'), [t('label.image.noLogo')]);
-  } else if (logo.status === 'loading') {
+  } else if (!noLogo && logo.status === 'loading') {
     content = neutral('label.image.logoLoading');
-  } else if (logo.status === 'failed') {
+  } else if (!noLogo && logo.status === 'failed') {
     content = blocked(t('label.blocked'), [t('label.image.logoFailed')]);
   } else if (fonts === 'failed') {
     content = blocked(t('label.blocked'), [t('label.preview.fontMissing')]);
@@ -413,8 +478,11 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
     content = neutral('label.image.preparing');
   } else if (layout.refused) {
     const reasons: string[] = [];
+    // ⚠️ THESE TWO ARE NEVER OVERRIDDEN: «Print anyway» only steps over the ingredient and allergen refusals, and a refused layout shows no button.
+    if (layout.missing?.includes('header')) reasons.push(t('label.image.headerMissing'));
+    if (layout.missing?.includes('ingredients')) reasons.push(t('label.image.noText'));
     if (layout.tooLong) reasons.push(t('label.image.tooLong'));
-    if (layout.tooWide.includes('header')) reasons.push(t('label.image.headerTooWide'));
+    if (layout.tooWide.includes('header')) reasons.push(t(noLogo ? 'label.image.headerTooWideNoLogo' : 'label.image.headerTooWide'));
     if (layout.tooWide.includes('title')) reasons.push(t('label.image.titleTooWide'));
     if (layout.tooWide.includes('word')) reasons.push(t('label.image.wordTooWide'));
     if (layout.unmeasurable && input !== null) {
@@ -450,7 +518,10 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
           <ul className={own.issueList}>
             {check.errors.map((issue, index) => <li key={index}>{issueText(issue)}</li>)}
           </ul>
-          <p className={own.fixFirst}>{t('label.image.fixErrors')}</p>
+          {anyway.active ? null : <p className={own.fixFirst}>{t('label.image.fixErrors')}</p>}
+          {/* ⚠️ ONLY WHEN THE LABEL IS DRAWN (a layout refusal — too long, too wide — is never overridden) and only for a person who
+              runs the place; the errors are the one thing «Print anyway» steps over. */}
+          {showing && anyway.may && !anyway.active ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
         </div>
       ) : null}
       {check.available && check.warnings.length > 0 ? (
@@ -468,8 +539,8 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
   ) : null;
 
   // Off while the drawing on screen is from before the last change (it is being replaced), and while the text has errors.
-  const off = !showing || drawing || hasErrors;
-  const why = hasErrors ? checkId : undefined;
+  const off = !showing || drawing || stopsPrint;
+  const why = stopsPrint ? checkId : undefined;
   const printLabelKey: MessageKey = road === 'agent' ? 'label.print.viaAgent'
     : agentState === 'none' ? 'label.print' : 'label.print.viaSystem';
   // The sentence about the shop computer; empty when there is nothing to say.
@@ -478,11 +549,22 @@ function ImageLabelReady({ recipe, typed, declared }: { recipe: CatalogueRecipe;
   else if (agentState === 'offline') printerSentence = <p className="lab-nofit">{t('label.image.printerOffline')}</p>;
   else if (agentState === 'outdated') printerSentence = <p className="lab-nofit">{t('label.image.agentOutdated')}</p>;
 
+  if (locked !== null) {
+    // ⚠️ THE BUTTON ONLY WHEN THE LABEL IS DRAWN (a layout refusal, a missing logo or typeface: nothing would come out).
+    return (
+      <>
+        {locked(showing && anyway.may ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null)}
+        <div role="status" className={own.live}>{content}</div>
+      </>
+    );
+  }
+
   return (
     <>
       {/* ⚠️ THE STATUS REGION IS ALWAYS THERE, EMPTY OR NOT: only a region that already exists announces what is put into
           it, so the screen reader is told when the label becomes ready or is refused, as the label screen's why-sentence is. */}
       <div role="status" className={own.live}>{content}</div>
+      {anyway.active && showing ? <IncompleteLine /> : null}
       {picture}
       {checkCard}
       {showing ? (

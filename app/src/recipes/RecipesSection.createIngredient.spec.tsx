@@ -488,7 +488,7 @@ describe('the one import from suppliers/', () => {
       }
     }
     expect(offenders).toEqual([]);
-    // The guard finds the two imports that exist (the editor's overlay, the section's provider), so it is not blind.
-    expect(allowed.sort()).toEqual(['RecipeEditor.tsx', 'RecipesSection.tsx']);
+    // The guard finds the three imports that exist (the editor's overlay, the section's provider, the allergen card's one-tap write), so it is not blind.
+    expect(allowed.sort()).toEqual(['AllergenCard.tsx', 'RecipeEditor.tsx', 'RecipesSection.tsx']);
   });
 });

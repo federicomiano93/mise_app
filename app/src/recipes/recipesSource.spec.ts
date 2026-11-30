@@ -608,3 +608,38 @@ describe('importing a recipe into the Calculator (a transaction)', () => {
     expect(sets).toHaveLength(0);
   });
 });
+
+describe('the record of a label printed anyway (step 1b)', () => {
+  test('⚠️ writes exactly the seven keys the rules accept, into the open venue’s label-overrides, with the SERVER’s time', async () => {
+    const { kit, fs, added } = fakeKit();
+    const marker = { serverTimestamp: true };
+    (fs as unknown as Record<string, unknown>).serverTimestamp = () => marker;
+    const source = createFirestoreRecipesSource(() => Promise.resolve(kit), 'panificio-miano');
+    await source.recordLabelOverride({ recipeId: 'r1', recipeName: 'Torta', model: 'standard', missing: 'Mystery; Vanilla', by: 'uid-1' });
+    expect(added).toHaveLength(1);
+    expect(added[0]!.target.path).toBe('locations/panificio-miano/label-overrides');
+    expect(added[0]!.data).toEqual({
+      recipeId: 'r1', recipeName: 'Torta', model: 'standard', missing: 'Mystery; Vanilla', by: 'uid-1', bakery: 'panificio-miano', at: marker,
+    });
+    expect(Object.keys(added[0]!.data as object).sort()).toEqual(['at', 'bakery', 'by', 'missing', 'model', 'recipeId', 'recipeName']);
+  });
+
+  test('the venue and the time are the source’s, never a caller’s', async () => {
+    const { kit, fs, added } = fakeKit();
+    (fs as unknown as Record<string, unknown>).serverTimestamp = () => 'NOW';
+    const source = createFirestoreRecipesSource(() => Promise.resolve(kit), 'bakery');
+    await source.recordLabelOverride({ recipeId: 'r1', recipeName: 'T', model: 'logo', missing: '', by: 'u', bakery: 'restaurant', at: 'forged' } as never);
+    expect((added[0]!.data as Record<string, unknown>).bakery).toBe('bakery');
+    expect((added[0]!.data as Record<string, unknown>).at).toBe('NOW');
+  });
+
+  test('a recipe save may remove the hand-written line: both fields travel as removals', async () => {
+    const { kit, fs } = fakeKit();
+    (fs as unknown as Record<string, unknown>).deleteField = () => 'DELETE';
+    const source = createFirestoreRecipesSource(() => Promise.resolve(kit), 'bakery');
+    await source.saveRecipeDoc('r1', { labelIngredientsOverride: null, labelIngredientsBasis: null });
+    const call = fs.setDoc.mock.calls[0]!;
+    expect(call[1]).toEqual({ labelIngredientsOverride: 'DELETE', labelIngredientsBasis: 'DELETE', bakery: 'bakery' });
+    expect(call[2]).toEqual({ merge: true });
+  });
+});

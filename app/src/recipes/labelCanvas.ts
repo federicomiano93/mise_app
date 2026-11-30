@@ -84,8 +84,13 @@ export function renderLayoutBitmap(
   }
 }
 
-export function renderLogoLabelBitmap(layout: LogoLabelLayout, metrics: LabelMetrics, logo: CanvasImageSource): Bitmap {
+export function renderLogoLabelBitmap(layout: Pick<LogoLabelLayout, 'elements'>, metrics: LabelMetrics, logo: CanvasImageSource): Bitmap {
   return renderLayoutBitmap(layout.elements, CANVAS_W, CANVAS_H, metrics, logo);
+}
+
+// The «no logo» label: the same canvas, no picture on it.
+export function renderNoLogoLabelBitmap(layout: Pick<LogoLabelLayout, 'elements'>, metrics: LabelMetrics): Bitmap {
+  return renderLayoutBitmap(layout.elements, CANVAS_W, CANVAS_H, metrics, null);
 }
 
 // The dots on a canvas: black where the printer prints, white elsewhere. ⚠️ The preview AND the print both use this, so

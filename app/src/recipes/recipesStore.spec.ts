@@ -53,6 +53,7 @@ function handSource() {
     onAgentsError = error;
     return stopAgents;
   });
+  const recordLabelOverride = vi.fn<RecipesSource['recordLabelOverride']>(() => Promise.resolve());
   const queuePrintJob = vi.fn<RecipesSource['queuePrintJob']>(() => Promise.resolve());
   const saveLabelConfig = vi.fn<RecipesSource['saveLabelConfig']>(() => Promise.resolve());
   let onSuppliers: ((list: StoredDoc[], meta: RecipesMeta) => void) | null = null;
@@ -77,10 +78,11 @@ function handSource() {
   const source: RecipesSource = {
     watchRecipes, watchIngredients, watchLabelConfig, watchPrintAgents, queuePrintJob, saveLabelConfig, watchSuppliers,
     saveRecipeDoc, removeRecipeDoc, getCalculatorConfig, importIntoCalculator, watchLabelLogo, saveLabelLogo, removeLabelLogo,
-    readMember, readIngredientPrices, addRecipeCategoryWord, removeRecipeCategoryWords,
+    readMember, readIngredientPrices, addRecipeCategoryWord, removeRecipeCategoryWords, recordLabelOverride,
   };
   return {
     source,
+    recordLabelOverride,
     addRecipeCategoryWord,
     removeRecipeCategoryWords,
     watchSuppliers,
@@ -1470,5 +1472,75 @@ describe('the Recipe catalogue store', () => {
     expect(store.getSnapshot()).toBe(first);
     store.bumpUsage('r1');
     expect(store.getSnapshot()).not.toBe(first);
+  });
+});
+
+describe('the standard label’s hand-written ingredients line and the record of «Print anyway» (step 1b)', () => {
+  const PANETTONE = { id: 'R1', name: 'Panettone', ingredients: [{ label: 'Farina', grams: 500, unit: 'g' }] };
+  const held = (store: ReturnType<typeof makeStore>['store']) => store.getSnapshot().recipes[0] as unknown as Record<string, unknown>;
+
+  test('saving sends the text and its fingerprint ALONE, as a merge, local-first', () => {
+    const { store, server, saveRecipeDoc } = makeStore();
+    store.start();
+    server([PANETTONE]);
+    expect(store.saveLabelOverride('R1', { text: 'farina di GRANO', basis: 'abc12345' })).toBe(true);
+    expect(saveRecipeDoc).toHaveBeenLastCalledWith('R1', { labelIngredientsOverride: 'farina di GRANO', labelIngredientsBasis: 'abc12345' });
+    expect(held(store).labelIngredientsOverride).toBe('farina di GRANO');
+  });
+
+  test('removing sends both as removals and takes both from the phone’s copy', () => {
+    const { store, server, saveRecipeDoc } = makeStore();
+    store.start();
+    server([{ ...PANETTONE, labelIngredientsOverride: 'x', labelIngredientsBasis: 'y' }]);
+    store.saveLabelOverride('R1', null);
+    expect(saveRecipeDoc).toHaveBeenLastCalledWith('R1', { labelIngredientsOverride: null, labelIngredientsBasis: null });
+    expect('labelIngredientsOverride' in held(store)).toBe(false);
+    expect('labelIngredientsBasis' in held(store)).toBe(false);
+  });
+
+  test('a recipe not held is not written', () => {
+    const { store, server, saveRecipeDoc } = makeStore();
+    store.start();
+    server([PANETTONE]);
+    expect(store.saveLabelOverride('nope', null)).toBe(false);
+    expect(saveRecipeDoc).not.toHaveBeenCalled();
+  });
+
+  test('a refused save puts the recipe back as it was and says so, naming it', async () => {
+    const { store, server, saveRecipeDoc, warn } = makeStore();
+    saveRecipeDoc.mockImplementationOnce(() => Promise.reject(new Error('permission-denied')));
+    const said = vi.fn();
+    store.onMessage(said);
+    store.start();
+    server([PANETTONE]);
+    store.saveLabelOverride('R1', { text: 'x', basis: 'y' });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect('labelIngredientsOverride' in held(store)).toBe(false);
+    expect(said).toHaveBeenCalledWith({ kind: 'recipe-not-saved', name: 'Panettone' });
+    expect(warn).toHaveBeenCalled();
+  });
+
+  test('⚠️ a recipe save from the editor keeps the stored line on the phone (the editor never sends it)', () => {
+    const { store, server, saveRecipeDoc } = makeStore();
+    store.start();
+    server([{ ...PANETTONE, labelIngredientsOverride: 'farina di GRANO', labelIngredientsBasis: 'abc12345' }]);
+    store.saveRecipe({ id: 'R1', name: 'Panettone', ingredients: PANETTONE.ingredients as Array<Record<string, unknown>> });
+    expect('labelIngredientsOverride' in saveRecipeDoc.mock.calls[0]![1]).toBe(false);
+    expect(held(store).labelIngredientsOverride).toBe('farina di GRANO');
+  });
+
+  test('the record goes to the source as handed over; a refusal is only a warning and never throws', async () => {
+    const { store, recordLabelOverride, warn } = makeStore();
+    const entry = { recipeId: 'R1', recipeName: 'Panettone', model: 'standard', missing: 'Uova', by: 'uid-1' } as const;
+    store.recordLabelOverride(entry);
+    expect(recordLabelOverride).toHaveBeenCalledWith(entry);
+    recordLabelOverride.mockImplementationOnce(() => Promise.reject({ code: 'permission-denied' }));
+    expect(() => store.recordLabelOverride(entry)).not.toThrow();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(warn).toHaveBeenCalledWith('Label override record did not sync to Firestore:', 'permission-denied');
+    recordLabelOverride.mockImplementationOnce(() => { throw new Error('sync'); });
+    expect(() => store.recordLabelOverride(entry)).not.toThrow();
   });
 });

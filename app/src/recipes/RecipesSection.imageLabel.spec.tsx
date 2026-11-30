@@ -191,7 +191,7 @@ describe('what is missing, in one sentence', () => {
 
   it('says a recipe has no label text yet', async () => {
     open({ recipe: cake() });
-    expect(await main().findByText('This recipe has no label ingredients text yet. Type it in the recipe’s editor, under Label with logo.', undefined, LOAD)).toBeInTheDocument();
+    expect(await main().findByText('This recipe has no label ingredients text yet. Type it in the recipe’s editor, under Sale label.', undefined, LOAD)).toBeInTheDocument();
     noButtons();
   });
 

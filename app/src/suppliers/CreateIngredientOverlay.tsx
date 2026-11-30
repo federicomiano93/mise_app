@@ -20,6 +20,7 @@ import { useMayWritePrices } from './useMayWritePrices';
 // The one thing another section may import from this folder (docs/architecture.md): the Recipe catalogue's «+ Add "…" as an
 // ingredient» opens the SAME ingredient card as «Ingredients & suppliers», above its recipe editor.
 export { CreateIngredientProvider } from './SuppliersWrites';
+export { useSuppliersWriter } from './SuppliersContext';
 
 type Props = {
   // The name typed in the recipe row: the card starts with it.

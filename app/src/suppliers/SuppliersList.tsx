@@ -5,6 +5,7 @@ import { dueFirst } from '@mise/shared/due-first';
 import { favouriteGroups } from '@mise/shared/favourite-suppliers';
 import { ingredientDisplayName, ingredientNameMatches } from '@mise/shared/ingredient-name';
 import { kindOf } from '@mise/shared/ingredient-kind';
+import { allergensOn } from '@mise/shared/venue-features';
 import { normalizeText } from '@mise/shared/ingredient-search';
 import { supplierLabel, supplierMatches } from '@mise/shared/supplier-label';
 import type { MessageKey } from '../i18n/en';
@@ -19,6 +20,7 @@ import { FoldedGroup, useFoldedOpen } from '../ui/FoldedGroup';
 import { suppliersFromInvoices } from './invoiceTag';
 import { useMayImport } from './invoiceImport/useMayImport';
 import { IMPORT_OPENER, NEW_OPENER, PRICE_CHANGES_OPENER, SEARCH_OPENER, itemOpener, supplierOpener, useHandBack } from './handBack';
+import { needsCompleting } from './toComplete';
 import { TAB_OF_KIND } from './suppliersPath';
 import type { SuppliersTab } from './suppliersPath';
 import { useSuppliers } from './SuppliersContext';
@@ -139,17 +141,31 @@ export function SuppliersList({ tab, openSupplierId, onTab, onOpenSupplier, open
   const importDoor = useCallback((node: HTMLButtonElement | null) => { handBack.register(IMPORT_OPENER, node); }, [handBack]);
   const priceChangesDoor = useCallback((node: HTMLButtonElement | null) => { handBack.register(PRICE_CHANGES_OPENER, node); }, [handBack]);
   const snapshot = useSuppliers();
-  const searchOpener = useCallback((node: HTMLInputElement | null) => { handBack.register(SEARCH_OPENER, node); }, [handBack]);
+  const searchInput = useRef<HTMLInputElement | null>(null);
+  const searchOpener = useCallback((node: HTMLInputElement | null) => {
+    searchInput.current = node;
+    handBack.register(SEARCH_OPENER, node);
+  }, [handBack]);
   const tabs = useRef(new Map<SuppliersTab, HTMLButtonElement>());
 
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
+  // «To complete» (Ingredients tab only): remembered like the search, and cleared by a tab change as the search is (parity S49).
+  const [onlyToComplete, setOnlyToComplete] = useState(false);
   const [lastTab, setLastTab] = useState(tab);
   if (lastTab !== tab) {
     setLastTab(tab);
     setText('');
     setQuery('');
+    setOnlyToComplete(false);
   }
+  const { location } = useSession();
+  // Drawn only while the venue shows allergens: with the switch off there is nothing to confirm. Read here, on every draw.
+  const completeChip = tab === 'ingredients' && allergensOn(location);
+  const toCompleteCount = useMemo(
+    () => (completeChip ? snapshot.ingredients.filter(needsCompleting).length : 0),
+    [completeChip, snapshot.ingredients],
+  );
   useEffect(() => {
     const timer = window.setTimeout(() => { setQuery(text); }, SEARCH_DEBOUNCE_MS);
     return () => { window.clearTimeout(timer); };
@@ -226,6 +242,22 @@ export function SuppliersList({ tab, openSupplierId, onTab, onOpenSupplier, open
             <span>{t(NEW_KEY[tab])}</span>
           </Button>
         </div>
+        {completeChip && (toCompleteCount > 0 || onlyToComplete) ? (
+          <div className={styles.filters}>
+            <button
+              type="button"
+              className={styles.filterChip}
+              aria-pressed={onlyToComplete}
+              onClick={() => {
+                // Turned off with nothing left to complete, the chip itself goes: the focus moves to the search, never the page body.
+                if (onlyToComplete && toCompleteCount === 0) searchInput.current?.focus();
+                setOnlyToComplete(!onlyToComplete);
+              }}
+            >
+              {t('sup.toComplete', { n: toCompleteCount })}
+            </button>
+          </div>
+        ) : null}
       </div>
 
       <div role="tabpanel" id={PANEL_ID} aria-labelledby={tabId(tab)} className={styles.panel}>
@@ -260,6 +292,7 @@ export function SuppliersList({ tab, openSupplierId, onTab, onOpenSupplier, open
             broken={broken}
             openItemId={openItemId}
             onOpenItem={onOpenItem}
+            onlyToComplete={completeChip && onlyToComplete}
           />
         )}
       </div>
@@ -405,19 +438,21 @@ type ItemListProps = {
   broken: boolean;
   openItemId: string | null;
   onOpenItem: (id: string) => void;
+  // The «To complete» filter is on: only the food still to confirm or awaiting a sheet (needsCompleting).
+  onlyToComplete: boolean;
 };
 
 // The Ingredients, Packaging, Resale and Other tabs: every item of that kind, A–Z, whoever sells it (parity S57–S60). An item whose
 // kind is absent (every old item) is an ingredient.
-function ItemList({ tab, items, suppliers, query, broken, openItemId, onOpenItem }: ItemListProps) {
+function ItemList({ tab, items, suppliers, query, broken, openItemId, onOpenItem, onlyToComplete }: ItemListProps) {
   const { t } = useT();
   const handBack = useHandBack();
 
   const all = useMemo(
     () => items
-      .filter(item => TAB_OF_KIND[kindOf(item)] === tab)
+      .filter(item => TAB_OF_KIND[kindOf(item)] === tab && (!onlyToComplete || needsCompleting(item)))
       .sort((a, b) => ingredientDisplayName(a).localeCompare(ingredientDisplayName(b))),
-    [items, tab],
+    [items, tab, onlyToComplete],
   );
   const visible = useMemo(() => {
     const q = normalizeText(query);
@@ -433,7 +468,8 @@ function ItemList({ tab, items, suppliers, query, broken, openItemId, onOpenItem
   );
   const labels = useMemo(() => new Map(suppliers.map(supplier => [supplier.id, supplierLabel(supplier)] as const)), [suppliers]);
 
-  if (all.length === 0) return broken ? null : <EmptyState tab={tab} />;
+  // Nothing left to complete is not «no ingredients yet»: the list says nothing matches.
+  if (all.length === 0) return broken ? null : onlyToComplete ? <p className={styles.nothing}>{t(NO_MATCH_KEY[tab])}</p> : <EmptyState tab={tab} />;
   if (visible.length === 0) return <p className={styles.nothing}>{t(NO_MATCH_KEY[tab])}</p>;
   const rowOf = (item: StoredDoc, inNotInUse: boolean) => (
     // ⚠️ '' and never undefined for an item whose supplier is gone: undefined means «on the supplier's own screen».

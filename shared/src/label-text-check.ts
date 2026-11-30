@@ -187,11 +187,22 @@ const LECITHIN_WITH_ORIGIN = new RegExp(`lecitina\\s+di\\s+${W}+`, 'yu');
 // «lievito di birra» is a yeast and holds no barley (the script's ECCEZIONI_NASCOSTI).
 const HIDDEN_EXCEPTION = 'lievito di birra';
 
-const TO_VERIFY: readonly { readonly kind: 'sulphites' | 'chocolate' | 'margarine'; readonly re: RegExp; readonly unless: string | null }[] = [
+export type VerifyKind = 'sulphites' | 'chocolate' | 'margarine';
+
+const TO_VERIFY: readonly { readonly kind: VerifyKind; readonly re: RegExp; readonly unless: string | null }[] = [
   { kind: 'sulphites', re: new RegExp(`${word('vin[oi]')}|vermut|vermouth|marsala|liquore|aceto|uvetta|uva passa`, 'u'), unless: 'SOLFITI' },
   { kind: 'chocolate', re: /cioccolat/u, unless: null },
   { kind: 'margarine', re: /margarina/u, unless: null },
 ];
+
+// The «DA VERIFICARE» words of a text, in the check's order: the same patterns `checkLabelText` warns with, for a screen that only
+// needs to know them (the recipe's one-tap «no allergens» on a pack list). Whatever the language: they are Italian words, harmless
+// in a text that has none of them.
+export function verifyKindsIn(typed: string): VerifyKind[] {
+  const text = typed.normalize('NFC');
+  const lower = lowerSameLength(text);
+  return TO_VERIFY.filter(v => v.re.test(lower) && (v.unless === null || !text.includes(v.unless))).map(v => v.kind);
+}
 
 // The check, in the script's order: small-letter allergens (list order, then where they stand), the hidden ones, then
 // the three to verify, then the cross-check with the recipe.
@@ -231,9 +242,7 @@ export function checkLabelText(typed: string, options: CheckOptions): CheckResul
   });
   if (bareLecithin) errors.push({ kind: 'lecithin' });
 
-  for (const v of TO_VERIFY) {
-    if (v.re.test(lower) && (v.unless === null || !text.includes(v.unless))) warnings.push({ kind: v.kind });
-  }
+  for (const kind of verifyKindsIn(text)) warnings.push({ kind });
 
   // A code this list does not know (older stored data) is not a word the check can look for: skipped.
   const named = (code: AllergenCode): boolean | null => {

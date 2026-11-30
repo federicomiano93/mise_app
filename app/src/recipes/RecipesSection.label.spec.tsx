@@ -226,9 +226,10 @@ describe('the four refusals, each with a title and one sentence', () => {
   const refusal = (sentence: string | RegExp) => {
     expect(main().getByText('No label can be made')).toBeInTheDocument();
     expect(main().getByText(sentence)).toBeInTheDocument();
-    // Nothing of a label: no paper, no card, no Copy, no Print.
-    expect(document.querySelector('.lab-sheet')).toBeNull();
-    expect(main().queryByRole('button', { name: /Copy|Print|Send/ })).not.toBeInTheDocument();
+    // Nothing of a label: no paper, no card, no Copy, no Print. (A person who runs the place is offered «Print anyway» under an undeclared-ingredient refusal, step 1b: RecipesSection.printAnyway.spec.tsx.)
+    // (The label a manager could print anyway is laid out out of sight to be measured: aria-hidden, never shown or read.)
+    expect(document.querySelector('.lab-sheet:not([aria-hidden="true"] *)')).toBeNull();
+    expect(main().queryByRole('button', { name: /Copy|Print(?! anyway)|Send/ })).not.toBeInTheDocument();
   };
 
   it('allergens off: no allergen line, no label — even by typing the address', async () => {
