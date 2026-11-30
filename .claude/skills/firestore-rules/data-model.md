@@ -121,7 +121,7 @@ named (`gluten-wheat`, not `gluten`). `mayContain` is never merged into `allerge
 0 is a real value and `null` is not.
 ⚠️ **One code is TRACES-ONLY (Mise 2, 30 Nov 2026): `nuts-unspecified`** («Tree nuts» / «Frutta a guscio», the pack warns about the
 whole family and names no nut). It may sit in `mayContain[]` and NEVER in `allergens[]`: `normalizeAllergens` (contains) drops it,
-`normalizeMayContain` keeps it, and it never replaces or merges with a specific nut. The rules do not judge allergen codes
+`normalizeMayContain` keeps it, and it never replaces or merges with a specific nut. If it is ever found in a stored `allergens[]` (hand edit, script) it is MOVED to `mayContain[]` when read or saved (`normalizeStoredLists`), never dropped. The rules do not judge allergen codes
 (`mayContain` is a list ≤ 40), so no rules change; the rollback copy's `js/allergen-model.js` does not know the code and would drop it
 on its own save (rollback only). Reading a pack never stamps `allergensCheckedAt`.
 

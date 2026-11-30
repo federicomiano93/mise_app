@@ -146,11 +146,11 @@ describe('«To complete» and the tree-nut family (30 Nov 2026)', () => {
   const lostWarning = [
     item('choc-lost', { name: 'Chococream lost', ...base, allergens: [], mayContain: [], allergensCheckedAt: STAMP, packIngredients: PACK }),
     item('choc-ticked', { name: 'Chococream ticked', ...base, allergens: [], mayContain: ['nuts-unspecified'], allergensCheckedAt: STAMP, packIngredients: PACK }),
-    item('choc-named', { name: 'Chococream named', ...base, allergens: [], mayContain: ['nuts-hazelnut'], allergensCheckedAt: STAMP, packIngredients: PACK }),
+    item('choc-named', { name: 'Chococream named', ...base, allergens: ['nuts-almond'], mayContain: ['nuts-hazelnut'], allergensCheckedAt: STAMP, packIngredients: PACK }),
   ];
 
-  it('counts a checked ingredient whose pack warned about the family while no nut is held, and only that one', async () => {
+  it('counts a checked ingredient whose pack warned about the family and whose traces lack it, a held nut or not, and only those', async () => {
     await loaded({}, fakeSuppliersSource({ suppliers: SUPPLIERS, ingredients: lostWarning }));
-    expect(chip()).toHaveTextContent('To complete (1)');
+    expect(chip()).toHaveTextContent('To complete (2)');
   });
 });

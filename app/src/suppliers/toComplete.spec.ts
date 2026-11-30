@@ -35,16 +35,26 @@ describe('needsCompleting: a checked ingredient whose pack warned about the whol
   const PACK = 'Zucchero, cacao. Può contenere tracce di sesamo e FRUTTA A GUSCIO.';
   const checked = { name: 'Chococream', allergensCheckedAt: '2026-11-01T10:00:00.000Z', allergens: [], mayContain: ['sesame'], packIngredients: PACK };
 
-  test('it shows until somebody ticks the family or names a nut and confirms again', () => {
+  test('it shows until somebody ticks the family under «traces» and confirms again', () => {
     expect(needsCompleting(checked)).toBe(true);
     expect(needsCompleting({ ...checked, mayContain: ['sesame', 'nuts-unspecified'] })).toBe(false);
-    expect(needsCompleting({ ...checked, mayContain: ['sesame', 'nuts-hazelnut'] })).toBe(false);
-    expect(needsCompleting({ ...checked, allergens: ['nuts-almond'] })).toBe(false);
+  });
+
+  test('⚠️ a nut the ingredient CONTAINS or may contain does not hide it: those are different statements', () => {
+    expect(needsCompleting({ ...checked, mayContain: ['sesame', 'nuts-hazelnut'] })).toBe(true);
+    expect(needsCompleting({ ...checked, allergens: ['nuts-almond'] })).toBe(true);
+    expect(needsCompleting({ ...checked, allergens: ['nuts-almond'], mayContain: ['nuts-unspecified'] })).toBe(false);
+  });
+
+  test('the family stored by hand under «contains» counts as ticked in «traces»', () => {
+    expect(needsCompleting({ ...checked, allergens: ['nuts-unspecified'] })).toBe(false);
   });
 
   test('only when the warning is in the TRACES part and names no nut there', () => {
     expect(needsCompleting({ ...checked, packIngredients: 'Zucchero, frutta a guscio, cacao.' })).toBe(false);
-    expect(needsCompleting({ ...checked, packIngredients: 'Zucchero. Può contenere tracce di nocciole e frutta a guscio.' })).toBe(false);
+    expect(needsCompleting({ ...checked, packIngredients: 'Zucchero. Può contenere tracce di nocciole e frutta a guscio.' })).toBe(true);
+    expect(needsCompleting({ ...checked, packIngredients: 'Zucchero. Può contenere tracce di altri frutti a guscio.' })).toBe(true);
+    expect(needsCompleting({ ...checked, packIngredients: 'Zucchero. Può contenere tracce di monkey nuts.' })).toBe(false);
     expect(needsCompleting({ ...checked, packIngredients: 'Zucchero. Può contenere tracce di sesamo.' })).toBe(false);
     expect(needsCompleting({ ...checked, packIngredients: '' })).toBe(false);
     expect(needsCompleting({ ...checked, packIngredients: undefined })).toBe(false);

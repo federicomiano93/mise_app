@@ -468,6 +468,14 @@ describe('⚠️ the tree-nut family: a trace the pack proposes, never a stamp, 
     expect(allergenPayload(w, item, 'ingredient', NOW, BOTH)).toStrictEqual({});
   });
 
+  test('⚠️ a family code found in the stored «contains» list opens ticked under «traces», not dropped, and saving it writes it there', () => {
+    const item = declared({ allergens: [FAMILY, 'milk'], mayContain: [], packIngredients: '' });
+    const w = allergenWorkingFrom(item, MONEY);
+    expect(w.contains).toStrictEqual(['milk']);
+    expect(w.may).toStrictEqual([FAMILY]);
+    expect(allergenPayload(w, item, 'ingredient', NOW, BOTH)).toStrictEqual({});
+  });
+
   test('a person can untick it, and the box is theirs: the pack never re-ticks it', () => {
     const item = unknownItem();
     const proposed = type(allergenWorkingFrom(item, MONEY), PACK);
