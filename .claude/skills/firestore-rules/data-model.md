@@ -77,7 +77,9 @@ both halves.
   a recipe row, and neither shows nor writes allergens. Since 14 Nov 2026 also `'resale'` (sold as it
   arrives: drinks) and `'other'` (cleaning, tools, clothing) — written only by Mise 2 — with packaging's
   behaviour: own tab, never offered to a recipe row or as a Food cost ingredient, no allergens.
-  `packUnit` stays whitelisted for good.
+  `packUnit` stays whitelisted for good. `sheetStatus` (`'waiting'` | `'verify'` | null, Mise 2 since the
+  one-tap allergen confirmation) is only a technical-sheet REMINDER: it never declares anything and never
+  replaces `allergensCheckedAt`; the invoice import never writes it, the ingredient merge leaves A's as it is.
 - `ingredient-prices/{ingredientId}` — `{ priceUnit, pricePerUnit (NET), unitWeightKg,
   priceUpdatedAt, vatRate }`, behind `canManage(lid,'foodcost')`. `vatRate` ∈ 0/4/5/10/20/22 or
   null = «not stated», never read as 0. ⚠️ **`vatRate` lives ONLY here** — `splitPriceFields` drains

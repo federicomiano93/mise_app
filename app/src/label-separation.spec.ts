@@ -123,6 +123,7 @@ const ALLOWED_VALUES: Readonly<Record<string, string>> = {
   ROW: 'a text line’s height in dots, a number',
   BLANK_ROW: 'a blank line’s height in dots, a number',
   MIN_WRITE: 'the shortest line to write on, in dots, a number',
+  verifyKindsIn: 'returns the KIND of word to check (sulphites, chocolate, margarine) as a code, never a word the screen shows',
 };
 // Exported by the three modules and NOT allowed outside a label file, because they carry or compose words: the tables
 // hold each allergen's and nutrient's English `label`, and the builders compose ingredient names into the declaration.

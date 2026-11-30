@@ -41,7 +41,7 @@ async function open(path: string, recipes: StoredDoc[] = [TART, CUSTARD, SAUCE, 
 }
 
 const toggle = () => within(screen.getByRole('main')).getByRole('button', { name: /^Allergens/ });
-const gap = (name: string) => within(screen.getByRole('main')).getAllByRole('list').flatMap(list => within(list).queryAllByRole('button', { name })).at(-1)!;
+const gap = (name: string) => within(screen.getByRole('main')).getAllByRole('list').flatMap(list => within(list).queryAllByRole('button', { name: new RegExp(`^(Open )?${name}$`) })).at(-1)!;
 const where = (router: { state: { location: { pathname: string } } }) => router.state.location.pathname;
 const answer = async (user: { click: (el: Element) => Promise<void> }, dialogName: string, button: string) => {
   await user.click(within(await screen.findByRole('alertdialog', { name: dialogName })).getByRole('button', { name: button }));
@@ -128,7 +128,7 @@ describe('what is carried to another section', () => {
     await user.click(gap(FILLING));
     expect(carriedGaps()).toEqual([]);
     await backFromHere(user);
-    await user.click(within(screen.getByRole('list', { name: /^Ingredients? with no allergen information/ })).getByRole('button', { name: 'Yeast' }));
+    await user.click(within(screen.getByRole('list', { name: /^Ingredients? with no allergen information/ })).getByRole('button', { name: 'Open Yeast' }));
     expect(carriedGaps()).toHaveLength(1);
   });
 

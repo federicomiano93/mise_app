@@ -41,8 +41,8 @@ async function open(path: string, { recipes, ingredients }: Seeds, options: Para
 const main = () => within(screen.getByRole('main'));
 const toggle = () => main().getByRole('button', { name: /^(Allergens|Allergeni)/ });
 // The recipe's own ingredient table has buttons with the same names, so a gap row is always looked up in its group's list.
-const ingredientGap = (name: string) => within(screen.getByRole('list', { name: /^Ingredients? with no allergen information/ })).getByRole('button', { name });
-const ingredientGapNames = () => within(screen.getByRole('list', { name: /^Ingredients? with no allergen information/ })).getAllByRole('button').map(button => button.textContent);
+const ingredientGap = (name: string) => within(screen.getByRole('list', { name: /^Ingredients? with no allergen information/ })).getByRole('button', { name: `Open ${name}` });
+const ingredientGapNames = () => within(screen.getByRole('list', { name: /^Ingredients? with no allergen information/ })).getAllByRole('button').map(button => button.getAttribute('aria-label'));
 const where = (router: { state: { location: { pathname: string } } }) => router.state.location.pathname;
 
 describe('every gap, in two groups', () => {
@@ -51,9 +51,9 @@ describe('every gap, in two groups', () => {
     await user.click(toggle());
     expect(screen.getByRole('heading', { level: 4, name: 'Ingredients with no allergen information · 9' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 4, name: 'Row to fix in the recipe · 1' })).toBeVisible();
-    expect(screen.getByText('Tap a name to open the ingredient in Suppliers; Back brings you back to this recipe.')).toBeVisible();
+    expect(screen.queryByText(/Tap a name to open/)).not.toBeInTheDocument();
     const first = within(screen.getByRole('list', { name: 'Ingredients with no allergen information · 9' }));
-    for (const n of NINE) expect(first.getByRole('button', { name: `Thing ${n}` })).toBeVisible();
+    for (const n of NINE) expect(first.getByRole('button', { name: `Open Thing ${n}` })).toBeVisible();
     const second = within(screen.getByRole('list', { name: 'Row to fix in the recipe · 1' }));
     expect(second.getByRole('button', { name: 'Free text not linked to an ingredient' })).toBeVisible();
     expect(screen.queryByText(/and \d+ more/)).not.toBeInTheDocument();
@@ -72,7 +72,7 @@ describe('every gap, in two groups', () => {
     await user.click(toggle());
     expect(screen.getByRole('heading', { level: 4, name: 'Ingredienti senza allergeni dichiarati · 9' })).toBeVisible();
     expect(screen.getByRole('heading', { level: 4, name: 'Riga da sistemare nella ricetta · 1' })).toBeVisible();
-    expect(screen.getByText('Tocca un nome: si apre l’ingrediente in Fornitori; Indietro ti riporta a questa ricetta.')).toBeVisible();
+    expect(screen.queryByText(/Tocca un nome/)).not.toBeInTheDocument();
   });
 });
 
@@ -123,7 +123,7 @@ describe('a name opens the ingredient in Suppliers, and Back comes back', () => 
     await screen.findByRole('table', undefined, LOAD);
     expect(where(router)).toBe('/recipes/big');
     await waitFor(() => { expect(toggle()).toHaveFocus(); });
-    expect(ingredientGapNames()).not.toContain('Thing 3');
+    expect(ingredientGapNames()).not.toContain('Open Thing 3');
   });
 });
 

@@ -49,3 +49,9 @@ export function useSuppliers(): SuppliersSnapshot {
   const store = useSuppliersStore();
   return useSyncExternalStore(store.subscribe, store.getSnapshot);
 }
+
+// The store when there is one, else null: for a screen of another section that CAN write an ingredient but must still draw where
+// no provider is mounted (the recipe's allergen card, which offers «No allergens» only to somebody who may open Suppliers).
+export function useSuppliersWriter(): SuppliersStore | null {
+  return useContext(SuppliersContext);
+}

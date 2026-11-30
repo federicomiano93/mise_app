@@ -1,15 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
 import { allergenName, outputLanguage } from '@mise/shared/market';
 import { ALLERGEN_REASON_TEXT, recipeAllergens, rowState } from '@mise/shared/recipe-allergen-model';
 import type { RecipeAllergens } from '@mise/shared/recipe-allergen-model';
 import type { CatalogueRecipe } from '@mise/shared/catalogue-model';
 import { ingredientCardAddress } from '@mise/shared/recipe-link';
+import { sheetStatusOf } from '@mise/shared/sheet-status';
+import { supplierLabel } from '@mise/shared/supplier-label';
 import { allergensOn } from '@mise/shared/venue-features';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
 import { visibleSectionIds } from '../session/visibility';
+import { useSuppliersWriter } from '../suppliers/CreateIngredientOverlay';
+import { confirmPayload, hasVerifyIngredient, quickOffer, undoPayload } from './allergenQuickConfirm';
 import { gapEntries } from './allergenGaps';
 import type { GapEntry } from './allergenGaps';
 import { useAllergenTables } from './allergenTables';
@@ -20,6 +24,15 @@ import { FROM_GAP, FROM_RECIPE, TO_INGREDIENT_CARD, cameFromIngredients, cameFro
 import { editPath, labelPath, recipePath } from './recipesPath';
 import { useStillWaiting } from './useStillWaiting';
 import styles from './AllergenCard.module.css';
+
+interface ConfirmedRow {
+  // The recipe row's place (the row stays where it was in the list), the stable key, the ingredient and what it held before the tap.
+  readonly index: number;
+  readonly key: string;
+  readonly id: string;
+  readonly name: string;
+  readonly previous: ReturnType<typeof undoPayload>;
+}
 
 // What a recipe contains, for somebody at the counter being asked.
 //
@@ -61,7 +74,8 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
   const { t } = useT();
   const { location, canManage, role } = useSession();
   const { state } = useLocation();
-  const { recipes, ingredients, ingredientsLoaded, ingredientsUnreadable } = useRecipes();
+  const { recipes, ingredients, ingredientsLoaded, ingredientsUnreadable, suppliers } = useRecipes();
+  const writer = useSuppliersWriter();
   const tables = useAllergenTables(recipes, ingredients);
   const navigate = useNavigate();
   const recipeReturn = useRecipeReturn();
@@ -81,6 +95,14 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
   const rowsTitleId = useId();
   const bodyId = useId();
   const stillWaiting = useStillWaiting(!ingredientsLoaded);
+  // ⚠️ THE ROWS CONFIRMED WITH ONE TAP, kept here for as long as the card is open: the ingredient leaves the gap list the moment it is declared
+  // (the save is local-first), so «Undo» needs a row of its own. Each remembers what was stored before the tap. Gone with the card.
+  const [confirmed, setConfirmed] = useState<ConfirmedRow[]>([]);
+  const [announced, setAnnounced] = useState('');
+  const undoButtons = useRef(new Map<string, HTMLButtonElement>());
+  const confirmButtons = useRef(new Map<string, HTMLButtonElement>());
+  // Where the focus goes once the row it was on has changed (the tapped button is gone).
+  const pendingFocus = useRef<{ key: string; to: 'undo' | 'gap' } | null>(null);
 
   useEffect(() => {
     if (!returning || labelButton.current === null) return;
@@ -115,6 +137,19 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
     if (key === null || gapButtons.current.has(key)) return;
     focusedGap.current = null;
     if (document.activeElement === document.body || document.activeElement === null) toggle.current?.focus({ preventScroll: true });
+  });
+
+  // After the one-tap confirm or its undo the row changed under the finger: the focus goes to its successor (declared AFTER the effect
+  // above, so it runs after it and wins).
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (target === null) return;
+    const node = target.to === 'undo'
+      ? undoButtons.current.get(target.key)
+      : (confirmButtons.current.get(target.key) ?? gapButtons.current.get(target.key));
+    if (node === undefined) return;
+    pendingFocus.current = null;
+    node.focus({ preventScroll: true });
   });
 
   if (!allergensOn(location)) return null;
@@ -186,6 +221,120 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
   };
   const names = (codes: RecipeAllergens['allergens']) => codes.map(code => allergenName(code, lang)).join(', ');
 
+  // ⚠️ THE ONE-TAP «NO ALLERGENS» (step 1a): the person's own confirmation of an ingredient whose pack list says nothing to declare. It is
+  // the only new place that writes the verification stamp, through the ingredient save every other card uses (local-first, a merge of
+  // exactly four keys). Offered only to who may open Suppliers; the rules of the offer are allergenQuickConfirm.ts.
+  const quick = mayOpenSuppliers && writer !== null;
+  const confirmOne = (gap: GapEntry) => {
+    if (writer === null || gap.target.kind !== 'ingredient') return;
+    const refId = gap.target.refId;
+    const ingredient = tables.ingredients[refId];
+    if (ingredient === undefined) return;
+    writer.saveIngredient(refId, confirmPayload(ingredient, new Date().toISOString()));
+    setConfirmed(list => [...list.filter(row => row.id !== refId), { index: gap.index, key: gap.key, id: refId, name: gap.label, previous: undoPayload(ingredient) }]);
+    setAnnounced(t('cat.alg.confirmed', { name: gap.label }));
+    pendingFocus.current = { key: gap.key, to: 'undo' };
+  };
+  // «Undo» writes back exactly what was there before the tap, `''` for no stamp.
+  const undoOne = (row: ConfirmedRow) => {
+    if (writer === null) return;
+    writer.saveIngredient(row.id, row.previous);
+    setConfirmed(list => list.filter(item => item.id !== row.id));
+    setAnnounced('');
+    pendingFocus.current = { key: row.key, to: 'gap' };
+  };
+  const quickRow = (gap: GapEntry) => {
+    const refId = gap.target.kind === 'ingredient' ? gap.target.refId : '';
+    const ingredient = tables.ingredients[refId] ?? { id: refId };
+    const offer = quickOffer(ingredient);
+    const supplierId = typeof ingredient.supplierId === 'string' ? ingredient.supplierId : '';
+    const supplier = supplierId === '' ? '' : supplierLabel(suppliers[supplierId]);
+    const weight = typeof ingredient.weight === 'string' ? ingredient.weight.trim() : '';
+    const meta = [supplier, weight].filter(part => part !== '').join(' · ');
+    const pack = typeof ingredient.packIngredients === 'string' ? ingredient.packIngredients.trim() : '';
+    const sheet = sheetStatusOf(ingredient);
+    const warnings = offer.kind === 'offer' ? offer.warnings : [];
+    return (
+      <li key={gap.key} className={styles.gapItem}>
+        <div className={styles.quickRow}>
+          <div className={styles.quickHead}>
+            <span className={styles.gapLabel}>{gap.label}</span>
+            {meta !== '' ? <span className={styles.gapReason}>{meta}</span> : null}
+          </div>
+          {sheet !== '' || warnings.length > 0 ? (
+            <div className={styles.chips}>
+              {sheet !== '' ? <span className={styles.chip}>{t(sheet === 'waiting' ? 'sup.sheet.waitingTag' : 'sup.sheet.verify')}</span> : null}
+              {warnings.map(kind => <span key={kind} className={`${styles.chip} ${styles.chipWarn}`}>{t(`cat.alg.warn.${kind}`)}</span>)}
+            </div>
+          ) : null}
+          {pack !== '' ? <p className={styles.packBox}>{pack}</p> : null}
+          {offer.kind === 'names' ? (
+            <p className={styles.namesLine}>
+              {t('cat.alg.textNames', { names: [...offer.codes.map(code => allergenName(code, lang)), ...offer.words].join(', ') })}
+            </p>
+          ) : null}
+          <div className={styles.actions}>
+            {offer.kind === 'offer' ? (
+              <button
+                type="button"
+                className={`${styles.quickButton} ${styles.quickPrimary}`}
+                aria-label={t('cat.alg.noAllergensFor', { name: gap.label })}
+                ref={node => {
+                  if (node === null) confirmButtons.current.delete(gap.key);
+                  else confirmButtons.current.set(gap.key, node);
+                }}
+                onClick={() => { confirmOne(gap); }}
+              >
+                {t('cat.alg.noAllergens')}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={styles.quickButton}
+              aria-label={t('cat.alg.openFor', { name: gap.label })}
+              ref={node => {
+                if (node === null) gapButtons.current.delete(gap.key);
+                else gapButtons.current.set(gap.key, node);
+              }}
+              onFocus={() => { focusedGap.current = gap.key; }}
+              onClick={() => { openGap(gap); }}
+            >
+              {t('cat.alg.open')}
+            </button>
+          </div>
+        </div>
+      </li>
+    );
+  };
+  const confirmedRow = (row: ConfirmedRow) => (
+    <li key={row.key} className={styles.gapItem}>
+      <div className={styles.confirmedRow}>
+        <Check aria-hidden="true" className={styles.tick} />
+        <span className={styles.confirmedName}>{t('cat.alg.confirmed', { name: row.name })}</span>
+        <button
+          type="button"
+          className={styles.quickButton}
+          aria-label={t('cat.alg.undoFor', { name: row.name })}
+          ref={node => {
+            if (node === null) undoButtons.current.delete(row.key);
+            else undoButtons.current.set(row.key, node);
+          }}
+          onClick={() => { undoOne(row); }}
+        >
+          {t('cat.alg.undo')}
+        </button>
+      </div>
+    </li>
+  );
+  // The undeclared ingredients still to do, and the confirmed ones, each at its own place in the recipe.
+  const confirmedIds = new Set(confirmed.map(row => row.id));
+  const openGaps = ingredientGaps.filter(gap => !(gap.target.kind === 'ingredient' && confirmedIds.has(gap.target.refId)));
+  const ingredientRows = [
+    ...openGaps.map(gap => ({ index: gap.index, node: quick ? quickRow(gap) : gapRow(gap, false, mayOpenSuppliers) })),
+    ...confirmed.map(row => ({ index: row.index, node: confirmedRow(row) })),
+  ].sort((a, b) => a.index - b.index).map(entry => entry.node);
+  const toVerify = hasVerifyIngredient(recipe, tables);
+
   return (
     <section className={styles.card} aria-labelledby={headId}>
       <h3 id={headId} className={styles.heading}>
@@ -214,7 +363,12 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
       {verdict === 'declared-listed' ? <p className={styles.answer}>{names(result.allergens)}</p> : null}
       {verdict === 'declared-none' ? <p className={styles.answer}>{t('cat.noneOfThe14')}</p> : null}
 
+      {/* ⚠️ A REMINDER, NEVER A STOP: on screen only (nothing of it is printed), and it blocks no label. */}
+      {toVerify ? <p className={styles.verifyLine}>{t('cat.alg.toVerifyLine')}</p> : null}
+
       <div id={bodyId} hidden={!open} className={styles.body}>
+        {/* The live region is on the page before it speaks. */}
+        <p role="status" className={styles.srOnly}>{announced}</p>
         {incomplete ? (
           <>
             <p className={styles.warn}>{incompleteSentence(t, result.gaps.length)}</p>
@@ -224,12 +378,18 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
               <p className={styles.warn}>{t('cat.alg.unreadable')}</p>
             ) : (
               <>
-                {ingredientGaps.length > 0 ? (
+                {ingredientRows.length > 0 ? (
                   <div className={styles.group}>
-                    <h4 id={ingredientsTitleId} className={styles.groupTitle}>{t('cat.alg.groupIngredients', { n: ingredientGaps.length })}</h4>
-                    {mayOpenSuppliers ? <p className={styles.hint}>{t('cat.alg.groupIngredientsHint')}</p> : null}
-                    <ul className={`${styles.gaps} ${styles.twoColumns}`} aria-labelledby={ingredientsTitleId}>
-                      {ingredientGaps.map(gap => gapRow(gap, false, mayOpenSuppliers))}
+                    {openGaps.length > 0 ? (
+                      <h4 id={ingredientsTitleId} className={styles.groupTitle}>{t('cat.alg.groupIngredients', { n: openGaps.length })}</h4>
+                    ) : null}
+                    {mayOpenSuppliers && !quick ? <p className={styles.hint}>{t('cat.alg.groupIngredientsHint')}</p> : null}
+                    <ul
+                      className={quick ? styles.gaps : `${styles.gaps} ${styles.twoColumns}`}
+                      aria-labelledby={openGaps.length > 0 ? ingredientsTitleId : undefined}
+                      aria-label={openGaps.length > 0 ? undefined : t('cat.alg.title')}
+                    >
+                      {ingredientRows}
                     </ul>
                   </div>
                 ) : null}
@@ -250,6 +410,8 @@ export function AllergenCard({ recipe }: { recipe: CatalogueRecipe }) {
           </>
         ) : (
           <>
+            {/* The last gap was just confirmed: the card is complete, and «Undo» is still here until it is closed. */}
+            {ingredientRows.length > 0 ? <ul className={styles.gaps} aria-label={t('cat.alg.title')}>{ingredientRows}</ul> : null}
             {result.mayContain.length > 0 ? (
               <p className={styles.traces}>{t('cat.alg.mayContain', { list: names(result.mayContain) })}</p>
             ) : null}
