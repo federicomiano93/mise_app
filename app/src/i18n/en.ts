@@ -1916,6 +1916,9 @@ export const en = {
   'label.printAnyway.body': 'The label may not declare every allergen.',
   'label.printAnyway.ok': 'Print',
   'label.incomplete': 'Label not complete',
+  // An ingredient the label's list cannot be written from (its pack text).
+  'label.pack.noPack': 'no ingredient list',
+  'label.pack.noName': 'no name before the list',
   // The standard label's ingredients line, written by hand.
   'label.edit.open': 'Edit by hand',
   'label.edit.field': 'Ingredients on the label',
@@ -2527,7 +2530,7 @@ export const en = {
   // orders.pack.label
   'sup.alg.pack.label': 'The ingredient list printed on the pack',
   // orders.pack.placeholder
-  'sup.alg.pack.placeholder': 'e.g. Wheat flour, water, butter (milk), salt, malted barley flour. May contain traces of nuts.',
+  'sup.alg.pack.placeholder': 'e.g. Colomba mix (WHEAT flour, sugar, BUTTER, salt). May contain traces of NUTS.',
   // orders.pack.recognisedNothing
   'sup.alg.pack.recognisedNothing': 'It recognised no allergen words in this text. That does NOT mean there are none — read the pack yourself and tick what it says.',
   // orders.pack.questionWhich

@@ -3,6 +3,8 @@ import { Send } from 'lucide-react';
 import { canPrintLabel, outputLanguage } from '@mise/shared/market';
 import type { CatalogueRecipe } from '@mise/shared/catalogue-model';
 import { recipeAllergens, rowState } from '@mise/shared/recipe-allergen-model';
+import { composeIngredientLine } from '@mise/shared/label-pack-text';
+import { checkLabelText } from '@mise/shared/label-text-check';
 import { buildLabel, containsLine, declarationText, mayContainLine } from '@mise/shared/recipe-label-model';
 import { allergensOn } from '@mise/shared/venue-features';
 import { useT } from '../i18n/useT';
@@ -97,7 +99,16 @@ export function DeclarationCard({ recipe }: { recipe: CatalogueRecipe }) {
 
   const contains = containsLine(label, lang);
   const traces = mayContainLine(label, lang);
-  const text = () => declarationText(label, lang, { withNutrition: false });
+  // ⚠️ THE SENT TEXT SAYS WHAT THE LABEL'S PAPER SAYS: for a venue whose labels pass the Italian check, the ingredients are the line composed
+  // from the pack texts (label-pack-text.ts, the owner's «opzione A»), as ONE item, the way the label screen's copy substitutes its line.
+  // A gap prints by its name there; the label screen is what blocks on it. Everywhere else the names, as before.
+  const text = () => {
+    const composed = checkLabelText('', { lang, declared: [], mayContain: [] }).available;
+    const said = composed
+      ? { ...label, ingredients: [{ id: 'composed', name: composeIngredientLine(label, tables).line, grams: 0, allergens: [], emphasise: false }] }
+      : label;
+    return declarationText(said, lang, { withNutrition: false });
+  };
 
   const copy = async () => {
     const ok = await copyToClipboard(text());
