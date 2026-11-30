@@ -119,6 +119,25 @@ export interface LabelBuiltAnyway extends DraftLabel {
 //     by name and NOT emphasised, and contribute no allergen: nothing here claims they are free of anything;
 //   • «Contains» and «May contain» are those of the DECLARED ingredients only — also the declared ones inside a sub-recipe
 //     that is itself incomplete, which recipeAllergens leaves out altogether (a bigger, never a smaller, list).
+// The allergens and traces a label printed anyway declares: the declared ingredients', also inside a sub-recipe that is itself incomplete
+// (a bigger, never a smaller, list). `null` when a sub-recipe cannot be walked (cycle, too deep, missing). Needs NO weight: the image label
+// prints its own typed text, so what it asks is only whether the recipe can be walked.
+export function anywayAllergens(recipe: unknown, tables: RecipeLabelTables = {}, startDepth: number = 1): { readonly allergens: AllergenCode[]; readonly mayContain: AllergenCode[]; readonly unnamed: string[] } | null {
+  const unnamed = unnamedRows(recipe, tables, startDepth);
+  if (unnamed === null) return null;
+  const declared = recipeAllergens(recipe, tables, startDepth);
+  const found = new Set<AllergenCode>(declared.allergens);
+  const traces = new Set<AllergenCode>(declared.mayContain);
+  for (const item of flattenIngredients(recipe, tables, 1, startDepth)) {
+    const ingredient = lookupIn(tables.ingredients, item.id) as { allergens?: unknown; mayContain?: unknown } | null;
+    if (ingredient === null || !isDeclared(ingredient)) continue;
+    normalizeAllergens(ingredient.allergens).forEach(code => found.add(code));
+    normalizeMayContain(ingredient.mayContain).forEach(code => traces.add(code));
+  }
+  for (const code of found) traces.delete(code);
+  return { allergens: [...found].sort((a, b) => a.localeCompare(b)), mayContain: [...traces].sort((a, b) => a.localeCompare(b)), unnamed };
+}
+
 export function buildLabelAnyway(recipe: unknown, tables: RecipeLabelTables = {}, { shows = 'both', startDepth = 1 }: { shows?: unknown; startDepth?: number } = {}): LabelBuiltAnyway | null {
   const declared = recipeAllergens(recipe, tables, startDepth);
   if (canLabel(declared)) return null;
@@ -172,7 +191,7 @@ export function buildLabelAnyway(recipe: unknown, tables: RecipeLabelTables = {}
 // The typed names of every row nobody linked and every row whose ingredient is gone, in the order they appear, inside sub-recipes too.
 // `null` when a sub-recipe cannot be walked (a cycle, too deep, missing). The same branch and depth guards as flattenIngredients; a blank
 // line (no typed name) is not a gap, as in recipeAllergens.
-function unnamedRows(recipe: unknown, tables: RecipeLabelTables, depth: number, seen: ReadonlySet<string> = new Set<string>()): string[] | null {
+export function unnamedRows(recipe: unknown, tables: RecipeLabelTables, depth: number, seen: ReadonlySet<string> = new Set<string>()): string[] | null {
   const card = recipe as { id?: unknown; ingredients?: unknown } | null | undefined;
   const rows: readonly unknown[] = (card && Array.isArray(card.ingredients)) ? card.ingredients : [];
   const branch: ReadonlySet<string> = card && card.id ? new Set([...seen, String(card.id)]) : seen;
@@ -188,9 +207,16 @@ function unnamedRows(recipe: unknown, tables: RecipeLabelTables, depth: number, 
       if (branch.has(link.refId) || depth >= MAX_RECIPE_DEPTH) return null;
       const sub = lookupIn(tables.recipes, link.refId);
       if (!sub) return null;
-      const inner = unnamedRows(sub, tables, depth + 1, new Set([...branch, link.refId]));
+      const below = new Set([...branch, link.refId]);
+      const inner = unnamedRows(sub, tables, depth + 1, below);
       if (inner === null) return null;
       names.push(...inner);
+      // ⚠️ A SUB-RECIPE THAT GIVES NOTHING (no rows, or rows that are not a list) WOULD VANISH FROM THE LABEL: the row that points at it is
+      // named instead, by its typed name, or by the sub-recipe's own name when the row has none.
+      if (inner.length === 0 && flattenIngredients(sub, tables, 1, depth + 1, below).length === 0) {
+        const own = label !== '' ? label : String((sub as { name?: unknown }).name || '').trim();
+        if (own !== '') names.push(own);
+      }
       continue;
     }
     if (!lookupIn(tables.ingredients, link.refId) && label !== '') names.push(label);

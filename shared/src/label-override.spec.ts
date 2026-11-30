@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveLabel } from './label-template-model';
 import { sheetModel } from './label-sheet';
 import {
-  OVERRIDE_TEXT_MAX, buildLabelAnyway, cleanOverrideText, fnv1a32Hex, missingText, overrideBasisOf, overrideIsStale,
+  OVERRIDE_TEXT_MAX, anywayAllergens, buildLabelAnyway, cleanOverrideText, fnv1a32Hex, missingText, overrideBasisOf, overrideIsStale,
   overrideRecordOf, overrideRuns, storedOverrideOf, withIngredientsOverride,
 } from './label-override';
 import { buildLabel, ingredientLine } from './recipe-label-model';
@@ -162,6 +162,22 @@ describe('the label built although it is not complete', () => {
     const chain: Record<string, unknown> = {};
     for (let i = 0; i < 12; i++) chain[`c${i}`] = { id: `c${i}`, name: `C${i}`, ingredients: [row('Flour', 'flour', 10), subRow(`c${i + 1}`, 10), row('Vanilla', undefined, 0)] };
     expect(buildLabelAnyway(chain.c0, { ...tables, recipes: chain })).toBeNull();
+  });
+
+  it('⚠️ a linked sub-recipe that gives nothing (no rows, or rows that are not a list) is named by its row, or by its own name when the row has none', () => {
+    const empty = { id: 'empty', name: 'Empty filling', ingredients: [] };
+    const broken = { id: 'broken', name: 'Broken filling', ingredients: 'oops' };
+    const parent = { id: 'p', name: 'Tart', ingredients: [row('Flour', 'flour', 300), subRow('empty', 10), { ...subRow('broken', 10), label: '' }] };
+    const label = buildLabelAnyway(parent, { ...tables, recipes: { empty, broken } })!;
+    expect(label.ingredients.map(i => i.name)).toEqual(['Flour', 'Filling', 'Broken filling']);
+    expect(label.ingredients.slice(1).every(i => !i.emphasise)).toBe(true);
+  });
+
+  it('anywayAllergens needs no weight, but still refuses a recipe that cannot be walked', () => {
+    const noWeight = { id: 'nw', name: 'Nw', ingredients: [row('Butter', 'butter', 0), row('Vanilla', undefined, 0)] };
+    expect(anywayAllergens(noWeight, tables)).toMatchObject({ allergens: ['milk'], unnamed: ['Vanilla'] });
+    expect(buildLabelAnyway(noWeight, tables)).toBeNull();
+    expect(anywayAllergens({ id: 'x', ingredients: [subRow('gone')] }, tables)).toBeNull();
   });
 
   it('honours the switch like buildLabel: allergens only has no nutrition', () => {
