@@ -64,11 +64,12 @@ type Options = {
   labelConfig?: Record<string, unknown> | null;
   logo?: Record<string, unknown> | null;
   session?: Record<string, unknown>;
+  lang?: 'en' | 'it';
 };
 
-function open({ recipe = cake({ labelIngredientsText: CLEAN_TEXT }), labelConfig = NOLOGO, logo = null, session = {} }: Options = {}) {
+function open({ recipe = cake({ labelIngredientsText: CLEAN_TEXT }), labelConfig = NOLOGO, logo = null, session = {}, lang = 'en' }: Options = {}) {
   const source = fakeRecipesSource({ recipes: [recipe], ingredients: INGREDIENTS, labelConfig, logo });
-  const view = renderRecipes('/recipes/cake/label', { source, session: { location: IT, language: 'en', ...session } });
+  const view = renderRecipes('/recipes/cake/label', { source, lang, session: { location: IT, language: lang, ...session } });
   return { ...view, source };
 }
 
@@ -140,6 +141,23 @@ describe('the refusals are the same', () => {
     open({ labelConfig: { template: 'nologo', businessName: 'W'.repeat(80) } });
     expect(await main().findByText('The business name or the address is too wide for the label: shorten it in Label settings.', undefined, LOAD)).toBeInTheDocument();
     expect(main().queryByText(/under the logo/)).not.toBeInTheDocument();
+    noButtons();
+  });
+
+  it('⚠️ names a missing header in a short sentence, offers nothing to print, and «Print anyway» does not step over it', async () => {
+    open({
+      labelConfig: { template: 'nologo', businessName: '', businessAddress: '  ' },
+      recipe: cake({ labelIngredientsText: CLEAN_TEXT, ingredients: [row('Flour', 'flour'), row('Mystery')] }),
+    });
+    expect(await main().findByText('The header is missing: add it in the label settings.', undefined, LOAD)).toBeInTheDocument();
+    noButtons();
+    expect(main().queryByRole('button', { name: 'Print anyway' })).not.toBeInTheDocument();
+    expect(canvas.renderNoLogo).not.toHaveBeenCalled();
+  });
+
+  it('a missing header in Italian says it in Italian', async () => {
+    open({ labelConfig: { template: 'nologo' }, lang: 'it' });
+    expect(await main().findByText('Manca l’intestazione: scrivila nelle impostazioni etichette.', undefined, LOAD)).toBeInTheDocument();
     noButtons();
   });
 

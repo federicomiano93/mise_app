@@ -79,7 +79,8 @@ import own from './ImageLabelBody.module.css';
 // was only a warning; the owner chose the block.)
 
 // What the screen needs of either layout (the «with logo» one and the «no logo» one): what to draw and why it may be refused.
-type ImageLayout = Pick<LogoLabelLayout, 'elements' | 'titleLines' | 'titleSize' | 'tooLong' | 'tooWide' | 'unmeasurable' | 'refused'>;
+type ImageLayout = Pick<LogoLabelLayout, 'elements' | 'titleLines' | 'titleSize' | 'tooLong' | 'tooWide' | 'unmeasurable' | 'refused'>
+  & Partial<Pick<NoLogoLabelLayout, 'missing'>>;
 type ImageInput = Pick<LogoLabelInput, 'ingredients' | 'header' | 'producedOn'>;
 
 // 80 mm in CSS pixels (96 to the inch): the width the preview has when the screen is wide enough to show it real size.
@@ -477,6 +478,9 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
     content = neutral('label.image.preparing');
   } else if (layout.refused) {
     const reasons: string[] = [];
+    // ⚠️ THESE TWO ARE NEVER OVERRIDDEN: «Print anyway» only steps over the ingredient and allergen refusals, and a refused layout shows no button.
+    if (layout.missing?.includes('header')) reasons.push(t('label.image.headerMissing'));
+    if (layout.missing?.includes('ingredients')) reasons.push(t('label.image.noText'));
     if (layout.tooLong) reasons.push(t('label.image.tooLong'));
     if (layout.tooWide.includes('header')) reasons.push(t(noLogo ? 'label.image.headerTooWideNoLogo' : 'label.image.headerTooWide'));
     if (layout.tooWide.includes('title')) reasons.push(t('label.image.titleTooWide'));

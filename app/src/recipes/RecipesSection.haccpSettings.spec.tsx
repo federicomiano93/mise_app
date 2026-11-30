@@ -27,7 +27,7 @@ const card = (name = 'HACCP label') => within(screen.getByRole('region', { name 
 const state = (field: string, text: string) => within(card().getByRole('radiogroup', { name: field })).getByRole('radio', { name: text });
 
 describe('the HACCP label card', () => {
-  it.each(['standard', 'logo'])('is there whatever the product label’s model (%s)', async template => {
+  it.each(['standard', 'logo', 'nologo'])('is there whatever the product label’s model (%s)', async template => {
     await openSettings({ template });
     expect(screen.getByRole('heading', { level: 3, name: 'HACCP label' })).toBeInTheDocument();
   });

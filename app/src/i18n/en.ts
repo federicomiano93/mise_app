@@ -1899,6 +1899,7 @@ export const en = {
   'label.image.logoFailed': 'The logo could not be loaded. Check the connection and open the label again.',
   'label.image.preparing': 'Preparing the label…',
   'label.image.refused': 'This label cannot be printed as it is',
+  'label.image.headerMissing': 'The header is missing: add it in the label settings.',
   'label.image.tooLong': 'The ingredients do not fit: shorten the text.',
   'label.image.headerTooWideNoLogo': 'The business name or the address is too wide for the label: shorten it in Label settings.',
   'label.image.headerTooWide': 'The business name or the address under the logo is too wide for the label: shorten it in Label settings.',

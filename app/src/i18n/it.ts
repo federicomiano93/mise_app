@@ -1773,6 +1773,7 @@ export const it: Messages = {
   'label.image.logoFailed': "Il logo non si è caricato. Controlla la connessione e riapri l’etichetta.",
   'label.image.preparing': 'Preparo l’etichetta…',
   'label.image.refused': 'Questa etichetta non si può stampare così com’è',
+  'label.image.headerMissing': 'Manca l’intestazione: scrivila nelle impostazioni etichette.',
   'label.image.tooLong': 'Gli ingredienti non ci stanno: accorcia il testo.',
   'label.image.headerTooWideNoLogo': "Il nome dell’attività o l’indirizzo è troppo largo per l’etichetta: accorcialo nelle impostazioni delle etichette.",
   'label.image.headerTooWide': "Il nome dell’attività o l’indirizzo sotto il logo è troppo largo per l’etichetta: accorcialo nelle impostazioni delle etichette.",
