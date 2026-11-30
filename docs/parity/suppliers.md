@@ -1525,3 +1525,31 @@ Found by code review and by driving a real drinks supplier's zip on the emulator
   `oldDate` is already on every `price-changes` document (the rules require it). A document without a real `YYYY-MM-DD` older date
   gets no line, never a half one. **spec** `SuppliersSection.priceChanges` («a row names both invoices it compares…», «a change with
   no real older date gets no invoices line…», «the row dates follow the interface language too»).
+
+## «Frutta a guscio» when the supplier does not say which — as built (30 Nov 2026)
+
+- **DIFFERENCE from the original (his yes, 30 Nov 2026, mockup approved):** a new TRACES-ONLY allergen code `nuts-unspecified`
+  (EN «Tree nuts», IT «Frutta a guscio») — last of the nuts group in `ALLERGENS`. Many packs say «può contenere tracce di … frutta a
+  guscio» without naming the nut; the matcher used to raise a question and tick nothing, so the recipe label lost the warning (10 of his
+  ingredients). `shared/src/allergen-model.ts`: `normalizeAllergens` (a «contains» list) drops the code, `normalizeMayContain` keeps it,
+  `isTracesOnly(code)` asks; `buildAllergenFields` therefore never saves it as «contains». It never replaces or merges with a specific nut.
+- **Pack reading** (`allergen-match.ts`): the family words (`frutta a guscio`, `frutta secca a guscio`, `tree nuts`, `tree nut`, `nuts`,
+  `nut`) found in the TRACES part pre-tick it in «may contain», unless the same traces part names a specific nut (then the question stays,
+  as before). In the COMPOSITION part they stay the question (`questionCategory`, text unchanged: still true there). The cereal family is
+  unchanged. Reading never writes `allergensCheckedAt`; the app owns the tick like any other (takes it back when the words go).
+  `allergen-terms.ts` is untouched (still the original plus the 30 Nov words): the family words are a local set in the matcher.
+- **Card** (`AllergenSections.tsx`): the last row of the nuts group says «Not specified» / «Non specificata» (`sup.alg.unspecified`, a word
+  to tap, `t()`); the «has» column shows a dash (aria-hidden, not focusable, an invisible copy of the word keeps the columns aligned), only
+  «traces» has a checkbox; its tip names the FOOD with the venue's country word. `allergenCardModel` and `allergenQuickConfirm` use
+  `normalizeMayContain` for the traces list.
+- **Printing:** every label (standard, image, cake, HACCP, allergen sheet and book) prints `mayContainLine` / `allergenName`, so the family
+  prints «Frutta a guscio» / «Tree nuts» in «may contain», beside a specific nut or a «contains» nut, unmerged. The law's list on the Allergen
+  sheet («the specific ones») leaves it out: `allergenGroupCodes` skips traces-only codes. The image label's typed-text check asks for
+  `FRUTTA A GUSCIO` in capitals when the recipe may contain the family (`DECLARED_WORDS`; `CHECKED_WORDS` is the owner's script and is unchanged).
+- **«Da completare»** (`suppliers/toComplete.ts`): also a checked food ingredient whose pack text warns about the family in its traces part
+  while neither list holds any `nuts-*` code; the count chip follows.
+- **Parity:** `parity.spec.ts` lists `ALLERGENS` / `ALLERGEN_CODES` as different values and `isTracesOnly` as an addition;
+  `allergen-model.spec.ts` pins the port as the original's 26 PLUS exactly this one; `allergen-match.spec.ts` pins the one differing reading;
+  `odd-inputs.spec.ts` compares the 26 original codes. The rollback copy would drop the code on its own save (acceptable: rollback only).
+- **Specs:** `allergen-model.spec`, `allergen-match.spec`, `market.spec`, `nuts-unspecified-label.spec`, `allergenCardModel.spec`,
+  `toComplete.spec`, `SuppliersSection.toComplete.spec`, `SuppliersSection.ingredient.allergens.spec`.

@@ -82,6 +82,7 @@ const ALLOWED_VALUES: Readonly<Record<string, string>> = {
   NUTRIENT_KEYS: 'nutrient KEYS; the words come only from nutrientName',
   LABEL_SHOWS: 'the codes of what a label shows (allergens / nutrition / both)',
   isAllergenCode: 'a yes / no over a code',
+  isTracesOnly: 'a yes / no over a code',
   normalizeAllergens: 'cleans stored codes, returns codes',
   normalizeMayContain: 'cleans stored codes, returns codes',
   normalizeNutrition: 'cleans stored numbers, returns keys and numbers',

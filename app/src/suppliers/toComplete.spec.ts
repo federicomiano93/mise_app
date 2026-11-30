@@ -29,3 +29,29 @@ describe('needsCompleting', () => {
     expect(needsCompleting({ name: 'Flour', active: true })).toBe(true);
   });
 });
+
+// ── The tree-nut family that used to have no box (30 Nov 2026) ────────────────────────────────────────────────────────────
+describe('needsCompleting: a checked ingredient whose pack warned about the whole tree-nut family', () => {
+  const PACK = 'Zucchero, cacao. Può contenere tracce di sesamo e FRUTTA A GUSCIO.';
+  const checked = { name: 'Chococream', allergensCheckedAt: '2026-11-01T10:00:00.000Z', allergens: [], mayContain: ['sesame'], packIngredients: PACK };
+
+  test('it shows until somebody ticks the family or names a nut and confirms again', () => {
+    expect(needsCompleting(checked)).toBe(true);
+    expect(needsCompleting({ ...checked, mayContain: ['sesame', 'nuts-unspecified'] })).toBe(false);
+    expect(needsCompleting({ ...checked, mayContain: ['sesame', 'nuts-hazelnut'] })).toBe(false);
+    expect(needsCompleting({ ...checked, allergens: ['nuts-almond'] })).toBe(false);
+  });
+
+  test('only when the warning is in the TRACES part and names no nut there', () => {
+    expect(needsCompleting({ ...checked, packIngredients: 'Zucchero, frutta a guscio, cacao.' })).toBe(false);
+    expect(needsCompleting({ ...checked, packIngredients: 'Zucchero. Può contenere tracce di nocciole e frutta a guscio.' })).toBe(false);
+    expect(needsCompleting({ ...checked, packIngredients: 'Zucchero. Può contenere tracce di sesamo.' })).toBe(false);
+    expect(needsCompleting({ ...checked, packIngredients: '' })).toBe(false);
+    expect(needsCompleting({ ...checked, packIngredients: undefined })).toBe(false);
+  });
+
+  test('packaging and switched-off ingredients are never in it', () => {
+    expect(needsCompleting({ ...checked, kind: 'packaging' })).toBe(false);
+    expect(needsCompleting({ ...checked, active: false })).toBe(false);
+  });
+});

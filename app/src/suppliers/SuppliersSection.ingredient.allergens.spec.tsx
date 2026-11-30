@@ -700,3 +700,72 @@ describe('the nutrition check only looks at what was changed, and only when it i
     expect(region.getByText('Write a number, 0 or more — e.g. 12.5.')).toBeInTheDocument();
   });
 });
+
+// ── «Tree nuts», the supplier does not say which (30 Nov 2026): the card's last row of the nuts group ──────────────────────
+describe('the tree-nut family row: «Not specified», traces only', () => {
+  const FAMILY_PACK = 'Zucchero, cacao. Può contenere tracce di sesamo e FRUTTA A GUSCIO.';
+
+  it('is the LAST row of the nuts group, named with the screen’s words, with a dash where «has» would be and one box: «traces»', async () => {
+    const { region, user } = await open('/suppliers/ingredient/i-plain');
+    await user.click(allergenHead(region));
+    const nuts = region.getByRole('group', { name: 'Nuts' });
+    const names = [...nuts.querySelectorAll('[id$="-alg-nuts-almond"], [id$="-alg-nuts-macadamia"], [id$="-alg-nuts-unspecified"]')].map(node => node.textContent);
+    expect(names).toStrictEqual(['Almond', 'Macadamia', 'Not specified']);
+    const row = within(nuts).getByText('Not specified').closest('div') as HTMLElement;
+    expect(row.nextElementSibling, 'the last row of its group').toBeNull();
+    expect(within(row).getAllByRole('checkbox')).toHaveLength(1);
+    expect(within(row).queryByRole('checkbox', { name: /has$/ })).not.toBeInTheDocument();
+    const dash = within(row).getByText('–');
+    expect(dash.closest('[aria-hidden="true"]')).not.toBeNull();
+    const traces = region.getByRole('checkbox', { name: 'Not specified traces' });
+    expect(traces.closest('label')).toHaveAttribute('title', 'May contain traces of Tree nuts');
+  });
+
+  it('on an Italian venue the row says «Non specificata» to tap and the tip names the food «Frutta a guscio»', async () => {
+    const { region, user } = await open('/suppliers/ingredient/i-plain', seeded(), { lang: 'it', session: { language: 'it', location: { country: 'IT' } } });
+    await user.click(region.getByRole('button', { name: /^Allergeni/ }));
+    const traces = region.getByRole('checkbox', { name: 'Non specificata tracce' });
+    expect(traces.closest('label')).toHaveAttribute('title', 'Può contenere tracce di Frutta a guscio');
+  });
+
+  it('on a British venue read in Italian the row still says «Non specificata» (a word to tap) and the tip says «Tree nuts» (a food word)', async () => {
+    const { region, user } = await open('/suppliers/ingredient/i-plain', seeded(), { lang: 'it', session: { language: 'it', location: { country: 'GB' } } });
+    await user.click(region.getByRole('button', { name: /^Allergeni/ }));
+    const traces = region.getByRole('checkbox', { name: 'Non specificata tracce' });
+    expect(traces.closest('label')).toHaveAttribute('title', 'Può contenere tracce di Tree nuts');
+  });
+
+  it('⚠️ typing «può contenere tracce di FRUTTA A GUSCIO» ticks it under traces by itself, says so, asks no question, and stamps nothing', async () => {
+    const view = await open('/suppliers/ingredient/i-plain');
+    const { region, user } = view;
+    await user.click(packHead(region));
+    await user.click(allergenHead(region));
+    fireEvent.change(packBox(region), { target: { value: FAMILY_PACK } });
+    const traces = region.getByRole('checkbox', { name: 'Not specified traces' });
+    await waitFor(() => { expect(traces).toBeChecked(); });
+    expect(region.getByRole('checkbox', { name: 'Sesame traces' })).toBeChecked();
+    expect(region.queryByText(/a whole family/)).not.toBeInTheDocument();
+    expect(allergenHead(region)).toHaveAccessibleName('Allergens not declared');
+    await saveAndConfirm(view);
+    expect(saved(view.source)).toMatchObject({ allergens: [], mayContain: ['nuts-unspecified', 'sesame'], allergensCheckedAt: '' });
+  });
+
+  it('the same words in the composition stay the question and tick nothing', async () => {
+    const { region, user } = await open('/suppliers/ingredient/i-plain');
+    await user.click(packHead(region));
+    await user.click(allergenHead(region));
+    fireEvent.change(packBox(region), { target: { value: 'Zucchero, frutta a guscio.' } });
+    expect(await region.findByText(/a whole family/)).toBeInTheDocument();
+    expect(region.getByRole('checkbox', { name: 'Not specified traces' })).not.toBeChecked();
+  });
+
+  it('a person can tick it by hand and «I have checked» saves it in «may contain», never in «contains»', async () => {
+    const view = await open('/suppliers/ingredient/i-plain');
+    await view.user.click(allergenHead(view.region));
+    await view.user.click(view.region.getByRole('checkbox', { name: 'Not specified traces' }));
+    await view.user.click(checkedBox(view.region));
+    await saveAndConfirm(view);
+    expect(saved(view.source)).toMatchObject({ allergens: [], mayContain: ['nuts-unspecified'] });
+    expect(saved(view.source).allergensCheckedAt).not.toBe('');
+  });
+});
