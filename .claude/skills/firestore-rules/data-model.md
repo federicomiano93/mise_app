@@ -72,7 +72,7 @@ both halves.
   mayContain[], allergensCheckedAt, nutrition, packIngredients }`. The price is NOT here; the old
   price keys stay whitelisted and are written `null` on every save so they drain out.
   `packIngredients` (≤4000 chars, the supplier's pack list) only pre-ticks allergen boxes and never
-  writes `allergensCheckedAt` — a suggestion is inert until a person confirms. `kind` =
+  writes `allergensCheckedAt` — a suggestion is inert until a person confirms. Since this branch (30 Nov 2026) it is also the source of the Italian standard label's ingredients line (`shared/label-pack-text.ts`). `kind` =
   `'ingredient' | 'packaging'` (absent = ingredient): packaging has its own tab, is never offered to
   a recipe row, and neither shows nor writes allergens. Since 14 Nov 2026 also `'resale'` (sold as it
   arrives: drinks) and `'other'` (cleaning, tools, clothing) — written only by Mise 2 — with packaging's
