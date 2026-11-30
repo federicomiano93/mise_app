@@ -148,7 +148,9 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
   const reasons = [...new Set([...(complete ? [] : declared.gaps.map(gap => gap.label)), ...(walk === null ? [] : walk.unnamed), ...errorTexts])];
   // What the person says «Print» to, whole: every missing row with the reason it is missing, the unnamed rows at any depth, whether the
   // recipe can still be walked, and the check errors. Any change consumes the confirmation (PrintAnyway.tsx).
-  const signature = JSON.stringify([complete ? [] : declared.gaps.map(gap => [gap.label, gap.reason]), walk === null ? null : walk.unnamed, errorTexts]);
+  // The allergens the text is held against are part of it too: an ingredient inside a sub-recipe that loses its check asks again.
+  const signature = JSON.stringify([complete ? [] : declared.gaps.map(gap => [gap.label, gap.reason]), walk === null ? null : walk.unnamed, errorTexts,
+    [held.allergens, held.mayContain]]);
   const anyway = usePrintAnyway({
     recipeId: (recipe as { id?: unknown }).id, recipeName: recipe.name, model: imageLabelChoice(labelConfig).template, reasons, signature,
   });

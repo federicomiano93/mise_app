@@ -171,7 +171,10 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   const nested = useMemo(() => (label.ok ? [] : (unnamedRows(recipe, tables, 1) ?? [])), [label, recipe, tables]);
   const gapLabels = label.ok ? [] : label.gaps.map(gap => gap.label);
   const reasons = [...new Set([...gapLabels, ...nested, ...errorTexts])];
-  const overrideSignature = JSON.stringify([label.ok ? [] : label.gaps.map(gap => [gap.label, gap.reason]), nested, errorTexts, anywayLabel === null]);
+  // The allergens the label will name are part of it too: an ingredient INSIDE a sub-recipe that loses its check changes no gap and no
+  // unnamed row, but it changes what «Contains» says — and that asks again.
+  const overrideSignature = JSON.stringify([label.ok ? [] : label.gaps.map(gap => [gap.label, gap.reason]), nested, errorTexts, anywayLabel === null,
+    anywayLabel === null ? null : [anywayLabel.allergens, anywayLabel.mayContain]]);
   const anyway = usePrintAnyway({ recipeId: (recipe as { id?: unknown } | null)?.id, recipeName: (recipe as { name?: unknown } | null)?.name, model: 'standard', reasons, signature: overrideSignature });
   // What is drawn: the complete label, or — once chosen — the one built although it is not complete.
   const shown: DraftLabel | null = label.ok ? label : (anyway.active ? anywayLabel : null);

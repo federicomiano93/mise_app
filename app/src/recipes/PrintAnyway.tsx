@@ -37,7 +37,8 @@ export function usePrintAnyway({ recipeId, recipeName, model, reasons, signature
   // What the person said «Print» to, or null: the override holds only while the reasons are still exactly these.
   const [overridden, setOverridden] = useState<string | null>(null);
   const missing = reasons.join('\u0000');
-  const active = overridden !== null && overridden === signature;
+  // Only a person who runs the place: a role taken away while the screen is open ends the override at once.
+  const active = canManage && overridden !== null && overridden === signature;
   // ⚠️ A CHANGE CONSUMES THE CONFIRMATION: going back to an earlier identical string asks again.
   useEffect(() => {
     if (overridden !== null && overridden !== signature) setOverridden(null);
