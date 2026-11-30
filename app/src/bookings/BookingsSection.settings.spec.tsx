@@ -118,13 +118,17 @@ describe('time slots', () => {
     await screen.findByRole('region', { name: 'New booking' }, LOAD);
     expect(screen.queryByLabelText('Time')).toBeNull();
     fireEvent.change(screen.getByLabelText('Day'), { target: { value: TOMORROW } });
-    expect(options()).toEqual([
-      ['Choose the slot', false],
-      ['09:00–10:00 · full', true],
-      // The cancelled booking leaves its place.
-      ['10:00–11:00 · 1 left', false],
-      ['11:00–12:00 · 2 left', false],
-    ]);
+    // ⚠️ On a month's last day TOMORROW is in the next month: the bookings listener moves there (BookingEditor's
+    // useReportFormDay) and the places are counted once that month's bookings arrive — a moment later, so wait for them.
+    await waitFor(() => {
+      expect(options()).toEqual([
+        ['Choose the slot', false],
+        ['09:00–10:00 · full', true],
+        // The cancelled booking leaves its place.
+        ['10:00–11:00 · 1 left', false],
+        ['11:00–12:00 · 2 left', false],
+      ]);
+    });
     await user.type(screen.getByLabelText('Customer name'), 'Gino Prova');
     await user.type(screen.getByLabelText('Phone'), '333');
     await user.click(screen.getByRole('radio', { name: 'Pickup' }));
