@@ -25,6 +25,10 @@ export type FakeRecipesSource = RecipesSource & {
   setPrintAgents(list: StoredDoc[]): void;
   // Every job the screen put in the queue, in order, as it was handed over (refused ones are not here).
   jobs: Record<string, unknown>[];
+  // Every label-overrides record the screen wrote («Stampa comunque»), in order, as it was handed over. `refuseOverrideRecords` makes
+  // the next ones reject (the rules said no): nothing is recorded then.
+  labelOverrides: Record<string, unknown>[];
+  refuseOverrideRecords: boolean;
   // The next queue writes wait until the returned function is called (a slow network); the job is recorded then.
   holdQueue(): () => void;
   // Tells every watcher again (as another phone's write would).
@@ -149,6 +153,8 @@ export function fakeRecipesSource(
     labelConfig: seed.labelConfig ?? null,
     printAgents: seed.printAgents ?? [],
     jobs: [],
+    labelOverrides: [],
+    refuseOverrideRecords: false,
     labelSaves: [],
     categoryWrites: [],
     recipeWrites: [],
@@ -263,6 +269,10 @@ export function fakeRecipesSource(
       if (queueHold) await queueHold;
       if (refuse.queue) throw refused();
       fake.jobs.push({ ...job });
+    }),
+    recordLabelOverride: vi.fn<RecipesSource['recordLabelOverride']>(async entry => {
+      if (fake.refuseOverrideRecords) throw refused();
+      fake.labelOverrides.push({ ...entry });
     }),
     saveLabelConfig: vi.fn<RecipesSource['saveLabelConfig']>(async patch => {
       if (labelSaveHold) await labelSaveHold;

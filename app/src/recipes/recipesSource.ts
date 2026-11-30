@@ -36,6 +36,15 @@ export interface RecipesMeta {
   readonly fromServer: boolean;
 }
 
+// What the screen hands over for a label printed anyway; `by` is the signed-in uid (the rules check it).
+export interface LabelOverrideEntry {
+  readonly recipeId: string;
+  readonly recipeName: string;
+  readonly model: 'standard' | 'logo' | 'nologo';
+  readonly missing: string;
+  readonly by: string;
+}
+
 export interface RecipesSource {
   // The recipes, live. Returns the unsubscribe at once (Firestore may still be loading).
   // ⚠️ onSnapshot does NOT resubscribe after an error; onError lets the screen say so.
@@ -62,6 +71,10 @@ export interface RecipesSource {
   // Puts a label job in the queue (print-jobs) for the shop computer to take. The job is built by
   // @mise/shared/print-queue-model; the venue stamp is applied here. REJECTS when the write cannot be made.
   queuePrintJob(job: Readonly<Record<string, unknown>>): Promise<void>;
+  // Writes ONE record into label-overrides: somebody who runs the place printed a label anyway (step 1b, 30 Nov 2026). Create
+  // only: no client ever updates or deletes one. The venue stamp and the server's time are applied here. Local-first on Firestore's
+  // side (the promise settles when the SERVER answers; offline it waits): a refusal or a failure never stops the print (P20).
+  recordLabelOverride(entry: LabelOverrideEntry): Promise<void>;
   // Merges a patch into the venue's label profile (config/labels). ⚠️ A MERGE, NEVER A WHOLE WRITE: two people can
   // have Settings open, and a whole write would take the other one's paper size with it. The venue stamp is applied
   // here. Local-first on Firestore's side (the promise settles when the SERVER answers); REJECTS when refused.
@@ -127,6 +140,8 @@ export interface RecipesSource {
 // book) is the same kind of flag: only `true` is stored, so taking a product out of the book travels as a removal.
 export const CLEARABLE_RECIPE_FIELDS = [
   'netWeightG', 'shelfLifeDays', 'labelName', 'labelIngredientsText', 'category', 'archived', 'haccpStorage', 'inBook',
+  // The standard label's hand-written ingredients line and the fingerprint it was written from (step 1b): removed together.
+  'labelIngredientsOverride', 'labelIngredientsBasis',
 ] as const;
 
 // The label profile's keys a person can take away (config/labels): the HACCP list's category — «every recipe» is NO
@@ -158,6 +173,7 @@ const LABEL_ASSETS = 'label-assets';
 const LOGO_DOC = 'logo';
 const PRINT_AGENTS = 'print-agents';
 const PRINT_JOBS = 'print-jobs';
+const LABEL_OVERRIDES = 'label-overrides';
 const SUPPLIERS = 'suppliers';
 const MEMBERS = 'members';
 const CALCULATOR_DOC = 'calculator';
@@ -181,6 +197,7 @@ export function createFirestoreRecipesSource(
   const printAgentsPath = buildPath(locationId, PRINT_AGENTS);
   const labelAssetsPath = buildPath(locationId, LABEL_ASSETS);
   const printJobsPath = buildPath(locationId, PRINT_JOBS);
+  const labelOverridesPath = buildPath(locationId, LABEL_OVERRIDES);
   const suppliersPath = buildPath(locationId, SUPPLIERS);
   const membersPath = buildPath(locationId, MEMBERS);
   const pricesPath = buildPath(locationId, INGREDIENT_PRICES);
@@ -268,6 +285,16 @@ export function createFirestoreRecipesSource(
     queuePrintJob: async job => {
       const kit = await firestore();
       await kit.fs.addDoc(kit.fs.collection(kit.db, printJobsPath), { ...job, bakery: locationId });
+    },
+
+    // The rules take exactly seven keys and check `by` against the account and `at` against the server's clock: the stamp and the
+    // time go on here, after what the caller handed over (a caller cannot name another venue or another time).
+    recordLabelOverride: async entry => {
+      const kit = await firestore();
+      await kit.fs.addDoc(kit.fs.collection(kit.db, labelOverridesPath), {
+        recipeId: entry.recipeId, recipeName: entry.recipeName, model: entry.model, missing: entry.missing, by: entry.by,
+        bakery: locationId, at: kit.fs.serverTimestamp(),
+      });
     },
 
     // The rules check `bakery` against the folder the document lands in, so the stamp is applied here, after the

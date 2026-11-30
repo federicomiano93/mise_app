@@ -34,11 +34,27 @@ const MAX: Readonly<Record<LabelTextField, number>> = {
   labelName: LABEL_NAME_MAX, labelIngredientsText: LABEL_TEXT_MAX, haccpStorage: HACCP_STORAGE_MAX,
 };
 
+// The standard label's hand-written ingredients line and the fingerprint of the automatic line it was written from (step 1b,
+// 30 Nov 2026, @mise/shared/label-override). Not typed in the recipe editor: the label screen saves them ALONE (saveLabelOverride),
+// as a merge, so a recipe save never touches them. Both or neither: a fingerprint with no text is no field.
+export const LABEL_OVERRIDE_FIELDS = ['labelIngredientsOverride', 'labelIngredientsBasis'] as const;
+
+function storedOverrideFields(raw: unknown): { labelIngredientsOverride?: string; labelIngredientsBasis?: string } {
+  if (!raw || typeof raw !== 'object') return {};
+  const held = raw as Record<string, unknown>;
+  const text = held.labelIngredientsOverride;
+  if (typeof text !== 'string' || text.trim() === '') return {};
+  const basis = held.labelIngredientsBasis;
+  return { labelIngredientsOverride: text, ...(typeof basis === 'string' && basis !== '' ? { labelIngredientsBasis: basis } : {}) };
+}
+
 // A recipe as the store holds it: the shared shape, plus the two texts when they were stored, plus the shelf's two fields
 // (a category word, `archived: true`) when they were.
 export type LabelledRecipe = CatalogueRecipe & {
   readonly labelName?: string;
   readonly labelIngredientsText?: string;
+  readonly labelIngredientsOverride?: string;
+  readonly labelIngredientsBasis?: string;
   readonly haccpStorage?: string;
   readonly category?: string;
   readonly archived?: true;
@@ -61,7 +77,7 @@ function storedTexts(raw: unknown): Partial<Record<LabelTextField, string>> {
 export function normalizeStoredRecipe(raw: unknown): LabelledRecipe | null {
   const norm = normalizeCatalogueRecipe(raw);
   if (norm === null) return null;
-  return { ...norm, ...storedTexts(raw), ...shelfFieldsOf(raw), ...(isInBook(raw) ? { inBook: true as const } : {}) };
+  return { ...norm, ...storedTexts(raw), ...storedOverrideFields(raw), ...shelfFieldsOf(raw), ...(isInBook(raw) ? { inBook: true as const } : {}) };
 }
 
 // Whether a recipe is in the allergen book: the literal `true` only.

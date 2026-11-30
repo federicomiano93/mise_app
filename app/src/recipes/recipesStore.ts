@@ -34,10 +34,10 @@ import type { CalculatorImportKind, CatalogueRecipe, ImportAction } from '@mise/
 import { normalizeEndNote, normalizeSteps, ridOf, withRowIds } from '@mise/shared/guided-model';
 import { categoryKey, isArchivedRecipe, normalizeRecipeCategories, recipesHoldingWord, removeCategory, storedCategoryOf } from '@mise/shared/recipe-shelf';
 import type { KeyValueStorage } from '../session/backend';
-import { isInBook, LABEL_TEXT_FIELDS, normalizeStoredRecipe, normalizeStoredRecipes } from './labelTexts';
+import { isInBook, LABEL_OVERRIDE_FIELDS, LABEL_TEXT_FIELDS, normalizeStoredRecipe, normalizeStoredRecipes } from './labelTexts';
 import { recipeDataOf } from './recipeDocument';
 import { newRecipeId, withoutPrice } from './recipesSource';
-import type { RecipesMeta, RecipesSource, StoredDoc } from './recipesSource';
+import type { LabelOverrideEntry, RecipesMeta, RecipesSource, StoredDoc } from './recipesSource';
 
 // A rename waits this long for the database before the screen stops waiting (a write that never answers: a stalled connection).
 export const RENAME_SOFT_MS = 20_000;
@@ -257,6 +257,13 @@ export interface RecipesStore {
   // Puts a label job in the shop computer's queue. ⚠️ NOT LOCAL-FIRST: it rejects when the write cannot be made,
   // and the caller says so (the source explains why). Nothing is remembered here.
   queuePrintJob(job: Readonly<Record<string, unknown>>): Promise<void>;
+  // Writes the record of a label printed anyway (label-overrides), LOCAL-FIRST in the sense that nothing waits for it: it returns
+  // at once, and a failed or refused write is only a warning in the log, never a message and never a stop to the print (P20).
+  recordLabelOverride(entry: LabelOverrideEntry): void;
+  // Stores the standard label's hand-written ingredients line with the fingerprint it was written from, or (null) takes both away,
+  // LOCAL-FIRST like setArchived: the two fields travel ALONE, as a merge. A refusal puts the recipe back as it was and says
+  // `recipe-not-saved`. Returns false, and writes nothing, when the recipe is not held.
+  saveLabelOverride(id: string, change: { readonly text: string; readonly basis: string } | null): boolean;
   // One person's line of the venue's roster, straight through to the source (never rejects, null when unreadable). Read once by
   // the HACCP label for the first name it prints; nothing is remembered here.
   readMember: RecipesSource['readMember'];
@@ -839,6 +846,47 @@ export function createRecipesStore(source: RecipesSource, deps: RecipesDeps): Re
     },
 
     queuePrintJob: job => source.queuePrintJob(job),
+
+    recordLabelOverride(entry) {
+      let written: Promise<void>;
+      try {
+        written = source.recordLabelOverride(entry);
+      } catch (err) {
+        written = Promise.reject(err);
+      }
+      // The code only: the entry names a recipe and a person's uid, which a log must not carry.
+      written.catch((err: unknown) => { deps.warn('Label override record did not sync to Firestore:', (err as { code?: unknown } | null)?.code ?? 'unknown'); });
+    },
+
+    saveLabelOverride(id, change) {
+      const prev = recipes.find(candidate => candidate.id === id) ?? null;
+      if (!prev) return false;
+      const held = prev as unknown as Record<string, unknown>;
+      const next: Record<string, unknown> = { ...held };
+      if (change === null) {
+        delete next.labelIngredientsOverride;
+        delete next.labelIngredientsBasis;
+      } else {
+        next.labelIngredientsOverride = change.text;
+        next.labelIngredientsBasis = change.basis;
+      }
+      upsertLocal(next);
+      let written: Promise<void>;
+      try {
+        written = source.saveRecipeDoc(id, change === null
+          ? { labelIngredientsOverride: null, labelIngredientsBasis: null }
+          : { labelIngredientsOverride: change.text, labelIngredientsBasis: change.basis });
+      } catch (err) {
+        written = Promise.reject(err);
+      }
+      written.catch((err: unknown) => {
+        deps.warn('Recipe label override did not sync to Firestore:', err);
+        upsertLocal(held);
+        say({ kind: 'recipe-not-saved', name: prev.name });
+      });
+      return true;
+    },
+
     readMember: uid => source.readMember(uid),
     readIngredientPrices: () => source.readIngredientPrices(),
     watchLabelLogo: (onChange, onError) => source.watchLabelLogo(onChange, onError),
@@ -944,7 +992,8 @@ export function createRecipesStore(source: RecipesSource, deps: RecipesDeps): Re
         // The image label's texts this save does not send stay as the phone held them, until the next snapshot — and so do the
         // category (when not sent) and the archived flag (never sent by a save: an archived recipe edited stays archived).
         // The allergen book's flag is never sent by a save either (saveBookChoices owns it): the phone's copy keeps it.
-        for (const key of [...LABEL_TEXT_FIELDS, 'category', 'archived', 'inBook'] as const) {
+        // The hand-written ingredients line is never part of a save either (saveLabelOverride owns it).
+        for (const key of [...LABEL_TEXT_FIELDS, ...LABEL_OVERRIDE_FIELDS, 'category', 'archived', 'inBook'] as const) {
           if (!(key in data) && held[key] !== undefined) kept[key] = held[key];
         }
       }
