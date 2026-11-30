@@ -190,6 +190,42 @@ describe('an ingredient nobody has declared', () => {
   });
 });
 
+describe('after the choice the label is really drawn', () => {
+  it('⚠️ the canvas is painted and the size note shows once «Print» is confirmed', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: (80 * 96) / 25.4 } as DOMRect);
+    const { user } = open(GAPPY());
+    await user.click(await anywayButton());
+    expect(canvas.paint).not.toHaveBeenCalled();
+    await answer(user, 'Print');
+    expect(await main().findByRole('img', { name: PREVIEW }, LOAD)).toBeInTheDocument();
+    await waitFor(() => { expect(canvas.paint).toHaveBeenCalled(); });
+    expect(await main().findByText('Actual size — 80 × 60 mm')).toBeInTheDocument();
+  });
+
+  it('⚠️ the button needs no weighted LINKED row: every row unlinked, a typed text, and it is offered', async () => {
+    open(cake({ labelIngredientsText: CLEAN_TEXT, ingredients: [row('Mystery'), row('Vanilla')] }));
+    expect(await main().findByText(/2 ingredients are not declared/, undefined, LOAD)).toBeInTheDocument();
+    expect(await anywayButton()).toBeInTheDocument();
+  });
+
+  it('⚠️ a new undeclared row INSIDE a sub-recipe asks again; the sub-recipe deleted turns it off and refuses', async () => {
+    const sub = { id: 'sub', name: 'Filling', ingredients: [row('Milk', 'milk'), row('Mystery')] };
+    const parent = cake({ labelIngredientsText: CLEAN_TEXT, ingredients: [row('Flour', 'flour'), { label: 'Filling', grams: 100, unit: 'g', refId: 'sub', kind: 'recipe' }] });
+    const { user, source } = open(parent, { others: [sub] });
+    await user.click(await anywayButton());
+    await answer(user, 'Print');
+    expect(await main().findByText('Label not complete', undefined, LOAD)).toBeInTheDocument();
+    act(() => { source.recipes.set('sub', { ...sub, ingredients: [...sub.ingredients, row('Cinnamon')] }); source.push(); });
+    await waitFor(() => { expect(main().queryByText('Label not complete')).not.toBeInTheDocument(); });
+    await user.click(await anywayButton());
+    await answer(user, 'Print');
+    expect(await main().findByText('Label not complete', undefined, LOAD)).toBeInTheDocument();
+    act(() => { source.recipes.delete('sub'); source.push(); });
+    await waitFor(() => { expect(main().queryByText('Label not complete')).not.toBeInTheDocument(); });
+    noAnyway();
+  });
+});
+
 describe('errors in the text of a complete recipe', () => {
   const LOWER = () => cake({ labelIngredientsText: 'farina di GRANO, latte, zucchero' });
 

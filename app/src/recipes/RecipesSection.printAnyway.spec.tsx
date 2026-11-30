@@ -167,10 +167,11 @@ describe('«Print anyway» under an undeclared ingredient', () => {
 });
 
 
+const subRow = { label: 'Filling', grams: 100, unit: 'g', refId: 'sub', kind: 'recipe' };
+const SUB = recipeDoc('sub', 'Filling', [row('Milk', 'milk', 100), row('Rum essence')]);
+const WITH_SUB = recipeDoc('tart', 'Tart', [row('Flour', 'flour', 300), subRow]);
+
 describe('«Print anyway» follows the recipe and the paper', () => {
-  const subRow = { label: 'Filling', grams: 100, unit: 'g', refId: 'sub', kind: 'recipe' };
-  const SUB = recipeDoc('sub', 'Filling', [row('Milk', 'milk', 100), row('Rum essence')]);
-  const WITH_SUB = recipeDoc('tart', 'Tart', [row('Flour', 'flour', 300), subRow]);
 
   it('⚠️ an unlinked row INSIDE a sub-recipe is named on the label printed anyway', async () => {
     const { user } = await openLabel(WITH_SUB, { others: [SUB] });
@@ -206,6 +207,48 @@ describe('«Print anyway» follows the recipe and the paper', () => {
     await waitFor(() => { expect(main().queryByText('Label not complete')).not.toBeInTheDocument(); });
     expect(await main().findByText(/2 ingredients are not declared/)).toBeInTheDocument();
     expect(await anywayButton()).toBeInTheDocument();
+  });
+
+  it('⚠️ going back to an earlier identical label asks again: the confirmation is consumed by any change', async () => {
+    const { user, source } = await openLabel(ONE_GAP);
+    await user.click(await anywayButton());
+    await answer(user, 'Print on your responsibility?', 'Print');
+    expect(await main().findByText('Label not complete')).toBeInTheDocument();
+    act(() => { source.recipes.set('gap1', { ...ONE_GAP, ingredients: [...(ONE_GAP.ingredients as unknown[]), row('Saffron')] }); source.push(); });
+    await waitFor(() => { expect(main().queryByText('Label not complete')).not.toBeInTheDocument(); });
+    act(() => { source.recipes.set('gap1', ONE_GAP); source.push(); });
+    expect(await anywayButton()).toBeInTheDocument();
+    expect(main().queryByText('Label not complete')).not.toBeInTheDocument();
+  });
+
+  it('⚠️ a new undeclared row INSIDE a sub-recipe asks again, and the sub-recipe deleted refuses the label again', async () => {
+    const { user, source } = await openLabel(WITH_SUB, { others: [SUB] });
+    await user.click(await anywayButton());
+    await answer(user, 'Print on your responsibility?', 'Print');
+    expect(await main().findByText('Label not complete')).toBeInTheDocument();
+    act(() => { source.recipes.set('sub', { ...SUB, ingredients: [...(SUB.ingredients as unknown[]), row('Cinnamon')] }); source.push(); });
+    await waitFor(() => { expect(main().queryByText('Label not complete')).not.toBeInTheDocument(); });
+    await user.click(await anywayButton());
+    await answer(user, 'Print on your responsibility?', 'Print');
+    expect(await main().findByText('Label not complete')).toBeInTheDocument();
+    act(() => { source.recipes.delete('sub'); source.push(); });
+    await waitFor(() => { expect(main().queryByText('Label not complete')).not.toBeInTheDocument(); });
+    noAnyway();
+  });
+
+  it('a sub-recipe with no rows is named by its row on the label printed anyway', async () => {
+    const empty = recipeDoc('sub', 'Empty filling', []);
+    const { user } = await openLabel(recipeDoc('tart3', 'Tart', [row('Flour', 'flour', 300), subRow, row('Vanilla')]), { others: [empty] });
+    await user.click(await anywayButton());
+    await answer(user, 'Print on your responsibility?', 'Print');
+    const card = within(document.querySelector('[class*="_card_"]') as HTMLElement);
+    expect(await card.findByText('Filling')).toBeInTheDocument();
+  });
+
+  it('an employee with no stored line gets no empty panel', async () => {
+    await openLabel(COMPLETE(), { location: IT, session: EMPLOYEE });
+    await main().findByRole('button', { name: 'Copy the text' });
+    expect(document.querySelector('[class*="_panel_"]')).toBeNull();
   });
 
   it('⚠️ a label that would not fit the paper offers no button and writes no record', async () => {
@@ -339,6 +382,23 @@ describe('the ingredients line written by hand', () => {
     await answer(user, SAVE_ASK, 'Save');
     await waitFor(() => { expect(box()).toHaveValue('farina di GRANO, LATTE, sale'); });
     expect(main().queryByText('Edited by hand')).not.toBeInTheDocument();
+  });
+
+  it('⚠️ a LATE refusal does not overwrite what was typed since', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { user, source } = await manager(COMPLETE());
+    await openEditor(user);
+    await user.clear(box());
+    await user.type(box(), 'farina di GRANO, LATTE, sale');
+    const release = source.holdRecipeWrites();
+    source.refuseRecipeWrites.save = true;
+    await user.click(main().getByRole('button', { name: 'Save' }));
+    await answer(user, SAVE_ASK, 'Save');
+    await user.click(await main().findByRole('button', { name: 'Edit by hand' }));
+    await user.type(box(), ' e pepe');
+    release();
+    await waitFor(() => { expect(main().queryByText('Edited by hand')).not.toBeInTheDocument(); });
+    expect(box()).toHaveValue('farina di GRANO, LATTE, sale e pepe');
   });
 
   it('⚠️ the copy survives the body being replaced while the screen stays open', async () => {

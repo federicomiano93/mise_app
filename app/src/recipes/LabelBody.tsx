@@ -10,7 +10,7 @@ import type { Country, OutputLanguage } from '@mise/shared/market';
 import { buildJob, printerPresence } from '@mise/shared/print-queue-model';
 import { roadsFor, whyNoRoad } from '@mise/shared/print-roads';
 import type { RoadContext } from '@mise/shared/print-roads';
-import { buildLabelAnyway, overrideIsStale, storedOverrideOf, withIngredientsOverride } from '@mise/shared/label-override';
+import { buildLabelAnyway, overrideIsStale, unnamedRows, storedOverrideOf, withIngredientsOverride } from '@mise/shared/label-override';
 import { checkLabelText } from '@mise/shared/label-text-check';
 import { buildLabel, declarationText, ingredientLine, LABEL_SHOWS } from '@mise/shared/recipe-label-model';
 import type { DraftLabel, LabelShows, RecipeLabelTables } from '@mise/shared/recipe-label-model';
@@ -166,8 +166,13 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   );
   const issueText = useIssueText();
   const errorTexts = check === null ? [] : check.errors.map(issueText);
-  const reasons = [...(label.ok ? [] : label.gaps.map(gap => gap.label)), ...errorTexts];
-  const anyway = usePrintAnyway({ recipeId: (recipe as { id?: unknown } | null)?.id, recipeName: (recipe as { name?: unknown } | null)?.name, model: 'standard', reasons });
+  // ⚠️ WHAT THE PERSON SAYS «Print» TO IS THE WHOLE OF IT: the top-level undeclared rows, the unnamed rows at any depth, and the check errors.
+  // The signature adds why each top-level row is missing, so a sub-recipe deleted (a new reason) asks again.
+  const nested = useMemo(() => (label.ok ? [] : (unnamedRows(recipe, tables, 1) ?? [])), [label, recipe, tables]);
+  const gapLabels = label.ok ? [] : label.gaps.map(gap => gap.label);
+  const reasons = [...new Set([...gapLabels, ...nested, ...errorTexts])];
+  const overrideSignature = JSON.stringify([label.ok ? [] : label.gaps.map(gap => [gap.label, gap.reason]), nested, errorTexts, anywayLabel === null]);
+  const anyway = usePrintAnyway({ recipeId: (recipe as { id?: unknown } | null)?.id, recipeName: (recipe as { name?: unknown } | null)?.name, model: 'standard', reasons, signature: overrideSignature });
   // What is drawn: the complete label, or — once chosen — the one built although it is not complete.
   const shown: DraftLabel | null = label.ok ? label : (anyway.active ? anywayLabel : null);
   // ⚠️ THE LABEL IS LAID OUT AND MEASURED BEFORE «Print anyway» IS CHOSEN (the preview of the blocked label is drawn out of sight): the
@@ -438,7 +443,8 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
           {why === null ? null : <p className="lab-nofit" id={`${reasonId}-why`}>{why}</p>}
         </div>
 
-        {editable ? (
+        {/* Nothing to show (an employee with no stored line; a venue whose labels are not Italian): no panel, no empty box. */}
+        {editable && (stored !== null || (canManage && checkAvailable)) ? (
           <LabelOverridePanel
             recipeId={String((recipe as { id?: unknown } | null)?.id ?? '')}
             stored={stored}

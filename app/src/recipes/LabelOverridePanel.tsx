@@ -45,6 +45,9 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, stale, can
   // ⚠️ A BUTTON THAT WAS PRESSED AND IS GONE TAKES THE FOCUS WITH IT: after Save, Cancel, Keep and Rebuild it goes to «Edit by hand»
   // (or to the panel itself when that button is not there), never to the page.
   const refocus = useRef(false);
+  // The copy as of the latest draw: a refusal that arrives later is judged against what is in the box THEN.
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
   useLayoutEffect(() => {
     if (!refocus.current) return;
     refocus.current = false;
@@ -77,9 +80,13 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, stale, can
     }
     if (!(await ask(removing))) return;
     refocus.current = true;
-    // ⚠️ REFUSED: the editor opens again holding what was typed (the store has put the recipe back).
-    const giveBack = () => { onDraftChange(typed); };
-    store.saveLabelOverride(recipeId, removing ? null : { text, basis: overrideBasisOf(automaticLine) }, giveBack);
+    // ⚠️ REFUSED: the editor opens again holding what was typed (the store has put the recipe back) — but only if it is closed or still holds
+    // the very text that was saved: whatever the person has typed since is newer and stays.
+    const giveBack = () => {
+      const now = draftRef.current;
+      if (now === null || now.text === typed.text) onDraftChange(typed);
+    };
+    if (!store.saveLabelOverride(recipeId, removing ? null : { text, basis: overrideBasisOf(automaticLine) }, giveBack)) refocus.current = false;
     onDraftChange(null);
   };
 
@@ -106,13 +113,13 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, stale, can
     });
     if (!yes) return;
     refocus.current = true;
-    store.saveLabelOverride(recipeId, null);
+    if (!store.saveLabelOverride(recipeId, null)) refocus.current = false;
   };
 
   const keep = async () => {
     if (stored === null || !(await ask(false))) return;
     refocus.current = true;
-    store.saveLabelOverride(recipeId, { text: stored.text, basis: overrideBasisOf(automaticLine) });
+    if (!store.saveLabelOverride(recipeId, { text: stored.text, basis: overrideBasisOf(automaticLine) })) refocus.current = false;
   };
 
   return (

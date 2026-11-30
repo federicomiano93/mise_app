@@ -14,7 +14,7 @@ import { checkLabelText, runsOf } from '@mise/shared/label-text-check';
 import type { CheckIssue } from '@mise/shared/label-text-check';
 import { normalizeLabelProfile } from '@mise/shared/label-template-model';
 import { canPrintLabel, outputLanguage } from '@mise/shared/market';
-import { buildLabelAnyway } from '@mise/shared/label-override';
+import { anywayAllergens } from '@mise/shared/label-override';
 import { canLabel, recipeAllergens } from '@mise/shared/recipe-allergen-model';
 import { imageAgentState, imageLabelJob } from '@mise/shared/image-label-print';
 import { MAX_IMAGE_COPIES, MAX_JOB_CHARS, imageLabelZpl } from '@mise/shared/zpl-z64';
@@ -129,10 +129,12 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
   // ⚠️ THE ALLERGENS THE TYPED TEXT IS HELD AGAINST are the ones the standard label prints anyway: the declared ingredients, and the declared
   // ones inside a sub-recipe that is itself incomplete too (a bigger, never a smaller, list). null: nothing could be printed at all (nothing
   // with a weight, a sub-recipe that cannot be walked) — never overridden.
-  const anywayLabel = useMemo(() => (complete ? null : buildLabelAnyway(recipe, tables)), [complete, recipe, tables]);
+  // ⚠️ NO WEIGHT NEEDED HERE: the label prints the typed text, so the only question is whether the recipe can be walked (no cycle, nothing
+  // too deep, no sub-recipe missing). The standard label, which prints the rows, also needs one with a weight.
+  const walk = useMemo(() => (complete ? null : anywayAllergens(recipe, tables)), [complete, recipe, tables]);
   const held: Held = useMemo(
-    () => (anywayLabel !== null ? { allergens: anywayLabel.allergens, mayContain: anywayLabel.mayContain } : { allergens: declared.allergens, mayContain: declared.mayContain }),
-    [anywayLabel, declared],
+    () => (walk !== null ? { allergens: walk.allergens, mayContain: walk.mayContain } : { allergens: declared.allergens, mayContain: declared.mayContain }),
+    [walk, declared],
   );
   const issueText = useIssueText();
 
@@ -142,12 +144,13 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
     () => checkLabelText(typed, { lang, declared: held.allergens, mayContain: held.mayContain }),
     [typed, lang, held],
   );
-  const reasons = [
-    ...(complete ? [] : declared.gaps.map(gap => gap.label)),
-    ...checkFor.errors.map(issueText),
-  ];
+  const errorTexts = checkFor.errors.map(issueText);
+  const reasons = [...new Set([...(complete ? [] : declared.gaps.map(gap => gap.label)), ...(walk === null ? [] : walk.unnamed), ...errorTexts])];
+  // What the person says «Print» to, whole: every missing row with the reason it is missing, the unnamed rows at any depth, whether the
+  // recipe can still be walked, and the check errors. Any change consumes the confirmation (PrintAnyway.tsx).
+  const signature = JSON.stringify([complete ? [] : declared.gaps.map(gap => [gap.label, gap.reason]), walk === null ? null : walk.unnamed, errorTexts]);
   const anyway = usePrintAnyway({
-    recipeId: (recipe as { id?: unknown }).id, recipeName: recipe.name, model: imageLabelChoice(labelConfig).template, reasons,
+    recipeId: (recipe as { id?: unknown }).id, recipeName: recipe.name, model: imageLabelChoice(labelConfig).template, reasons, signature,
   });
 
   let content: ReactNode;
@@ -167,7 +170,7 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
     // ⚠️ ONLY THE UNDECLARED INGREDIENTS CAN BE PRINTED ANYWAY, and only when there is a text to print: «no rows» is the no-weight refusal
     // and «no text» is the empty-text one, and neither is ever overridden (no button then). And the button waits for the label to be laid out
     // and drawn (ImageLabelReady): a layout refusal is never overridden either, and nothing may be recorded for a label that cannot come out.
-    const mayOverride = anyway.may && anywayLabel !== null && typed.trim() !== '';
+    const mayOverride = anyway.may && walk !== null && declared.gaps.length > 0 && typed.trim() !== '';
     const refusal = (button: ReactNode): ReactNode => (
       <div className={styles.blocked}>
         <p className={styles.blockedTitle}>{t('label.blocked')}</p>
@@ -178,11 +181,13 @@ export function ImageLabelBody({ recipe }: { recipe: CatalogueRecipe }) {
         {button}
       </div>
     );
-    content = mayOverride ? <ImageLabelReady recipe={recipe} typed={typed} held={held} anyway={anyway} locked={refusal} /> : refusal(null);
+    // ⚠️ DIFFERENT KEYS FOR THE REFUSAL AND THE LABEL: the canvas only exists once the label is shown, and the effects that paint and measure it
+    // run when the component mounts, so the one that drew while the refusal stood would never paint the canvas that appears after the choice.
+    content = mayOverride ? <ImageLabelReady key="locked" recipe={recipe} typed={typed} held={held} anyway={anyway} locked={refusal} /> : refusal(null);
   } else if (typed.trim() === '') {
     content = blocked(t('label.blocked'), [t('label.image.noText')]);
   } else {
-    content = <ImageLabelReady recipe={recipe} typed={typed} held={held} anyway={anyway} locked={null} />;
+    content = <ImageLabelReady key="open" recipe={recipe} typed={typed} held={held} anyway={anyway} locked={null} />;
   }
   return <div className={styles.body}>{content}{anyway.dialog}</div>;
 }

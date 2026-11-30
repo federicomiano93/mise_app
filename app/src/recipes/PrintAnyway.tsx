@@ -20,12 +20,15 @@ import styles from './PrintAnyway.module.css';
 // the person, not whatever it turns into. ⚠️ THE RECORD IS WRITTEN AT THE MOMENT OF «Print», local-first: nothing waits for it, a failed write never stops the print.
 // ⚠️ WHO: canManage, the venue's «runs the place» (an owner, a manager, a partial owner as the app treats them for recipes). The
 // rules read the same word, so a person who is not one never gets as far as a write the database would refuse.
-export function usePrintAnyway({ recipeId, recipeName, model, reasons }: {
+export function usePrintAnyway({ recipeId, recipeName, model, reasons, signature }: {
   readonly recipeId: unknown;
   readonly recipeName: unknown;
   readonly model: OverrideModel;
   // The blocked reasons as the screen shows them: what the record keeps as `missing`.
   readonly reasons: readonly string[];
+  // EVERYTHING the person is saying «Print» to, as one string: the missing ingredients at any depth with the reason each is missing, and the
+  // check errors. The confirmation holds for exactly this and is CONSUMED by any change of it.
+  readonly signature: string;
 }): { readonly may: boolean; readonly active: boolean; readonly ask: () => Promise<void>; readonly dialog: ReactNode } {
   const { t } = useT();
   const { canManage, user } = useSession();
@@ -34,7 +37,11 @@ export function usePrintAnyway({ recipeId, recipeName, model, reasons }: {
   // What the person said «Print» to, or null: the override holds only while the reasons are still exactly these.
   const [overridden, setOverridden] = useState<string | null>(null);
   const missing = reasons.join('\u0000');
-  const active = overridden !== null && overridden === missing;
+  const active = overridden !== null && overridden === signature;
+  // ⚠️ A CHANGE CONSUMES THE CONFIRMATION: going back to an earlier identical string asks again.
+  useEffect(() => {
+    if (overridden !== null && overridden !== signature) setOverridden(null);
+  }, [overridden, signature]);
 
   const ask = useCallback(async () => {
     if (!canManage || active) return;
@@ -47,8 +54,8 @@ export function usePrintAnyway({ recipeId, recipeName, model, reasons }: {
     if (!yes) return;
     const record = overrideRecordOf(recipeId, recipeName, model, missing === '' ? [] : missing.split('\u0000'));
     if (record !== null && typeof user?.uid === 'string' && user.uid !== '') store.recordLabelOverride({ ...record, by: user.uid });
-    setOverridden(missing);
-  }, [canManage, active, confirm, t, recipeId, recipeName, model, missing, user?.uid, store]);
+    setOverridden(signature);
+  }, [canManage, active, confirm, t, recipeId, recipeName, model, missing, signature, user?.uid, store]);
 
   return { may: canManage, active, ask, dialog };
 }
