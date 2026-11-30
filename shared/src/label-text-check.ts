@@ -262,3 +262,24 @@ export function checkLabelText(typed: string, options: CheckOptions): CheckResul
 
   return { available: true, errors, warnings };
 }
+
+// The text with every allergen word written in CAPITALS, the way the check above demands and the sheet prints bold: the owner types a
+// pack list as it reads on the packaging («burro», «farina di grano») and the label must carry «BURRO», «farina di GRANO». The same
+// words, the same Python-style boundary and the same exceptions as `checkLabelText` («burro di cacao», «latte di cocco»… stay as they
+// are), so what this makes passes that check's small-letter rule by construction. Nothing else about the text changes.
+export function capitaliseAllergenWords(text: string): string {
+  const lower = lowerSameLength(text);
+  const found: { readonly at: number; readonly length: number }[] = [];
+  for (const w of CHECKED_WORDS) {
+    for (const m of text.matchAll(new RegExp(word(w), 'giu'))) {
+      if (m[0] === m[0].toUpperCase()) continue;
+      if (NOT_ALLERGENS.some(e => lower.startsWith(e, m.index))) continue;
+      found.push({ at: m.index, length: m[0].length });
+    }
+  }
+  let out = text;
+  for (const { at, length } of found.sort((a, b) => b.at - a.at)) {
+    out = out.slice(0, at) + out.slice(at, at + length).toUpperCase() + out.slice(at + length);
+  }
+  return out;
+}

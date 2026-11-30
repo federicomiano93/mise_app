@@ -1,0 +1,116 @@
+// label-pack-text.ts — the ingredients line of a recipe's label, COMPOSED FROM EACH INGREDIENT'S PACK TEXT.
+// NEW IN MISE 2, not paired with a `js/` file. The owner's decision of 30 Nov 2026 («opzione A»): the label used to print each
+// ingredient's `name`, an invoice-ish name such as «Burro cake 82%», which is not what the law asks the packaging to say. He types the
+// list as it reads on the supplier's packaging (`ingredients/{id}.packIngredients`), and a multi-component pack as «Nome (componente,
+// componente…)», e.g. «Preparato per colomba (farina di GRANO tenero, zucchero, sale). Può contenere tracce di SOIA.»
+//
+// ⚠️ `buildLabel` IS UNTOUCHED: it is a parity port of `js/recipe-label-model.js` and its spec compares both files. The order, the
+// flattening of sub-recipes and the summing of a repeated ingredient come from its list, exactly as before; only the WORDS of each
+// line are swapped for the pack text here.
+//
+// A pack text that cannot stand as one line item is a GAP, never guessed at: nothing typed (`no-pack`), or several components with no
+// name in front of them (`no-name`, the owner writes «Nome (…)»). The screen blocks the label on a gap and names it.
+
+import { capitaliseAllergenWords } from './label-text-check';
+import type { LabelIngredient, RecipeLabelTables } from './recipe-label-model';
+
+export type PackGapReason = 'no-pack' | 'no-name';
+
+export interface PackGap {
+  readonly id: string;
+  readonly name: string;
+  readonly reason: PackGapReason;
+}
+
+// A Map or a plain object, like the other shared files.
+function lookup(table: unknown, id: unknown): unknown {
+  if (!table || !id) return null;
+  const t = table as { get?: unknown } & Record<PropertyKey, unknown>;
+  if (typeof t.get === 'function') return (t.get as (id: unknown) => unknown).call(table, id) || null;
+  return Object.prototype.hasOwnProperty.call(table, id as PropertyKey) ? t[id as PropertyKey] : null;
+}
+
+const LEADING_TITLE = /^(?:ingredienti|ingredients)\s*:\s*/iu;
+// The sentences about traces: they live in the label's own «May contain» line, built from the ticked codes, not in the list.
+const TRACE_SENTENCE = /^(?:può contenere|puo['’]? contenere|contiene tracce|tracce di|prodotto in uno stabilimento|may contain)/iu;
+const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9';
+
+// Sentences: cut at a «.» followed by a space, outside every parenthesis.
+function sentencesOf(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    else if (c === '.' && depth === 0 && /\s/u.test(text[i + 1] ?? '')) {
+      out.push(text.slice(start, i + 1));
+      start = i + 1;
+    }
+  }
+  out.push(text.slice(start));
+  return out.map(s => s.trim()).filter(s => s !== '');
+}
+
+// Top-level components: the commas outside every parenthesis, except one between two digits («70,5%»). Empty pieces do not count.
+function componentCount(text: string): number {
+  let depth = 0;
+  let pieces = 0;
+  let current = '';
+  const close = (): void => {
+    if (current.trim() !== '') pieces++;
+    current = '';
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    if (c === ',' && depth === 0 && !(isDigit(text[i - 1]) && isDigit(text[i + 1]))) close();
+    else current += c;
+  }
+  close();
+  return pieces;
+}
+
+// «Farina di GRANO» → «farina di GRANO»; «BURRO» and «TUORLO d’UOVO» stay: the first word is all capitals of two letters or more.
+function lowerFirstLetter(text: string): string {
+  const first = /^\p{L}+/u.exec(text)?.[0] ?? '';
+  if (first.length >= 2 && first === first.toUpperCase()) return text;
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+// One ingredient's piece of the line, or why it has none. The line's own capital and full stop are NOT here (composeIngredientLine).
+export function packPieceOf(packText: unknown): { ok: true; text: string } | { ok: false; reason: PackGapReason } {
+  if (typeof packText !== 'string') return { ok: false, reason: 'no-pack' };
+  const typed = packText.normalize('NFC').trim().replace(LEADING_TITLE, '');
+  const kept = sentencesOf(typed).filter(sentence => !TRACE_SENTENCE.test(sentence));
+  const joined = kept.join(' ').replace(/\.\s*$/u, '').trim();
+  if (joined === '') return { ok: false, reason: 'no-pack' };
+  if (componentCount(joined) > 1) return { ok: false, reason: 'no-name' };
+  return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)) };
+}
+
+// The whole ingredients line of a label (the list buildLabel / buildLabelAnyway made), and the ingredients that could not be written
+// from their pack text, in list order. A gap is printed by the old fallback — its name, upper-cased when it carries an allergen — so
+// the line is never shorter than the list; the screen holds the label back until the gap is closed or somebody prints anyway.
+// A row with no ingredient behind it (`gap:` rows of the label built anyway, a card that is gone) is printed by its name as before and
+// is not a pack gap: it is already a gap of another kind.
+export function composeIngredientLine(
+  label: { readonly ingredients: readonly LabelIngredient[] },
+  tables: RecipeLabelTables,
+): { line: string; gaps: PackGap[] } {
+  const gaps: PackGap[] = [];
+  const pieces = label.ingredients.map(item => {
+    const byName = item.emphasise ? item.name.toUpperCase() : item.name;
+    if (item.id.startsWith('gap:')) return byName;
+    const card = lookup(tables.ingredients, item.id) as { packIngredients?: unknown } | null;
+    if (card === null) return byName;
+    const piece = packPieceOf(card.packIngredients);
+    if (piece.ok) return piece.text;
+    gaps.push({ id: item.id, name: item.name, reason: piece.reason });
+    return byName;
+  });
+  const joined = pieces.join(', ');
+  return { line: joined.charAt(0).toUpperCase() + joined.slice(1), gaps };
+}
