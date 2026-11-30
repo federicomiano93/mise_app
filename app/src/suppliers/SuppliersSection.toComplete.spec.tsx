@@ -140,3 +140,17 @@ describe('the card’s «Spec sheet» choice', () => {
     expect(off.region.queryByRole('radiogroup', { name: 'Spec sheet' })).not.toBeInTheDocument();
   });
 });
+
+describe('«To complete» and the tree-nut family (30 Nov 2026)', () => {
+  const PACK = 'Zucchero. Può contenere tracce di FRUTTA A GUSCIO.';
+  const lostWarning = [
+    item('choc-lost', { name: 'Cocoa spread lost', ...base, allergens: [], mayContain: [], allergensCheckedAt: STAMP, packIngredients: PACK }),
+    item('choc-ticked', { name: 'Cocoa spread ticked', ...base, allergens: [], mayContain: ['nuts-unspecified'], allergensCheckedAt: STAMP, packIngredients: PACK }),
+    item('choc-named', { name: 'Cocoa spread named', ...base, allergens: ['nuts-almond'], mayContain: ['nuts-hazelnut'], allergensCheckedAt: STAMP, packIngredients: PACK }),
+  ];
+
+  it('counts a checked ingredient whose pack warned about the family and whose traces lack it, a held nut or not, and only those', async () => {
+    await loaded({}, fakeSuppliersSource({ suppliers: SUPPLIERS, ingredients: lostWarning }));
+    expect(chip()).toHaveTextContent('To complete (2)');
+  });
+});

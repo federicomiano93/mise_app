@@ -51,6 +51,14 @@ export type AllergenState = (typeof ALLERGEN_STATES)[number];
 // not "nuts". So the codes below expand those two categories rather than
 // flattening them — a label reading "contains nuts" is not compliant, and worse,
 // is useless to somebody who can eat almonds but not hazelnuts.
+//
+// ⚠️ THE ONE EXCEPTION, TRACES ONLY (30 Nov 2026): `nuts-unspecified`, «tree nuts, the supplier does not say which».
+// A supplier's PRECAUTIONARY statement («may contain traces of tree nuts») very often names only the family, and the
+// matcher used to drop it — the dangerous direction: the pack warned and the label said nothing. So a «may contain»
+// list may hold the family; a «contains» list NEVER does (what an ingredient CONTAINS must name the nut, as the law
+// asks), and it never replaces or merges with a specific nut: a recipe that may contain almonds AND the family prints
+// both. normalizeAllergens (contains) drops it and normalizeMayContain keeps it; those two functions and TRACES_ONLY
+// are the only place that decides.
 export const ALLERGENS = Object.freeze([
   // 1 — cereals containing gluten, named individually
   { code: 'gluten-wheat', group: 'gluten', label: 'Wheat' },
@@ -68,6 +76,8 @@ export const ALLERGENS = Object.freeze([
   { code: 'nuts-brazil', group: 'nuts', label: 'Brazil nut' },
   { code: 'nuts-pistachio', group: 'nuts', label: 'Pistachio' },
   { code: 'nuts-macadamia', group: 'nuts', label: 'Macadamia' },
+  // traces only, see the exception above; last in its group, after the eight the law names
+  { code: 'nuts-unspecified', group: 'nuts', label: 'Tree nuts' },
   // the remaining 12 categories, which the law does not subdivide
   { code: 'celery', group: 'celery', label: 'Celery' },
   { code: 'crustaceans', group: 'crustaceans', label: 'Crustaceans' },
@@ -122,11 +132,36 @@ export function isAllergenCode(code: unknown): code is AllergenCode {
 // The canonical order matters beyond tidiness: two ingredients containing the same
 // things must produce the same list whatever order the boxes were ticked in, which
 // is what lets a label be compared with the one printed last month.
+//
+// ⚠️ TWO LISTS, TWO NORMALISERS. This one is for a «contains» list and drops the traces-only code; `normalizeMayContain`
+// (below) is for a «may contain» list and keeps it. A caller holding traces must call that one: this one would silently
+// drop the family warning again.
 export function normalizeAllergens(raw: unknown): AllergenCode[] {
+  return canonicalCodes(raw).filter(code => !TRACES_ONLY.has(code));
+}
+
+function canonicalCodes(raw: unknown): AllergenCode[] {
   if (!Array.isArray(raw)) return [];
   const items: unknown[] = raw;
   const wanted = new Set(items.map(value => String(value == null ? '' : value).trim()));
   return ALLERGEN_CODES.filter(code => wanted.has(code));
+}
+
+// The codes that may only ever sit in a «may contain» list (the exception at ALLERGENS).
+const TRACES_ONLY: ReadonlySet<unknown> = new Set(['nuts-unspecified']);
+
+export function isTracesOnly(code: unknown): boolean {
+  return TRACES_ONLY.has(code);
+}
+
+// The two lists of ONE stored ingredient, normalised together.
+// ⚠️ A TRACES-ONLY CODE FOUND IN `allergens` (a hand edit, a script) IS MOVED TO `mayContain`, NOT DROPPED: the person or script that wrote it
+// meant a warning, and silently losing it is the dangerous direction. Everything else reads exactly as normalizeAllergens /
+// normalizeMayContain read it. Every place that reads a stored document's two lists asks this, never the two functions separately.
+export function normalizeStoredLists(allergens: unknown, mayContain: unknown): { allergens: AllergenCode[]; mayContain: AllergenCode[] } {
+  const movedTraces = canonicalCodes(allergens).filter(code => TRACES_ONLY.has(code));
+  const may: unknown[] = [...(Array.isArray(mayContain) ? mayContain as unknown[] : []), ...movedTraces];
+  return { allergens: normalizeAllergens(allergens), mayContain: canonicalCodes(may) };
 }
 
 // ── What state is this ingredient's allergen information in? ─────────────────
@@ -175,7 +210,7 @@ export function isDeclared(ingredient: unknown): boolean {
 // kitchen — the same bench, the same mixer, flour in the air — is not in this
 // data and cannot be. That judgement is the owner's, and the screens say so.
 export function normalizeMayContain(raw: unknown): AllergenCode[] {
-  return normalizeAllergens(raw);
+  return canonicalCodes(raw);
 }
 
 // ── Nutrition, per 100 g ─────────────────────────────────────────────────────
@@ -274,8 +309,7 @@ export interface AllergenFieldsInput {
 export function buildAllergenFields(
   { allergens, mayContain, checkedAt: stamp, nutrition, packIngredients }: AllergenFieldsInput,
 ): AllergenFields {
-  const clean = normalizeAllergens(allergens);
-  const may = normalizeMayContain(mayContain);
+  const { allergens: clean, mayContain: may } = normalizeStoredLists(allergens, mayContain);
   return {
     allergens: clean,
     // "May contain" for something the ingredient already CONTAINS is noise on a

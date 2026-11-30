@@ -682,7 +682,9 @@ describe('allergen-model: odd inputs', () => {
   const m = allergenModel;
   const l = legacyAllergenModel;
 
-  const ALL_CODES = [...m.ALLERGEN_CODES];
+  // ⚠️ THE ROLLBACK COPY'S 26 CODES: Mise 2 has a 27th, the traces-only «Tree nuts» (30 Nov 2026), which the original cannot answer; the port's own
+  // specs pin it (allergen-model.spec.ts).
+  const ALL_CODES = [...l.ALLERGEN_CODES];
   const CODES = [...ODD, ...ALL_CODES, ' milk', 'MILK', 'gluten', 'nuts', 'unicorn', 'toString', '__proto__', 5];
   agree('allergenLabel', m.allergenLabel, l.allergenLabel, product(CODES));
   agree('isAllergenCode', m.isAllergenCode, l.isAllergenCode, product(CODES));
@@ -3770,8 +3772,9 @@ describe('allergen-match: odd inputs', () => {
   const l = legacyAllergenMatch;
 
   const TEXTS: readonly unknown[] = [...ODD, new String('latte'), 'latte', 'LATTE di MANDORLA', '   ', 'èàò ̀́', 'àèì',
-    'Farina di SEMOLA di GRANO duro, LATTE scremato in polvere, lecitina di SOIA. Può contenere tracce di FRUTTA A GUSCIO e SESAMO.',
-    'May contain traces of nuts. Può contenere nocciole. Tracce di latte', 'tracce di', 'may contain', ' may contain',
+    'Farina di SEMOLA di GRANO duro, LATTE scremato in polvere, lecitina di SOIA. Può contenere tracce di SESAMO e CEREALI CONTENENTI GLUTINE.',
+    // (the tree-nut family in a traces part is answered differently on purpose: allergen-match.spec.ts)
+    'May contain traces of peanuts. Può contenere nocciole. Tracce di latte', 'tracce di', 'may contain', ' may contain',
     'burro di arachidi, noccioline americane, albumina, lecitine, e322, gluten', 'cream of tartar, cremor tartaro, gluten free oats',
     '🥛 latte 🥛', 'a�b', 'latte uova', 'x'.repeat(3000), 'latte '.repeat(500), ' '.repeat(2000),
     { toString: () => 'latte' }, { toString(): string { throw new Error('boom'); } }, Symbol.iterator, 12345n];

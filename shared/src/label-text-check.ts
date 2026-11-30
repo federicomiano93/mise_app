@@ -73,8 +73,10 @@ export function runsOf(token: string): TextRun[] {
   return token.split(BOLD_SPLIT).filter(p => p !== '').map(p => ({ text: p, bold: BOLD_SET.has(p) }));
 }
 
-// The capitals that satisfy a declared allergen in the cross-check (all of them on the checked list, so every one is
-// printed bold). The walnut's family — pecan, Brazil, macadamia — is written «noci …» in Italian.
+// The capitals that satisfy a declared allergen in the cross-check. All of them are on the checked list, so every one is printed bold,
+// EXCEPT the tree-nut family phrase «FRUTTA A GUSCIO» (`nuts-unspecified`): it is NOT on the checked list (that list is the owner's script,
+// pinned by its golden file), so it is required in capitals but never bolded and never flagged in lower case. The walnut's family —
+// pecan, Brazil, macadamia — is written «noci …» in Italian.
 export const DECLARED_WORDS: Readonly<Record<AllergenCode, readonly string[]>> = Object.freeze({
   'gluten-wheat': ['GRANO', 'FRUMENTO'],
   'gluten-rye': ['SEGALE'],
@@ -90,6 +92,8 @@ export const DECLARED_WORDS: Readonly<Record<AllergenCode, readonly string[]>> =
   'nuts-brazil': ['NOCI'],
   'nuts-pistachio': ['PISTACCHI', 'PISTACCHIO'],
   'nuts-macadamia': ['NOCI'],
+  // traces only (allergen-model.ts): the family the supplier did not break down. Never in `declared`, only in `mayContain`.
+  'nuts-unspecified': ['FRUTTA A GUSCIO'],
   celery: ['SEDANO'],
   crustaceans: ['CROSTACEI'],
   eggs: ['UOVA', 'UOVO', 'ALBUME', 'TUORLO'],

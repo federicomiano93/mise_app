@@ -2556,6 +2556,8 @@ export const en = {
   'sup.alg.has': 'has',
   // orders.allergen.traces
   'sup.alg.traces': 'traces',
+  // The tree-nut family row (traces only): the supplier warns about the whole family without naming a nut.
+  'sup.alg.unspecified': 'Not specified',
   // orders.allergen.containsTip
   'sup.alg.containsTip': 'Contains {name}',
   // orders.allergen.tracesTip

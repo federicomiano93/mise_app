@@ -264,6 +264,11 @@ export const REMAPS: readonly Readonly<{ phrase: string; code: string }>[] = Obj
   Object.freeze({ phrase: 'noccioline americane', code: 'peanuts' }),
   Object.freeze({ phrase: 'noccioline', code: 'peanuts' }),
   Object.freeze({ phrase: 'monkey nut', code: 'peanuts' }),
+  // + 30 Nov 2026 (Mise 2 only): the plural and the two-word spelling are peanuts too. Without them «nuts» alone would read as the
+  // tree-nut FAMILY and put a tree-nut warning on a peanut pack.
+  Object.freeze({ phrase: 'monkey nuts', code: 'peanuts' }),
+  Object.freeze({ phrase: 'ground nut', code: 'peanuts' }),
+  Object.freeze({ phrase: 'ground nuts', code: 'peanuts' }),
   // ⚠️ THESE FOUR ARE WHY REMAPS EXISTS SEPARATELY FROM THE TRAPS. Each contains a
   // word that names the WRONG allergen — «burro», «latte» — and each names a REAL
   // one of its own. As a trap it would silence the pack; as an ordinary term the
@@ -318,6 +323,8 @@ export const AMBIGUOUS: readonly Readonly<{ phrase: string; kind: AmbiguousKind;
   // is raised, loudly, as the one question the supplier can answer.
   Object.freeze({ phrase: 'frutta a guscio', kind: 'category', could: [] }),
   Object.freeze({ phrase: 'frutta secca a guscio', kind: 'category', could: [] }),
+  // + 30 Nov 2026 (Mise 2 only): the plural, as in «altri frutti a guscio».
+  Object.freeze({ phrase: 'frutti a guscio', kind: 'category', could: [] }),
   Object.freeze({ phrase: 'tree nuts', kind: 'category', could: [] }),
   Object.freeze({ phrase: 'tree nut', kind: 'category', could: [] }),
   Object.freeze({ phrase: 'nuts', kind: 'category', could: [] }),

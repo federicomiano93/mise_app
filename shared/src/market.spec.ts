@@ -26,15 +26,19 @@
 
 import { describe, expect, test } from 'vitest';
 import * as ported from './market';
-import { ALLERGEN_CODES, ALLERGEN_GROUPS, NUTRIENT_KEYS, NUTRIENTS, allergenLabel } from './allergen-model';
+import { ALLERGEN_CODES as PORTED_CODES, ALLERGEN_GROUPS, NUTRIENT_KEYS, NUTRIENTS, allergenLabel } from './allergen-model';
 import * as legacyJs from '../../js/market.js';
 
 const legacy = legacyJs as unknown as typeof ported;
+
+// The rollback copy knows 26 codes; Mise 2 added the traces-only «Tree nuts» (30 Nov 2026), whose names the port's own tests pin below.
+const LEGACY_CODES = PORTED_CODES.filter(code => code !== 'nuts-unspecified');
 
 describe.each([
   ['shared/ (TypeScript)', ported],
   ['js/ (current app)', legacy],
 ] as const)('%s', (_name, m) => {
+  const ALLERGEN_CODES = m === ported ? PORTED_CODES : LEGACY_CODES;
   // ── The unknown country ────────────────────────────────────────────────────
 
   // ⚠️ THE MOST IMPORTANT TEST IN THIS FILE. Falling back to English is the
@@ -327,5 +331,25 @@ describe.each([
     for (const bad of [0, 1, '', 'GB', 'IT', true, false, NaN, [], ['GB'], () => 'GB']) {
       expect(m.countryOf(bad), String(bad)).toBe(null);
     }
+  });
+});
+
+// ⚠️ THE TRACES-ONLY FAMILY («Tree nuts», 30 Nov 2026) exists in Mise 2 only: the rollback copy has no such code, so these run on the port.
+describe('market: the tree-nut family code (Mise 2 only)', () => {
+  test('its food word follows the venue’s country, capitalised like its neighbours', () => {
+    expect(ported.allergenName('nuts-unspecified', 'it')).toBe('Frutta a guscio');
+    expect(ported.allergenName('nuts-unspecified', 'en')).toBe('Tree nuts');
+    expect(ported.allergenWordIt('nuts-unspecified')).toBe('Frutta a guscio');
+  });
+
+  test('the rollback copy has no word for it, which is why the port’s names are pinned here', () => {
+    expect(legacy.allergenWordIt('nuts-unspecified')).toBe('');
+  });
+
+  test('it is not one of the specific nuts the law names, so the law’s list never shows it', () => {
+    expect(ported.allergenGroupCodes('nuts', 'it')).toStrictEqual(legacy.allergenGroupCodes('nuts', 'it'));
+    expect(ported.allergenGroupCodes('nuts', 'en')).toStrictEqual(legacy.allergenGroupCodes('nuts', 'en'));
+    expect(ported.allergenGroupCodes('nuts', 'en')).not.toContain('Tree nuts');
+    expect(ported.allergenGroupName('nuts', 'it')).toBe('Frutta a guscio');
   });
 });

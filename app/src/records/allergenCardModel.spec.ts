@@ -437,3 +437,60 @@ describe('the technical-sheet reminder (step 1a)', () => {
     expect(out).toStrictEqual({ sheetStatus: 'verify' });
   });
 });
+
+// ── «TREE NUTS», THE SUPPLIER DOES NOT SAY WHICH (30 Nov 2026): the traces-only family on the card ──
+describe('⚠️ the tree-nut family: a trace the pack proposes, never a stamp, never «has»', () => {
+  const FAMILY = 'nuts-unspecified';
+  const PACK = 'Zucchero, cacao. Può contenere tracce di sesamo e FRUTTA A GUSCIO.';
+
+  test('the pack text ticks it under «traces» and stamps nothing', () => {
+    const item = unknownItem();
+    const w = type(allergenWorkingFrom(item, MONEY), PACK);
+    expect(w.may).toStrictEqual([FAMILY, 'sesame']);
+    expect(w.contains).toStrictEqual([]);
+    expect(w.checked).toBe(false);
+    expect(allergenPayload(w, item, 'ingredient', NOW, BOTH).allergensCheckedAt).toBe('');
+  });
+
+  test('the person’s «Controllato» then saves it in «may contain», stamped, and «contains» stays empty', () => {
+    const item = unknownItem();
+    const w = withChecked(type(allergenWorkingFrom(item, MONEY), PACK), true);
+    const payload = allergenPayload(w, item, 'ingredient', NOW, BOTH);
+    expect(payload.mayContain).toStrictEqual([FAMILY, 'sesame']);
+    expect(payload.allergens).toStrictEqual([]);
+    expect(payload.allergensCheckedAt).toBe(NOW);
+  });
+
+  test('a stored family trace opens ticked, and saving it unchanged writes nothing', () => {
+    const item = declared({ allergens: [], mayContain: [FAMILY], packIngredients: PACK });
+    const w = allergenWorkingFrom(item, MONEY);
+    expect(w.may).toStrictEqual([FAMILY]);
+    expect(allergenPayload(w, item, 'ingredient', NOW, BOTH)).toStrictEqual({});
+  });
+
+  test('⚠️ a family code found in the stored «contains» list opens ticked under «traces», not dropped, and saving it writes it there', () => {
+    const item = declared({ allergens: [FAMILY, 'milk'], mayContain: [], packIngredients: '' });
+    const w = allergenWorkingFrom(item, MONEY);
+    expect(w.contains).toStrictEqual(['milk']);
+    expect(w.may).toStrictEqual([FAMILY]);
+    expect(allergenPayload(w, item, 'ingredient', NOW, BOTH)).toStrictEqual({});
+  });
+
+  test('a person can untick it, and the box is theirs: the pack never re-ticks it', () => {
+    const item = unknownItem();
+    const proposed = type(allergenWorkingFrom(item, MONEY), PACK);
+    const unticked = tickByHand(proposed, FAMILY, 'may', false, RECENT_APP_TICK_MS + 1000);
+    expect(unticked.may).toStrictEqual(['sesame']);
+    expect(type(unticked, `${PACK} `).may).toStrictEqual(['sesame']);
+  });
+
+  test('the «has» column cannot hold it, even by hand', () => {
+    const w = tickByHand(allergenWorkingFrom(unknownItem(), MONEY), FAMILY, 'contains', true, 0);
+    expect(w.contains).toStrictEqual([]);
+  });
+
+  test('a specific nut named by hand beside it is kept beside it, not merged', () => {
+    const w = tickByHand(type(allergenWorkingFrom(unknownItem(), MONEY), PACK), 'nuts-almond', 'may', true, 0);
+    expect(w.may).toStrictEqual(['nuts-almond', FAMILY, 'sesame']);
+  });
+});

@@ -35,7 +35,7 @@ describe('allergen-terms: the port is the original, word for word', () => {
     expect(Object.keys(legacy).sort()).toStrictEqual(['AMBIGUOUS', 'NEGATIVE_PHRASES', 'REMAPS', 'TERMS', 'TRACES_MARKERS']);
   });
 
-  test.each(['NEGATIVE_PHRASES', 'REMAPS', 'AMBIGUOUS', 'TRACES_MARKERS'] as const)('%s deep-equals the original', (name) => {
+  test.each(['NEGATIVE_PHRASES', 'TRACES_MARKERS'] as const)('%s deep-equals the original', (name) => {
     expect(ported[name]).toStrictEqual(legacy[name]);
   });
 
@@ -46,6 +46,21 @@ describe('allergen-terms: the port is the original, word for word', () => {
       const theirs = legacy.TERMS[code]!;
       expect(withoutAdded(code, 'en', mine.en), `${code} en`).toStrictEqual(theirs.en);
       expect(withoutAdded(code, 'it', mine.it), `${code} it`).toStrictEqual(theirs.it);
+    }
+  });
+
+  // ⚠️ THE SECOND PLANNED DIFFERENCE (30 Nov 2026, the tree-nut family): the plural category word, and the peanut spellings that would
+  // otherwise read as the family. Exactly these, nothing else.
+  const ADDED_REMAPS = ['monkey nuts', 'ground nut', 'ground nuts'];
+  const ADDED_AMBIGUOUS = ['frutti a guscio'];
+
+  test('REMAPS and AMBIGUOUS are the original plus exactly the 30 Nov 2026 words, in the original’s order', () => {
+    expect(ported.REMAPS.filter(r => !ADDED_REMAPS.includes(r.phrase))).toStrictEqual(legacy.REMAPS);
+    expect(ported.AMBIGUOUS.filter(a => !ADDED_AMBIGUOUS.includes(a.phrase))).toStrictEqual(legacy.AMBIGUOUS);
+    expect(ported.REMAPS.filter(r => ADDED_REMAPS.includes(r.phrase))).toStrictEqual(ADDED_REMAPS.map(phrase => ({ phrase, code: 'peanuts' })));
+    expect(ported.AMBIGUOUS.filter(a => ADDED_AMBIGUOUS.includes(a.phrase))).toStrictEqual([{ phrase: 'frutti a guscio', kind: 'category', could: [] }]);
+    for (const phrase of [...ADDED_REMAPS, ...ADDED_AMBIGUOUS]) {
+      expect(JSON.stringify(legacy.REMAPS) + JSON.stringify(legacy.AMBIGUOUS), phrase).not.toContain(`"${phrase}"`);
     }
   });
 
@@ -75,10 +90,11 @@ describe('allergen-terms: the port is the original, word for word', () => {
 });
 
 describe('allergen-terms: coverage', () => {
-  test('all 26 allergen codes have words in BOTH languages in the port', () => {
+  test('all 26 allergen codes with a word have words in BOTH languages in the port (the traces-only 27th has none: the matcher finds it)', () => {
     // ⚠️ An English bakery buys Italian-labelled packs, so an English-only entry is a silent gap.
-    expect(ALLERGENS.length).toBe(26);
-    for (const { code } of ALLERGENS) {
+    // 26 with words, plus the traces-only 27th (`nuts-unspecified`, 30 Nov 2026) which has none: the matcher finds it, not a word.
+    expect(ALLERGENS.length).toBe(27);
+    for (const { code } of ALLERGENS.filter(a => a.code !== 'nuts-unspecified')) {
       const entry = ported.TERMS[code];
       expect(entry, code).toBeTruthy();
       expect(entry?.en.length, `${code} en`).toBeGreaterThan(0);

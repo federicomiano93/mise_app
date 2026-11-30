@@ -2351,6 +2351,7 @@ export const it: Messages = {
   'sup.alg.containsNone': 'non contiene nessuno dei 14',
   'sup.alg.has': 'ha',
   'sup.alg.traces': 'tracce',
+  'sup.alg.unspecified': 'Non specificata',
   'sup.alg.containsTip': 'Contiene {name}',
   'sup.alg.tracesTip': 'Può contenere tracce di {name}',
   'sup.alg.theRest': 'Il resto',

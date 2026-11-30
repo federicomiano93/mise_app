@@ -1,6 +1,6 @@
 import { RECENT_APP_TICK_MS, keepsAppTick, readPackIngredients, reconcileTicks, tickKey } from '@mise/shared/allergen-match';
 import {
-  NUTRIENT_KEYS, allergenState, buildAllergenFields, checkedAt, isDeclared, missingNutrients, normalizeAllergens,
+  NUTRIENT_KEYS, allergenState, buildAllergenFields, checkedAt, isDeclared, missingNutrients, normalizeAllergens, normalizeMayContain, normalizeStoredLists,
 } from '@mise/shared/allergen-model';
 import type { AllergenCode, AllergenFields, AllergenState, NutrientKey } from '@mise/shared/allergen-model';
 import { localNumber, typedDecimal } from '@mise/shared/currency';
@@ -72,9 +72,11 @@ export function allergenWorkingFrom(item: ItemLike | null, money: Money): Allerg
     const value = stored[key];
     nutrition[key] = value == null ? '' : localNumber(String(value), money, false);
   }
+  const lists = normalizeStoredLists(item?.allergens, item?.mayContain);
   return {
-    contains: normalizeAllergens(item?.allergens),
-    may: normalizeAllergens(item?.mayContain),
+    // ⚠️ A traces-only code found in the stored «contains» list is MOVED to «may», never dropped (normalizeStoredLists).
+    contains: lists.allergens,
+    may: lists.mayContain,
     // Pre-ticked when the item is already declared (C102).
     checked: isDeclared(item),
     packText: text(item?.packIngredients),
@@ -112,7 +114,8 @@ export function tickByHand(
   const { [key]: _gone, ...stillApp } = working.appTickedAt;
   return {
     ...working,
-    [column]: normalizeAllergens([...list]),
+    // The two columns have their own normaliser: only «may» keeps the traces-only family (allergen-model.ts).
+    [column]: column === 'may' ? normalizeMayContain([...list]) : normalizeAllergens([...list]),
     humanTouched: working.humanTouched.includes(key) ? working.humanTouched : [...working.humanTouched, key],
     appOwned: working.appOwned.filter(owned => owned !== key),
     appTickedAt: stillApp,
@@ -154,7 +157,7 @@ export function proposeFromPack(working: AllergenWorking, now: number): Allergen
   return {
     ...working,
     contains: normalizeAllergens(next.contains),
-    may: normalizeAllergens(next.may),
+    may: normalizeMayContain(next.may),
     appOwned: [...next.appOwned],
     appTickedAt,
     checked: voids ? false : working.checked,

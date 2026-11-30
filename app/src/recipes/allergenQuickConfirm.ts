@@ -1,5 +1,5 @@
 import { readPackIngredients } from '@mise/shared/allergen-match';
-import { checkedAt, normalizeAllergens } from '@mise/shared/allergen-model';
+import { checkedAt, normalizeMayContain } from '@mise/shared/allergen-model';
 import { isFood } from '@mise/shared/ingredient-kind';
 import type { AllergenCode } from '@mise/shared/allergen-model';
 import { linkOf } from '@mise/shared/catalogue-model';
@@ -43,9 +43,9 @@ export function quickOffer(ingredient: unknown): QuickOffer {
     ...(Array.isArray(stored.allergens) ? stored.allergens as unknown[] : []),
     ...(Array.isArray(stored.mayContain) ? stored.mayContain as unknown[] : []),
   ].filter(value => String(value ?? '').trim() !== '');
-  const ticked = normalizeAllergens(tickedRaw);
+  const ticked = normalizeMayContain(tickedRaw);
   const read = readPackIngredients(text);
-  const codes = normalizeAllergens([
+  const codes = normalizeMayContain([
     ...ticked, ...read.allergens, ...read.mayContain, ...read.questions.flatMap(question => question.could),
   ]);
   const words = read.questions.filter(question => question.could.length === 0).map(question => text.slice(question.from, question.to));

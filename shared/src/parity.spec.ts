@@ -409,6 +409,8 @@ const MISE2_ADDITIONS: Readonly<Record<string, readonly string[]>> = {
   'ingredient-kind': ['isFood', 'isOther', 'isResale'],
   // The web-push key per host (phone push registration): the current app reads js/firebase.js VAPID_PUBLIC_KEY.
   'firebase-target': ['PRODUCTION_VAPID_KEY', 'vapidKeyForHost'],
+  // The traces-only tree-nut family (30 Nov 2026): the question «is this code only ever a trace?».
+  'allergen-model': ['isTracesOnly', 'normalizeStoredLists'],
 };
 const MISE2_DIFFERENT_VALUES: Readonly<Record<string, readonly string[]>> = {
   'ingredient-kind': ['INGREDIENT_KINDS'],
@@ -416,7 +418,10 @@ const MISE2_DIFFERENT_VALUES: Readonly<Record<string, readonly string[]>> = {
   'invoice-zip/products': ['TYPE_ORDER'],
   // Pack words the list missed (formaggi, tuorli, farina tipo 00, E 220 …), added after the review of the one-tap «No allergens»
   // (30 Nov 2026). allergen-terms.spec.ts pins the port as the original PLUS EXACTLY those words.
-  'allergen-terms': ['TERMS'],
+  // + the plural «frutti a guscio» (AMBIGUOUS) and the peanut spellings «monkey nuts» / «ground nut(s)» (REMAPS), 30 Nov 2026: allergen-terms.spec.ts pins them.
+  'allergen-terms': ['TERMS', 'AMBIGUOUS', 'REMAPS'],
+  // The 27th code, `nuts-unspecified` («Tree nuts», traces only), 30 Nov 2026. allergen-model.spec.ts pins the port as the original PLUS exactly it.
+  'allergen-model': ['ALLERGENS', 'ALLERGEN_CODES'],
 };
 
 describe.each(PAIRS)('parity: %s', (_name, tsModule, jsModule) => {

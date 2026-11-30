@@ -242,6 +242,24 @@
   accent-color: var(--accent);
 }
 
+/* The traces-only row's «has» column: a dash where the box would be, the word invisible so the next column keeps its place. */
+.noBox {
+  cursor: default;
+}
+
+.dash {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  color: var(--ink-3);
+}
+
+.ghost {
+  visibility: hidden;
+}
+
 .checked {
   display: flex;
   align-items: center;

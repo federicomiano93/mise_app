@@ -3,7 +3,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject, ReactNode, 
 import { ChevronDown } from 'lucide-react';
 import { readPackIngredients } from '@mise/shared/allergen-match';
 import type { PackReading } from '@mise/shared/allergen-match';
-import { ALLERGENS, ALLERGEN_GROUPS, NUTRIENTS } from '@mise/shared/allergen-model';
+import { ALLERGENS, ALLERGEN_GROUPS, NUTRIENTS, isTracesOnly } from '@mise/shared/allergen-model';
 import type { AllergenCode, NutrientKey } from '@mise/shared/allergen-model';
 import type { SheetStatus } from '@mise/shared/sheet-status';
 import { allergenGroupName, allergenName, nutrientName, outputLanguage } from '@mise/shared/market';
@@ -298,7 +298,12 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
   const hasPack = working.packText.trim().length > 0;
 
   function tickRow(code: AllergenCode) {
+    // ⚠️ THE TRACES-ONLY FAMILY ROW (allergen-model.ts): its row says «Not specified», a word somebody reads on the card, so `t()`;
+    // its tips and the printed label name it with the food word of the venue's country. It has NO «has» box (a dash holds the
+    // column, so «traces» lines up with the rows above): what an ingredient CONTAINS must name the nut.
+    const tracesOnly = isTracesOnly(code);
     const name = allergenName(code, lang);
+    const shownName = tracesOnly ? t('sup.alg.unspecified') : name;
     const nameId = id(`alg-${code}`);
     const columns: ReadonlyArray<{ column: Column; word: string; tip: string }> = [
       { column: 'contains', word: t('sup.alg.has'), tip: t('sup.alg.containsTip', { name }) },
@@ -306,8 +311,17 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
     ];
     return (
       <div key={code} className={styles.row}>
-        <span id={nameId} className={styles.name}>{name}</span>
+        <span id={nameId} className={styles.name}>{shownName}</span>
         {columns.map(({ column, word, tip }) => {
+          if (tracesOnly && column === 'contains') {
+            // Not focusable and hidden from assistive technology; the invisible word keeps the column as wide as its neighbours'.
+            return (
+              <span key={column} className={`${styles.tick} ${styles.noBox}`} aria-hidden="true">
+                <span className={styles.dash}>–</span>
+                <span className={styles.ghost}>{word}</span>
+              </span>
+            );
+          }
           const wordId = id(`alg-${code}-${column}`);
           return (
             <label key={column} className={styles.tick} title={tip}>

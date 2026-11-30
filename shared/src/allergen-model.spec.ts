@@ -283,3 +283,69 @@ describe.each([
     expect(m.checkedAt(null)).toBe('');
   });
 });
+
+// ── «TREE NUTS», THE SUPPLIER DOES NOT SAY WHICH (30 Nov 2026) — Mise 2 only ──
+// A TRACES-ONLY code: a «may contain» list keeps it, a «contains» list never holds it, and it never replaces or merges with a
+// specific nut. The rollback copy has no such code, so the first test pins the ONE difference exactly.
+describe('allergen-model: the traces-only tree-nut family', () => {
+  const FAMILY = 'nuts-unspecified';
+
+  test('Mise 2 has the original’s 26 codes, in the original’s order, plus this one LAST in its group', () => {
+    expect(ported.ALLERGEN_CODES.filter(code => code !== FAMILY)).toStrictEqual([...legacy.ALLERGEN_CODES]);
+    expect(ported.ALLERGENS.filter(a => a.code !== FAMILY)).toStrictEqual([...legacy.ALLERGENS]);
+    const nuts = ported.ALLERGENS.filter(a => a.group === 'nuts');
+    expect(nuts[nuts.length - 1]).toStrictEqual({ code: FAMILY, group: 'nuts', label: 'Tree nuts' });
+    expect([...ported.ALLERGEN_GROUPS]).toStrictEqual([...legacy.ALLERGEN_GROUPS]);
+  });
+
+  test('the family is a real code, and a bare «nuts» still is not', () => {
+    expect(ported.isAllergenCode(FAMILY)).toBe(true);
+    expect(ported.allergenLabel(FAMILY)).toBe('Tree nuts');
+    expect(ported.isAllergenCode('nuts')).toBe(false);
+    expect(ported.isTracesOnly(FAMILY)).toBe(true);
+    for (const code of legacy.ALLERGEN_CODES) expect(ported.isTracesOnly(code), code).toBe(false);
+    for (const odd of [null, undefined, 5, {}, '', 'unicorn']) expect(ported.isTracesOnly(odd)).toBe(false);
+  });
+
+  test('⚠️ a «contains» list NEVER holds it; a «may contain» list keeps it, in the canonical order', () => {
+    expect(ported.normalizeAllergens([FAMILY, 'milk'])).toStrictEqual(['milk']);
+    expect(ported.normalizeAllergens([FAMILY])).toStrictEqual([]);
+    expect(ported.normalizeMayContain([FAMILY, 'milk', 'nuts-almond'])).toStrictEqual(['nuts-almond', FAMILY, 'milk']);
+    expect(ported.normalizeMayContain([' nuts-unspecified '])).toStrictEqual([FAMILY]);
+  });
+
+  test('every other list reads exactly as the original reads it', () => {
+    const lists = [['milk', 'eggs'], ['nuts-hazelnut', 'nuts-almond'], [...legacy.ALLERGEN_CODES], ['unicorn', 'milk'], [], null, 'milk'];
+    for (const list of lists) {
+      expect(ported.normalizeAllergens(list)).toStrictEqual(legacy.normalizeAllergens(list));
+      expect(ported.normalizeMayContain(list)).toStrictEqual(legacy.normalizeMayContain(list));
+    }
+  });
+
+  test('a specific nut is never replaced or merged by the family: both are kept, side by side', () => {
+    const built = ported.buildAllergenFields({ allergens: ['nuts-hazelnut'], mayContain: ['nuts-almond', FAMILY], checkedAt: 'x' });
+    expect(built.allergens).toStrictEqual(['nuts-hazelnut']);
+    expect(built.mayContain).toStrictEqual(['nuts-almond', FAMILY]);
+  });
+
+  test('⚠️ saved as «contains», the family is dropped; saved as «may contain», it is kept', () => {
+    const built = ported.buildAllergenFields({ allergens: [FAMILY, 'milk'], mayContain: [FAMILY], checkedAt: '2026-11-30' });
+    expect(built.allergens).toStrictEqual(['milk']);
+    expect(built.mayContain).toStrictEqual([FAMILY]);
+  });
+
+  test('⚠️ a family code found in a STORED «contains» list is moved to «may contain», never dropped', () => {
+    expect(ported.normalizeStoredLists([FAMILY, 'milk'], ['sesame'])).toStrictEqual({ allergens: ['milk'], mayContain: [FAMILY, 'sesame'] });
+    expect(ported.normalizeStoredLists([FAMILY], undefined)).toStrictEqual({ allergens: [], mayContain: [FAMILY] });
+    expect(ported.normalizeStoredLists('junk', null)).toStrictEqual({ allergens: [], mayContain: [] });
+    const built = ported.buildAllergenFields({ allergens: [FAMILY, 'milk'], mayContain: [], checkedAt: '2026-11-30' });
+    expect(built.allergens).toStrictEqual(['milk']);
+    expect(built.mayContain).toStrictEqual([FAMILY]);
+  });
+
+  test('three states unchanged: the family alone in «may contain» of a checked ingredient is «none», and a stamp is still needed', () => {
+    expect(ported.allergenState({ allergens: [], mayContain: [FAMILY], allergensCheckedAt: '2026-11-30' })).toBe('none');
+    expect(ported.allergenState({ allergens: [FAMILY], allergensCheckedAt: '2026-11-30' }), 'it can never be what an ingredient CONTAINS').toBe('none');
+    expect(ported.allergenState({ allergens: [], mayContain: [FAMILY] })).toBe('unknown');
+  });
+});
