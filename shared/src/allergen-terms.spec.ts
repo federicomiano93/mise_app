@@ -75,10 +75,11 @@ describe('allergen-terms: the port is the original, word for word', () => {
 });
 
 describe('allergen-terms: coverage', () => {
-  test('all 26 allergen codes have words in BOTH languages in the port', () => {
+  test('all 26 allergen codes with a word have words in BOTH languages in the port (the traces-only 27th has none: the matcher finds it)', () => {
     // ⚠️ An English bakery buys Italian-labelled packs, so an English-only entry is a silent gap.
-    expect(ALLERGENS.length).toBe(26);
-    for (const { code } of ALLERGENS) {
+    // 26 with words, plus the traces-only 27th (`nuts-unspecified`, 30 Nov 2026) which has none: the matcher finds it, not a word.
+    expect(ALLERGENS.length).toBe(27);
+    for (const { code } of ALLERGENS.filter(a => a.code !== 'nuts-unspecified')) {
       const entry = ported.TERMS[code];
       expect(entry, code).toBeTruthy();
       expect(entry?.en.length, `${code} en`).toBeGreaterThan(0);

@@ -25,7 +25,7 @@
 // declare milk in a dairy-free chocolate.
 
 import { TERMS, NEGATIVE_PHRASES, REMAPS, AMBIGUOUS, TRACES_MARKERS } from './allergen-terms';
-import { normalizeAllergens } from './allergen-model';
+import { normalizeAllergens, normalizeMayContain } from './allergen-model';
 
 // ── Who put each tick there ──────────────────────────────────────────────────
 //
@@ -308,6 +308,10 @@ export function splitTraces(text: unknown): { composition: string; traces: strin
   return { composition: source.slice(0, at), traces: source.slice(at) };
 }
 
+// The words that name the whole tree-nut family without naming a nut (the 'category' entries of AMBIGUOUS). Local to this file on
+// purpose: allergen-terms.ts is pinned word for word to the rollback copy.
+const NUT_FAMILY_WORDS: ReadonlySet<string> = new Set(['frutta a guscio', 'frutta secca a guscio', 'tree nuts', 'tree nut', 'nuts', 'nut']);
+
 export interface PackMatch {
   code: string;
   phrase: string;
@@ -341,23 +345,40 @@ export function readPackIngredients(text: unknown): PackReading {
   const trace = scan(traceNorm.norm, traceNorm.map);
   const traceOffset = composition.length;
 
+  // ⚠️ THE FAMILY IN THE TRACES PART IS A TRACE, NOT A QUESTION (30 Nov 2026). «Può contenere tracce di FRUTTA A GUSCIO» is a
+  // precautionary statement that names no nut; it used to be raised as a question and ticked nothing, so the label dropped the
+  // warning. Now it pre-ticks `nuts-unspecified` in «may contain» (never in «contains»: the same words in the COMPOSITION stay
+  // the question). Unless the same traces part also NAMES a nut: then the specific nut is the answer and the question stays as it was.
+  const traceNamesANut = trace.hits.some(hit => hit.code.startsWith('nuts-'));
+  const traceHits = [...trace.hits];
+  const traceQuestions: typeof trace.questions = [];
+  for (const question of trace.questions) {
+    if (question.kind === 'category' && NUT_FAMILY_WORDS.has(question.phrase) && !traceNamesANut) {
+      traceHits.push({ code: 'nuts-unspecified', phrase: question.phrase, start: question.start, end: question.end, from: question.from, to: question.to });
+    } else {
+      traceQuestions.push(question);
+    }
+  }
+
   const allergens = normalizeAllergens(comp.hits.map(h => h.code));
   // ⚠️ A CODE ALREADY IN `allergens` IS NOT ALSO A TRACE. buildAllergenFields strips
   // it anyway; doing it here keeps the two proposals consistent with what will be
   // saved, so the screen never ticks a box that the save then drops.
-  const mayContain = normalizeAllergens(trace.hits.map(h => h.code))
+  const mayContain = normalizeMayContain(traceHits.map(h => h.code))
     .filter(code => !allergens.includes(code));
+
+
 
   return {
     allergens,
     mayContain,
     questions: [
       ...comp.questions,
-      ...trace.questions.map(q => ({ ...q, from: q.from + traceOffset, to: q.to + traceOffset })),
+      ...traceQuestions.map(q => ({ ...q, from: q.from + traceOffset, to: q.to + traceOffset })),
     ],
     matches: [
       ...comp.hits.map(h => ({ code: h.code, phrase: h.phrase, from: h.from, to: h.to, traces: false })),
-      ...trace.hits.map(h => ({
+      ...traceHits.map(h => ({
         code: h.code, phrase: h.phrase,
         from: h.from + traceOffset, to: h.to + traceOffset, traces: true,
       })),
@@ -365,8 +386,8 @@ export function readPackIngredients(text: unknown): PackReading {
     // ⚠️ EMPTY IS AN HONEST ANSWER AND MUST LOOK LIKE ONE. A pack whose words this
     // file does not know produces no ticks, and the screen has to say "I recognised
     // nothing here" rather than leaving a person to read that as "contains nothing".
-    recognisedAnything: comp.hits.length + trace.hits.length + comp.questions.length
-      + trace.questions.length > 0,
+    recognisedAnything: comp.hits.length + traceHits.length + comp.questions.length
+      + traceQuestions.length > 0,
     hasText: String(text == null ? '' : text).trim().length > 0,
   };
 }

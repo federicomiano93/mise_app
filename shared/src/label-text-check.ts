@@ -90,6 +90,8 @@ export const DECLARED_WORDS: Readonly<Record<AllergenCode, readonly string[]>> =
   'nuts-brazil': ['NOCI'],
   'nuts-pistachio': ['PISTACCHI', 'PISTACCHIO'],
   'nuts-macadamia': ['NOCI'],
+  // traces only (allergen-model.ts): the family the supplier did not break down. Never in `declared`, only in `mayContain`.
+  'nuts-unspecified': ['FRUTTA A GUSCIO'],
   celery: ['SEDANO'],
   crustaceans: ['CROSTACEI'],
   eggs: ['UOVA', 'UOVO', 'ALBUME', 'TUORLO'],

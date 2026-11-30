@@ -45,7 +45,7 @@ import type { MoneyLayout } from './currency';
 // fourteen are defined — their codes, their groups and their English names. This file adds a second COLUMN
 // beside that, never a second list: a copy of the fourteen would be the copy that quietly drifts, and the
 // thing it would disagree about is what is in somebody's food.
-import { ALLERGENS, allergenLabel } from './allergen-model';
+import { ALLERGENS, allergenLabel, isTracesOnly } from './allergen-model';
 
 export const COUNTRIES = Object.freeze(['GB', 'IT'] as const);
 
@@ -228,6 +228,8 @@ const ALLERGEN_IT = Object.freeze({
   'nuts-brazil': 'Noci del Brasile',
   'nuts-pistachio': 'Pistacchi',
   'nuts-macadamia': 'Noci macadamia',
+  // traces only (allergen-model.ts): a pack that warns about the whole family without naming the nut
+  'nuts-unspecified': 'Frutta a guscio',
   celery: 'Sedano',
   crustaceans: 'Crostacei',
   eggs: 'Uova',
@@ -308,7 +310,8 @@ export function allergenGroupName(group: unknown, lang: unknown): string {
   if (table[group as string] !== undefined) return table[group as string] as string;
   // Not a named collection: the group is one allergen, so it is named by its own
   // word — derived, so a code added to allergen-model.ts needs nothing here.
-  const codes = ALLERGENS.filter(a => a.group === group);
+  // The traces-only family is not one of the specific ones the law names (allergen-model.ts), so it is never listed here.
+  const codes = ALLERGENS.filter(a => a.group === group && !isTracesOnly(a.code));
   return codes.length === 1 ? allergenName(codes[0]?.code, lang) : '';
 }
 
@@ -316,7 +319,7 @@ export function allergenGroupName(group: unknown, lang: unknown): string {
 // the "the specific cereals and nuts" detail — empty for the twelve that have no
 // subdivision, so a caller can simply skip them.
 export function allergenGroupCodes(group: unknown, lang: unknown): string[] {
-  const codes = ALLERGENS.filter(a => a.group === group);
+  const codes = ALLERGENS.filter(a => a.group === group && !isTracesOnly(a.code));
   return codes.length > 1 ? codes.map(a => allergenName(a.code, lang)) : [];
 }
 

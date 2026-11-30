@@ -308,10 +308,10 @@ describe.each([
     expect(asked).toStrictEqual([]);
   });
 
-  test('all 26 codes have words in BOTH languages', () => {
+  test('all 26 codes have words in BOTH languages (Mise 2 has a 27th, traces-only: found by the matcher, not by a word)', () => {
     // ⚠️ An English bakery buys Italian-labelled packs, so an English-only entry is a silent gap.
-    expect(ALLERGEN_CODES.length).toBe(26);
-    const missing = ALLERGEN_CODES.filter(code => {
+    expect(ALLERGEN_CODES.length).toBe(m === portedMatch ? 27 : 26);
+    const missing = ALLERGEN_CODES.filter(code => code !== 'nuts-unspecified').filter(code => {
       const t = TERMS[code];
       return !t || !(t.en || []).length || !(t.it || []).length;
     });
@@ -336,7 +336,10 @@ describe.each([
 
   // ⚠️⚠️ A CATEGORY IS A WARNING THIS APP HAS NO BOX FOR, AND IT MUST NOT PASS IN SILENCE.
   test('⚠️⚠️ a whole-family word is raised, never ticked and never ignored', () => {
-    for (const word of ['frutta a guscio', 'tree nuts', 'cereali contenenti glutine']) {
+    // The tree-nut family is a TRACE in Mise 2 (nuts-unspecified, 30 Nov 2026, pinned at the end of this file); the rollback copy
+    // still asks. The cereal family is asked by both.
+    const words = m === portedMatch ? ['cereali contenenti glutine'] : ['frutta a guscio', 'tree nuts', 'cereali contenenti glutine'];
+    for (const word of words) {
       const out = read(`Zucchero. Può contenere tracce di ${word}.`);
       expect(out.allergens, `${word} must tick nothing`).toStrictEqual([]);
       expect(out.mayContain, `${word} must tick no trace either`).toStrictEqual([]);
@@ -562,5 +565,68 @@ describe.each([
     expect(m.keepsAppTick({ key, on: false, appOwned: owned, tickedAt: new Map(), now: 1001 })).toBe(false);
     expect(m.keepsAppTick({ key, on: false, appOwned: owned, tickedAt: at, now: 900 }), 'a clock that went backwards proves nothing').toBe(false);
     expect(m.keepsAppTick(), 'nothing given keeps nothing').toBe(false);
+  });
+});
+
+// ── «TREE NUTS», THE SUPPLIER DOES NOT SAY WHICH (30 Nov 2026) — Mise 2 only ──
+// A precautionary statement that names the whole family used to be a question that ticked nothing, so the label lost the warning.
+// In the TRACES part it now proposes `nuts-unspecified` in «may contain». The rollback copy still asks the question (pinned above).
+describe('shared/ allergen-match: the tree-nut family in the traces part', () => {
+  const read = (text: string) => portedMatch.readPackIngredients(text);
+
+  test.each(['frutta a guscio', 'FRUTTA SECCA A GUSCIO', 'tree nuts', 'tree nut', 'nuts'])('«%s» in the traces part proposes the family trace', (word) => {
+    const out = read(`Zucchero, sale. Può contenere tracce di sesamo e ${word}.`);
+    expect(out.mayContain).toStrictEqual(['nuts-unspecified', 'sesame']);
+    expect(out.allergens).toStrictEqual([]);
+    expect(out.questions, 'it is answered, not asked').toStrictEqual([]);
+    expect(out.matches.find(match => match.code === 'nuts-unspecified')).toMatchObject({ traces: true });
+  });
+
+  test('the match points at the words on the pack, so the screen can mark them', () => {
+    const text = 'Zucchero. Può contenere tracce di FRUTTA A GUSCIO.';
+    const match = read(text).matches.find(m => m.code === 'nuts-unspecified');
+    expect(text.slice(match?.from, match?.to)).toBe('FRUTTA A GUSCIO');
+  });
+
+  test('the same words in the COMPOSITION stay the question, and tick nothing', () => {
+    const out = read('Farina, frutta a guscio, zucchero.');
+    expect(out.allergens).toStrictEqual([]);
+    expect(out.mayContain).toStrictEqual([]);
+    expect(out.questions.map(q => q.phrase)).toStrictEqual(['frutta a guscio']);
+  });
+
+  test('a specific nut named in the same traces part is the answer: no family trace, the question stays', () => {
+    const out = read('Zucchero. Può contenere tracce di nocciole e frutta a guscio.');
+    expect(out.mayContain).toStrictEqual(['nuts-hazelnut']);
+    expect(out.questions.map(q => q.phrase)).toStrictEqual(['frutta a guscio']);
+  });
+
+  test('a nut named in the COMPOSITION does not stop the family trace', () => {
+    const out = read('Nocciole, zucchero. Può contenere tracce di frutta a guscio.');
+    expect(out.allergens).toStrictEqual(['nuts-hazelnut']);
+    expect(out.mayContain).toStrictEqual(['nuts-unspecified']);
+  });
+
+  test('the cereal family is still only a question, in traces too', () => {
+    const out = read('Zucchero. Può contenere tracce di cereali contenenti glutine.');
+    expect(out.mayContain).toStrictEqual([]);
+    expect(out.questions.map(q => q.phrase)).toStrictEqual(['cereali contenenti glutine']);
+  });
+
+  test('the family trace counts as something recognised', () => {
+    expect(read('Può contenere tracce di frutta a guscio').recognisedAnything).toBe(true);
+  });
+
+  test('reading never stamps anything: a reading has no stamp field at all', () => {
+    expect(Object.keys(read('Può contenere tracce di frutta a guscio')).sort()).toStrictEqual(
+      ['allergens', 'hasText', 'matches', 'mayContain', 'questions', 'recognisedAnything'],
+    );
+  });
+
+  test('the app owns the family tick it proposed, and takes it back when the words go', () => {
+    const proposed = portedMatch.reconcileTicks({ proposal: read('Può contenere tracce di frutta a guscio'), current: { contains: [], may: [] } });
+    expect(proposed.may).toStrictEqual(['nuts-unspecified']);
+    const gone = portedMatch.reconcileTicks({ proposal: read('Zucchero'), current: { contains: [], may: proposed.may }, appOwned: proposed.appOwned });
+    expect(gone.may).toStrictEqual([]);
   });
 });
