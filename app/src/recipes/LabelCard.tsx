@@ -83,9 +83,7 @@ export function LabelCard({ label, shows, ingredientsText }: { label: DraftLabel
               <p className={styles.yield}>{t('label.onFinishedWeight', { pct: label.nutrition.lossPct })}</p>
             ) : null}
           </>
-        ) : (
-          <p className={styles.missing}>{t('label.noNutrition')}</p>
-        )
+        ) : null
       ) : null}
     </div>
   );

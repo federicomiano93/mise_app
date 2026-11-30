@@ -567,12 +567,6 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
       {anyway.active && showing ? <IncompleteLine /> : null}
       {picture}
       {checkCard}
-      {showing ? (
-        <div className={styles.caveat}>
-          <p className={styles.caveatTitle}>{t('label.caveat.title')}</p>
-          <p className={styles.caveatText}>{t('label.caveat.body')}</p>
-        </div>
-      ) : null}
       {/* ⚠️ ALWAYS THERE WHILE THE LABEL IS SHOWN, EMPTY OR NOT, so a change of road is announced. */}
       {showing ? <div role="status">{printerSentence}</div> : null}
       {showing ? (
