@@ -1874,6 +1874,48 @@ async function configAndLogs() {
   check('recipes: the refused writes left the second recipe out of the book',
     !('inBook' in (bookEnd.fields ?? {})));
 
+  // ── Mise 2's hand-edited ingredient line (30 Nov 2026) ─────────────────────
+  //
+  // labelIngredientsOverride (≤ 2000) + labelIngredientsBasis (≤ 64): what a sold label
+  // declares, on the responsibility of whoever runs the place — so only they may write,
+  // change or remove it; an employee's save that leaves both as stored still passes.
+  const handLine = 'Farina di GRANO tenero tipo 0, acqua, sale';
+  await expectAllowed('recipes: the owner saves a hand-edited ingredient line', () =>
+    mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsOverride: handLine, labelIngredientsBasis: '9e3779b9' }));
+  await expectAllowed('recipes: an employee saves the recipe with the line untouched', () =>
+    mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', name: 'Biscotto di prova 2', ingredients: [] }, asAccount(SAM)));
+  await expectAllowed('recipes: …and with the line carried as stored', () =>
+    mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsOverride: handLine, labelIngredientsBasis: '9e3779b9' },
+      asAccount(SAM)));
+  await expectDenied('recipes: an employee cannot change the hand-edited line',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsOverride: 'Farina, acqua' }, asAccount(SAM)));
+  await expectDenied('recipes: …nor its fingerprint',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsBasis: '00000000' }, asAccount(SAM)));
+  await expectDenied('recipes: …nor remove it',
+    () => clearWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main' }, ['labelIngredientsOverride', 'labelIngredientsBasis'],
+      asAccount(SAM)));
+  await expectDenied('recipes: an employee cannot create a recipe with a hand-edited line',
+    () => wholeWrite(`${A}/recipes/R_HAND_NEW`, { bakery: 'main', name: 'Pane di prova', ingredients: [], labelIngredientsOverride: 'x' },
+      asAccount(SAM)));
+  await expectAllowed('recipes: the manager keeps the text with a new fingerprint', () =>
+    mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsBasis: 'a1b2c3d4' }, asAccount(MAYA)));
+  await expectDenied('recipes: a runaway hand-edited line',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsOverride: 'x'.repeat(2001) }));
+  await expectAllowed('recipes: …but 2000 characters is fine', () =>
+    mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsOverride: 'x'.repeat(2000) }));
+  await expectDenied('recipes: a fingerprint longer than 64',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsBasis: 'f'.repeat(65) }));
+  await expectDenied('recipes: a hand-edited line that is not text',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsOverride: 12 }));
+  await expectDenied('recipes: a member of another venue cannot write the line',
+    () => mergeWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main', labelIngredientsOverride: handLine }, asAccount(BOB)));
+  await expectAllowed('recipes: the manager rebuilds from the recipe (both removed)', () =>
+    clearWrite(`${A}/recipes/R_BOOK2`, { bakery: 'main' }, ['labelIngredientsOverride', 'labelIngredientsBasis'], asAccount(MAYA)));
+  const handEnd = await fetch(`${FS}/${A}/recipes/R_BOOK2`, { headers: asUser() }).then(r => r.json());
+  check('recipes: the rebuilt recipe holds neither field and keeps its name',
+    !('labelIngredientsOverride' in (handEnd.fields ?? {})) && !('labelIngredientsBasis' in (handEnd.fields ?? {}))
+      && handEnd.fields?.name?.stringValue === 'Biscotto di prova 2');
+
   await expectAllowed('labels: the venue\'s list of recipe categories', () =>
     mergeWrite(`${A}/config/labels`, { bakery: 'main', recipeCategories: ['Natale', 'Estate', 'Pane'] }));
   await expectAllowed('labels: …and an empty one', () =>
@@ -4301,6 +4343,71 @@ async function feedbackNotes() {
 }
 
 
+// ── «Stampa comunque»: the record of an incomplete label printed anyway (30 Nov 2026) ──
+// Created by whoever runs the place, in their own name, at the server's clock; read by them;
+// never changed and never deleted by any client.
+async function labelOverrides() {
+  await wipe();
+  await seedAccess();
+  const L = 'locations/main';
+  const rec = { bakery: 'main', recipeId: 'R1', recipeName: 'Pane di prova', model: 'standard',
+    missing: 'Farina speciale; Burro', by: ALICE.uid };
+  const autoId = () => Array.from({ length: 20 }, () => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[Math.floor(Math.random() * 62)]).join('');
+  const commitUrl = `${FS.replace(/\/documents$/, '')}/documents:commit`;
+  // addDoc(…, { at: serverTimestamp() }) — a create carrying a REQUEST_TIME transform.
+  const create = (data, headers, { serverTime = true, id = autoId() } = {}) => fetch(commitUrl, {
+    method: 'POST', headers,
+    body: JSON.stringify({
+      writes: [{
+        update: { name: `projects/${PROJECT}/databases/(default)/documents/${L}/label-overrides/${id}`, fields: toFields(data) },
+        currentDocument: { exists: false },
+        ...(serverTime ? { updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] } : {}),
+      }],
+    }),
+  });
+
+  await expectAllowed('the owner records a label printed anyway', () => create(rec, asAccount(ALICE)));
+  await expectAllowed('…so does the manager', () => create({ ...rec, by: MAYA.uid, model: 'logo' }, asAccount(MAYA)));
+  await expectAllowed('…for the no-logo label too', () => create({ ...rec, model: 'nologo' }, asAccount(ALICE)));
+  await expectAllowed('nothing listed as missing is still a record', () => create({ ...rec, missing: '' }, asAccount(ALICE)));
+  await expectAllowed('2000 characters of reasons is fine', () => create({ ...rec, missing: 'x'.repeat(2000) }, asAccount(ALICE)));
+  await expectDenied('an employee cannot record one (they may not print past the refusal)',
+    () => create({ ...rec, by: SAM.uid }, asAccount(SAM)));
+  await expectDenied('a record signed with somebody else\'s uid', () => create({ ...rec, by: MAYA.uid }, asAccount(ALICE)));
+  await expectDenied('a record with no time', () => create(rec, asAccount(ALICE), { serverTime: false }));
+  await expectDenied('a record dated by the phone, not the server', () => fetch(commitUrl, {
+    method: 'POST', headers: asAccount(ALICE),
+    body: JSON.stringify({ writes: [{
+      update: {
+        name: `projects/${PROJECT}/databases/(default)/documents/${L}/label-overrides/${autoId()}`,
+        fields: { ...toFields(rec), at: { timestampValue: '2026-11-30T03:00:00Z' } },
+      },
+      currentDocument: { exists: false },
+    }] }),
+  }));
+  await expectDenied('an unknown label model', () => create({ ...rec, model: 'haccp' }, asAccount(ALICE)));
+  await expectDenied('a runaway list of reasons', () => create({ ...rec, missing: 'x'.repeat(2001) }, asAccount(ALICE)));
+  await expectDenied('a runaway recipe name', () => create({ ...rec, recipeName: 'x'.repeat(201) }, asAccount(ALICE)));
+  await expectDenied('an empty recipe id', () => create({ ...rec, recipeId: '' }, asAccount(ALICE)));
+  await expectDenied('a recipe id longer than 128', () => create({ ...rec, recipeId: 'r'.repeat(129) }, asAccount(ALICE)));
+  const { missing, ...noMissing } = rec;
+  await expectDenied('a record missing one of the seven fields', () => create(noMissing, asAccount(ALICE)));
+  await expectDenied('a stray field nobody validated', () => create({ ...rec, email: 'x@example.test' }, asAccount(ALICE)));
+  await expectDenied('a record stamped for another venue', () => create({ ...rec, bakery: 'trattoria-x' }, asAccount(ALICE)));
+  await expectDenied('another venue\'s member cannot write here', () => create({ ...rec, by: BOB.uid }, asAccount(BOB)));
+  await expectDenied('signed out, nothing', () => create(rec, noAuth()));
+
+  await seedDoc(`${L}/label-overrides/O1`, { ...rec, at: '2026-11-30T03:00:00Z' });
+  await expectAllowed('the owner reads the records', () => fetch(`${FS}/${L}/label-overrides/O1`, { headers: asAccount(ALICE) }));
+  await expectAllowed('…and the manager lists them', () => fetch(`${FS}/${L}/label-overrides`, { headers: asAccount(MAYA) }));
+  await expectDenied('an employee cannot read them', () => fetch(`${FS}/${L}/label-overrides/O1`, { headers: asAccount(SAM) }));
+  await expectDenied('another venue\'s member cannot read them', () => fetch(`${FS}/${L}/label-overrides/O1`, { headers: asAccount(BOB) }));
+  await expectDenied('a record cannot be rewritten, not even by the owner',
+    () => mergeWrite(`${L}/label-overrides/O1`, { missing: '' }, asAccount(ALICE)));
+  await expectDenied('a record cannot be deleted from a phone', () => deleteWrite(`${L}/label-overrides/O1`, asAccount(ALICE)));
+}
+
+
 // ── «Da fare», the venue's to-do list (Mise 2, app/src/home/todosSource.ts) ─────
 // Every member, any role; the server's clock on createdAt and doneAt; expireAt only on a
 // ticked item, at most 32 days ahead (Firestore's TTL deletes by it).
@@ -5591,7 +5698,7 @@ async function priceList() {
 for (const scenario of [suppliers, ingredients, ingredientPrices, drafts, history, neighbours,
                         locationTree, isolation, configAndLogs, pastries, pastryLogs,
                         products, stocktake, staffCards, clientOrders, orderRequests, awayDays,
-                        pushNotifications, feedbackNotes, todos, bookings, bookingSettings, priceList, deviceCount, errorReports, usageStats,
+                        pushNotifications, feedbackNotes, labelOverrides, todos, bookings, bookingSettings, priceList, deviceCount, errorReports, usageStats,
                         roles, partialOwners, onboardingCollections]) {
   await scenario();
 }

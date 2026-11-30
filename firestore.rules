@@ -1827,6 +1827,36 @@ service cloud.firestore {
       // printing an allergen label is exactly who this exists for; gating it on
       // whoever runs the place would take the feature away from its own audience,
       // which is the mistake the catalogue's bottom bar already made once.
+      // ── «Stampa comunque»: who printed an incomplete label, and why (30 Nov 2026) ──
+      // The owner's ask: «voglio avere la possibilità di stampare le etichette anche se
+      // non sono complete … prendendomi la responsabilità». Only whoever runs the place
+      // may print past the allergen refusal, and every time they do the app writes ONE
+      // record here: which recipe, which label model, what was missing as the screen
+      // showed it, who, and the SERVER's time. It is an accountability record, so:
+      // created in your own name at the server's clock, never changed, never deleted
+      // by any client. Minimal data — the uid, never a name or an email. How long it is
+      // kept is the owner's decision (GDPR, P13), not settled yet.
+      match /label-overrides/{id} {
+        allow read: if canManage(lid, 'catalogue');
+        allow create: if canManage(lid, 'catalogue')
+          && stampedFor(lid)
+          && request.resource.data.keys().hasOnly(
+               ['bakery', 'recipeId', 'recipeName', 'model', 'missing', 'by', 'at'])
+          && request.resource.data.keys().hasAll(
+               ['bakery', 'recipeId', 'recipeName', 'model', 'missing', 'by', 'at'])
+          && request.resource.data.recipeId is string
+          && request.resource.data.recipeId.size() > 0
+          && request.resource.data.recipeId.size() <= 128
+          && request.resource.data.recipeName is string
+          && request.resource.data.recipeName.size() <= 200
+          && request.resource.data.model in ['standard', 'logo', 'nologo']
+          && request.resource.data.missing is string
+          && request.resource.data.missing.size() <= 2000
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+
       match /print-jobs/{id} {
         allow read: if canUse(lid, 'catalogue');
 
@@ -2593,7 +2623,15 @@ service cloud.firestore {
                                                    // product is in the counter's printable allergen book.
                                                    // Only `true` is stored; absent = not in the book.
                                                    // Optional both ways; the current app's merge keeps it.
-                                                   'inBook'])
+                                                   'inBook',
+                                                   // Mise 2's hand-edited ingredient line on the
+                                                   // STANDARD label (30 Nov 2026, the owner's ask: «poter
+                                                   // modificare a mano gli ingredienti prendendomi la
+                                                   // responsabilità»): the line as he wrote it, and a
+                                                   // fingerprint of the automatic line it replaced, so the
+                                                   // screen can say «the recipe changed after your edit».
+                                                   // Optional both ways; the current app's merge keeps them.
+                                                   'labelIngredientsOverride', 'labelIngredientsBasis'])
           && stampedFor(lid)
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
@@ -2648,6 +2686,14 @@ service cloud.firestore {
                   && request.resource.data.category.size() <= 100))
           && (!('archived' in request.resource.data)
               || request.resource.data.archived is bool)
+          // Bounded, not judged, like labelIngredientsText: the app runs the allergen
+          // check on it. The basis is a short hash (FNV-1a 32-bit as hex today).
+          && (!('labelIngredientsOverride' in request.resource.data)
+              || (request.resource.data.labelIngredientsOverride is string
+                  && request.resource.data.labelIngredientsOverride.size() <= 2000))
+          && (!('labelIngredientsBasis' in request.resource.data)
+              || (request.resource.data.labelIngredientsBasis is string
+                  && request.resource.data.labelIngredientsBasis.size() <= 64))
           && (!('haccpStorage' in request.resource.data)
               || (request.resource.data.haccpStorage is string
                   && request.resource.data.haccpStorage.size() <= 200))
@@ -2665,10 +2711,20 @@ service cloud.firestore {
           // on purpose: canManage is 3 reads, and it is called at most once (canUse 2 +
           // canManage 3 = 5 of the 10 allowed). The short-circuit keeps canManage's reads
           // off every ordinary save.
+          //
+          // ⚠️ THE HAND-EDITED INGREDIENT LINE TOO (30 Nov 2026): what a sold label
+          // declares, written on the owner's or manager's own responsibility — so
+          // writing, changing or removing it (or its fingerprint) is theirs, and an
+          // employee's save that leaves both as stored still passes. Same clause, so
+          // canManage is still called at most once.
           && ((request.resource.data.get('archived', false)
                  == (resource == null ? false : resource.data.get('archived', false))
                && request.resource.data.get('inBook', false)
-                 == (resource == null ? false : resource.data.get('inBook', false)))
+                 == (resource == null ? false : resource.data.get('inBook', false))
+               && request.resource.data.get('labelIngredientsOverride', null)
+                 == (resource == null ? null : resource.data.get('labelIngredientsOverride', null))
+               && request.resource.data.get('labelIngredientsBasis', null)
+                 == (resource == null ? null : resource.data.get('labelIngredientsBasis', null)))
               || canManage(lid, 'catalogue'));
         // The owner of the sales side, through Food cost: those three numbers and nothing
         // else of a recipe that already exists.
