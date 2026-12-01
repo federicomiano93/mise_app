@@ -138,6 +138,8 @@ const FOOD_CARRYING: readonly string[] = [
   'ingredientWords', // hands out the typed words one by one
   'CHECKED_WORDS', 'NOT_ALLERGENS', 'BOLD_WORDS', 'DECLARED_WORDS', // the Italian allergen words
   'checkLabelText', // returns the allergen words found in the text, and the code of the one it lacks
+  'capitaliseAllergenWords', // writes the typed text's allergen words in capitals
+  'namesAllergen', // looks for the allergen's capital words in the typed text
   'ingredientAt', // a piece of the typed ingredients
   'runsOf', // the typed words split into bold allergens and plain text
 ];

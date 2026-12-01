@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Printer, Send } from 'lucide-react';
+import { useNavigate } from 'react-router';
 import { normalizeShelfLifeDays } from '@mise/shared/catalogue-model';
 import { dateText, normalizeLabelProfile, resolveLabel, sizeIdFor, useByDate } from '@mise/shared/label-template-model';
 import type { ResolvedLabel } from '@mise/shared/label-template-model';
@@ -10,14 +11,19 @@ import { buildJob, printerPresence } from '@mise/shared/print-queue-model';
 import { roadsFor, whyNoRoad } from '@mise/shared/print-roads';
 import type { RoadContext } from '@mise/shared/print-roads';
 import { buildLabelAnyway, overrideIsStale, unnamedRows, storedOverrideOf, withIngredientsOverride } from '@mise/shared/label-override';
+import { composeIngredientLine } from '@mise/shared/label-pack-text';
+import type { PackGapReason } from '@mise/shared/label-pack-text';
 import { checkLabelText } from '@mise/shared/label-text-check';
 import { buildLabel, declarationText, ingredientLine, LABEL_SHOWS } from '@mise/shared/recipe-label-model';
 import type { DraftLabel, LabelShows, RecipeLabelTables } from '@mise/shared/recipe-label-model';
+import { ingredientCardAddress } from '@mise/shared/recipe-link';
 import { allergensOn } from '@mise/shared/venue-features';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
+import { visibleSectionIds } from '../session/visibility';
 import { announceAction } from '../telemetry/usage';
+import { Button } from '../ui/Button';
 import { copyToClipboard } from '../ui/clipboard';
 import { useSendSheet } from '../ui/SendSheet';
 import { useAllergenTables } from './allergenTables';
@@ -33,6 +39,7 @@ import { useLabelFontPreload } from './labelFontPreload';
 import { openPrintHost, closePrintHost } from './printHost';
 import { useRecipes, useRecipesStore } from './RecipesContext';
 import { useLabelShows } from './labelShows';
+import { TO_INGREDIENT_CARD } from './recipesNav';
 import { usePresenceClock } from './usePresenceClock';
 import { useSheetFit } from './useSheetFit';
 import { useStillWaiting } from './useStillWaiting';
@@ -44,6 +51,13 @@ const SHOW_KEYS: Readonly<Record<LabelShows, MessageKey>> = {
   allergens: 'label.shows.allergens',
   nutrition: 'label.shows.nutrition',
   both: 'label.shows.both',
+};
+
+// Why an ingredient could not be written from its pack text, in the interface's words (a KEY, resolved while drawing).
+const PACK_REASON_KEYS: Readonly<Record<PackGapReason, MessageKey>> = {
+  'no-pack': 'label.pack.noPack',
+  'no-name': 'label.pack.noName',
+  'no-allergen': 'label.pack.noAllergen',
 };
 
 // A resolved label that could be laid out (the other answer is «no paper», which is not «no screen»).
@@ -105,14 +119,18 @@ export type LabelBodyProps = {
   readonly editable?: boolean;
   readonly draft?: OverrideDraft | null;
   readonly onDraftChange?: (draft: OverrideDraft | null) => void;
+  // The door to an ingredient's card from a «no pack text» row. Absent on a recipe's own label: the screen goes there itself. A cake label
+  // (`source` given) has only the door its editor hands in (it parks the unsaved cake first), and none at all when it hands none.
+  readonly onOpenIngredient?: (ingredientId: string) => void;
 };
 
 // Nothing to tell: the default of a screen that does not care.
 const NO_CHANGE = (): void => undefined;
 
-export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, refusal, afterCard, editable = false, draft = null, onDraftChange = NO_CHANGE }: LabelBodyProps) {
+export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, refusal, afterCard, editable = false, draft = null, onDraftChange = NO_CHANGE, onOpenIngredient }: LabelBodyProps) {
   const { t } = useT();
-  const { location, locationId, user, canManage } = useSession();
+  const { location, locationId, user, canManage, role } = useSession();
+  const navigate = useNavigate();
   const store = useRecipesStore();
   const { recipes, ingredients, ingredientsLoaded: ownLoaded, labelConfig, labelConfigKnown, printAgents } = useRecipes();
   const ownTables = useAllergenTables(recipes, ingredients);
@@ -130,6 +148,13 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   useLabelFontPreload();
 
   const lang = outputLanguage(location);
+  // ⚠️ ONLY WHO MAY OPEN SUPPLIERS GETS A DOOR TO AN INGREDIENT'S CARD (the same question the rail and the allergen card ask).
+  const mayOpenSuppliers = visibleSectionIds(location, canManage, role).has('suppliers');
+  const goToIngredient = (id: string) => {
+    const address = ingredientCardAddress(id);
+    if (address !== null) void navigate(address, { state: TO_INGREDIENT_CARD });
+  };
+  const door = onOpenIngredient ?? (source === undefined && mayOpenSuppliers ? goToIngredient : undefined);
   const allergens = allergensOn(location);
   const printable = canPrintLabel(location) && lang !== null;
   const profile = useMemo(() => normalizeLabelProfile(labelConfig), [labelConfig]);
@@ -148,31 +173,50 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   const stored = useMemo(() => (editable && checkAvailable ? storedOverrideOf(recipe) : null), [editable, checkAvailable, recipe]);
   // The label whose allergens the typed line is held against, whether or not «Print anyway» has been chosen yet.
   const judged: DraftLabel | null = label.ok ? label : anywayLabel;
-  const check = useMemo(
-    () => (stored !== null && judged !== null && lang !== null
-      ? checkLabelText(stored.text, { lang, declared: judged.allergens, mayContain: judged.mayContain })
-      : null),
-    [stored, judged, lang],
+  // ⚠️ THE INGREDIENTS LINE IS COMPOSED FROM THE PACK TEXTS (30 Nov 2026, the owner's «opzione A»; shared/label-pack-text.ts): each ingredient
+  // prints the list he typed from its packaging, not its invoice-ish name. It is done only where the Italian text check exists — the one
+  // language the composer's capitals and the check read; elsewhere the line stays the names, exactly as before. An ingredient with no pack
+  // text, or several components with no name in front, is a GAP: the label is not complete until it is closed (or printed anyway).
+  const composeOn = checkAvailable;
+  const composedJudged = useMemo(
+    () => (composeOn && judged !== null ? composeIngredientLine(judged, tables) : null),
+    [composeOn, judged, tables],
   );
+  // ⚠️ A STORED HAND LINE GETS PAST THE PACK GAPS: what is printed is the person's own text (held against the recipe by its own check below),
+  // so an ingredient with no pack text has nothing to hold the label back for. The stale test still reads the composed line.
+  const packGaps = stored !== null ? [] : (composedJudged?.gaps ?? []);
+  const check = useMemo(() => {
+    if (judged === null || lang === null) return null;
+    if (stored !== null) return checkLabelText(stored.text, { lang, declared: judged.allergens, mayContain: judged.mayContain });
+    // ⚠️ `mayContain` IS EMPTY ON PURPOSE: the trace sentences are stripped from the composed list and the «May contain» line under it is built
+    // from the ticked codes, so demanding the traces inside the list would raise a false ERROR for every trace.
+    return composedJudged === null ? null : checkLabelText(composedJudged.line, { lang, declared: judged.allergens, mayContain: [] });
+  }, [stored, judged, lang, composedJudged]);
   const issueText = useIssueText();
   const errorTexts = check === null ? [] : check.errors.map(issueText);
+  const packReasons = packGaps.map(gap => `${gap.name} · ${t(PACK_REASON_KEYS[gap.reason])}`);
   // ⚠️ WHAT THE PERSON SAYS «Print» TO IS THE WHOLE OF IT: the top-level undeclared rows, the unnamed rows at any depth, and the check errors.
   // The signature adds why each top-level row is missing, so a sub-recipe deleted (a new reason) asks again.
   const nested = useMemo(() => (label.ok ? [] : (unnamedRows(recipe, tables, 1) ?? [])), [label, recipe, tables]);
   const gapLabels = label.ok ? [] : label.gaps.map(gap => gap.label);
-  const reasons = [...new Set([...gapLabels, ...nested, ...errorTexts])];
+  const reasons = [...new Set([...gapLabels, ...nested, ...packReasons, ...errorTexts])];
   // The allergens the label will name are part of it too: an ingredient INSIDE a sub-recipe that loses its check changes no gap and no
   // unnamed row, but it changes what «Contains» says — and that asks again.
-  const overrideSignature = JSON.stringify([label.ok ? [] : label.gaps.map(gap => [gap.label, gap.reason]), nested, errorTexts, anywayLabel === null,
+  const overrideSignature = JSON.stringify([label.ok ? [] : label.gaps.map(gap => [gap.label, gap.reason]), nested, packGaps.map(gap => [gap.id, gap.reason]), errorTexts, anywayLabel === null,
     anywayLabel === null ? null : [anywayLabel.allergens, anywayLabel.mayContain]]);
   const anyway = usePrintAnyway({ recipeId: (recipe as { id?: unknown } | null)?.id, recipeName: (recipe as { name?: unknown } | null)?.name, model: 'standard', reasons, signature: overrideSignature });
-  // What is drawn: the complete label, or — once chosen — the one built although it is not complete.
-  const shown: DraftLabel | null = label.ok ? label : (anyway.active ? anywayLabel : null);
+  // What is drawn: the complete label, or — once chosen — the one built although it is not complete. A label whose ingredients are all
+  // declared but one of which has no usable pack text is NOT complete either.
+  const shown: DraftLabel | null = label.ok && packGaps.length === 0 ? label : (anyway.active ? judged : null);
   // ⚠️ THE LABEL IS LAID OUT AND MEASURED BEFORE «Print anyway» IS CHOSEN (the preview of the blocked label is drawn out of sight): the
   // button is offered only when that label would really print — it fits the paper and a road to print it exists.
-  const candidate: DraftLabel | null = shown ?? (canManage ? anywayLabel : null);
-  const automaticLine = candidate === null ? '' : ingredientLine(candidate);
+  const candidate: DraftLabel | null = shown ?? (canManage ? judged : null);
+  // The composed line of the label that is drawn: `candidate` is `judged` or nothing, so the line worked out on `judged` is its line.
+  const composedLine = candidate === null || composedJudged === null ? '' : composedJudged.line;
+  const automaticLine = candidate === null ? '' : (composeOn ? composedLine : ingredientLine(candidate));
   const typedLine = stored !== null && candidate !== null ? stored.text : null;
+  // The ingredients line the paper, the card, the copy and the message say: the hand-written one, else the composed one, else (null) the names.
+  const printedLine = typedLine ?? (composeOn && candidate !== null ? composedLine : null);
   // ⚠️ ERRORS OF THE TYPED LINE STOP THE PRINTING, as on the image label, until «Print anyway» is chosen.
   const checkStops = check !== null && check.errors.length > 0 && !anyway.active;
   // ⚠️ A HAND-WRITTEN LINE THAT THE RECIPE HAS OUTGROWN IS HELD BACK FROM EVERYBODY WHO MAY NOT RESOLVE IT: a person who runs the place
@@ -198,9 +242,10 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   const laid: ResolvedLabel | null = useMemo(() => {
     if (candidate === null || refused || lang === null || !labelConfigKnown || !allergens || !printable) return null;
     const resolved = resolveLabel(candidate, profile, { netWeightG, dateText: dateLine }, lang);
-    // The hand-written line takes the place of the automatic ingredients block on the paper and in the printer's code.
-    return resolved.ok && typedLine !== null ? withIngredientsOverride(resolved, typedLine) : resolved;
-  }, [candidate, typedLine, refused, lang, labelConfigKnown, allergens, printable, profile, netWeightG, dateLine]);
+    // The hand-written line, else the line composed from the pack texts, takes the place of the automatic ingredients block on the paper
+    // and in the printer's code (the same plain text + bold runs path: the printer's code reads `text`).
+    return resolved.ok && printedLine !== null ? withIngredientsOverride(resolved, printedLine) : resolved;
+  }, [candidate, printedLine, refused, lang, labelConfigKnown, allergens, printable, profile, netWeightG, dateLine]);
   const sheet: Laid | null = laid !== null && laid.ok ? laid : null;
   // Everything the fit depends on, as one string: the measurement is taken again when it changes, not on every draw.
   // «Is it the real preview or the one out of sight» is part of it: the node that is measured changes with that.
@@ -236,10 +281,11 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     if (note !== null) setNote(null);
   }
 
-  // ⚠️ The copied and sent text says what the paper says: with a hand-written line, that line stands where the ingredients were.
+  // ⚠️ The copied and sent text says what the paper says: with a hand-written line, or the line composed from the pack texts, that line
+  // stands where the ingredients were.
   const copyText = (): string => {
     if (shown === null || lang === null) return '';
-    const said = typedLine === null ? shown : { ...shown, ingredients: [{ id: 'by-hand', name: typedLine, grams: 0, allergens: [], emphasise: false }] };
+    const said = printedLine === null ? shown : { ...shown, ingredients: [{ id: 'by-hand', name: printedLine, grams: 0, allergens: [], emphasise: false }] };
     return declarationText(said, lang);
   };
 
@@ -365,15 +411,36 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   } else if (shown === null) {
     // `label` is not ok here (shown is the label whenever it is). ⚠️ ONLY THE UNDECLARED INGREDIENTS CAN BE PRINTED ANYWAY, and only
     // by a person who runs the place: «no ingredients with a weight» (anywayLabel is null then) never is.
-    const sentence = !label.ok && (label.reason === 'no-ingredients' || label.gaps.length === 0)
+    // A label that is `ok` but is held here has only pack-text gaps: the «not declared» sentence would be untrue.
+    const sentence = label.ok ? null : (label.reason === 'no-ingredients' || label.gaps.length === 0)
       ? t('label.blocked.noWeights')
       // Not declared with no row to name is a recipe with no rows at all: say that, not «0 ingredients…».
-      : t('label.blocked.notDeclared', { n: label.ok ? 0 : label.gaps.length });
+      : t('label.blocked.notDeclared', { n: label.gaps.length });
     content = (
       <div className={styles.blocked}>
-        <p className={styles.blockedTitle}>{t('label.blocked')}</p>
-        <p className={styles.blockedText}>{sentence}</p>
-        {anywayLabel !== null && anyway.may && wouldPrint ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
+        {/* Only pack gaps: one title, the approved mockup's «Etichetta non completa», not two in a row. */}
+        <p className={styles.blockedTitle}>{t(sentence === null ? 'label.incomplete' : 'label.blocked')}</p>
+        {sentence === null ? null : <p className={styles.blockedText}>{sentence}</p>}
+        {packGaps.length === 0 ? null : (
+          <div className={styles.packGaps}>
+            {sentence === null ? null : <p className={styles.packGapsTitle}>{t('label.incomplete')}</p>}
+            <ul className={styles.packGapList}>
+              {packGaps.map(gap => (
+                <li key={gap.id} className={styles.packGap}>
+                  <span className={styles.packGapWords}>
+                    <span className={styles.packGapName}>{gap.name}</span>
+                    {' · '}
+                    <span className={styles.packGapReason}>{t(PACK_REASON_KEYS[gap.reason])}</span>
+                  </span>
+                  {door !== undefined ? (
+                    <Button aria-label={t('cat.alg.openFor', { name: gap.name })} onPress={() => { door(gap.id); }}>{t('cat.alg.open')}</Button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {judged !== null && anyway.may && wouldPrint ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
       </div>
     );
     // ⚠️ OUT OF SIGHT, NOT OUT OF LAYOUT: the label that could be printed anyway is drawn here only so the browser can measure it.
@@ -450,7 +517,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
             staleId={staleId}
           />
         ) : null}
-        <LabelCard label={shown} shows={shows} {...(typedLine === null ? {} : { ingredientsText: typedLine })} />
+        <LabelCard label={shown} shows={shows} {...(printedLine === null ? {} : { ingredientsText: printedLine })} />
         {check !== null ? (
           <LabelCheckCard
             id={checkId}

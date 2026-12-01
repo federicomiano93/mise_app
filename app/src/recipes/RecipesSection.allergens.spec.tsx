@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import { buildLabel, declarationText } from '@mise/shared/recipe-label-model';
 import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { LOAD, renderRecipes } from '../testing/renderRecipes';
@@ -339,6 +339,32 @@ describe('the language of the food and the language of the screen', () => {
     expect(text).toContain('Ingredienti:');
     expect(text).toContain('Contiene: Grano, Latte');
     expect(text).not.toContain('Ingredients:');
+  });
+
+  it('⚠️ sends the ingredients as the line composed from the pack texts for an Italian venue (30 Nov 2026), the names elsewhere', async () => {
+    const withPacks = [
+      { ...FLOUR, packIngredients: 'Preparato per colomba (farina di grano tenero, zucchero). Può contenere tracce di SOIA.' },
+      { ...MILK, packIngredients: 'latte' },
+      { ...SALT, packIngredients: 'sale' },
+    ];
+    const popup = vi.spyOn(window, 'open').mockImplementation(() => null);
+    const sent = async (location: Record<string, unknown>) => {
+      const { user } = await open([CAKE], withPacks, 'cake', { location, lang: 'en' });
+      await user.click(await within(await screen.findByRole('main')).findByRole('button', { name: 'Send' }));
+      await user.click(await screen.findByRole('button', { name: /WhatsApp/ }));
+      const url = String(popup.mock.calls.at(-1)?.[0]);
+      cleanup();
+      return decodeURIComponent(url.slice('https://wa.me/?text='.length));
+    };
+    // An ingredient with no pack text: the composition has a gap, so what is sent is the names, exactly as before.
+    const gapped = [withPacks[0]!, withPacks[1]!, { ...SALT }];
+    const { user: gappedUser } = await open([CAKE], gapped, 'cake', { location: IT, lang: 'en' });
+    await gappedUser.click(await within(await screen.findByRole('main')).findByRole('button', { name: 'Send' }));
+    await gappedUser.click(await screen.findByRole('button', { name: /WhatsApp/ }));
+    expect(decodeURIComponent(String(popup.mock.calls.at(-1)?.[0]).slice('https://wa.me/?text='.length))).toContain('Ingredienti: FLOUR, MILK, salt.');
+    cleanup();
+    expect(await sent(IT)).toContain('Ingredienti: Preparato per colomba (farina di GRANO tenero, zucchero), LATTE, sale.');
+    expect(await sent(GB)).toContain('Ingredients: FLOUR, MILK, salt.');
   });
 });
 

@@ -93,6 +93,43 @@
   line-height: 1.45;
 }
 
+/* The ingredients that have no usable pack text, inside the refusal: the name, why, and the door to its card. */
+.packGaps {
+  margin-top: var(--s3);
+}
+
+.packGapsTitle {
+  margin: 0;
+  font-weight: 700;
+}
+
+.packGapList {
+  margin: var(--s2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.packGap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: var(--hit);
+}
+
+.packGapWords {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.packGapName {
+  font-weight: 600;
+}
+
+.packGapReason {
+  font-size: var(--fs-sm);
+}
+
 .checking {
   margin: 0;
   color: var(--ink-2);

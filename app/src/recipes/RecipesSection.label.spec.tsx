@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { labelWord } from '@mise/shared/market';
+import { composeIngredientLine } from '@mise/shared/label-pack-text';
 import { buildLabel, declarationText } from '@mise/shared/recipe-label-model';
 import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { LOAD, renderRecipes, split } from '../testing/renderRecipes';
@@ -35,9 +36,10 @@ const ingredient = (id: string, fields: Record<string, unknown> = {}): StoredDoc
 const declared = (id: string, allergens: string[], extra: Record<string, unknown> = {}): StoredDoc =>
   ingredient(id, { allergens, allergensCheckedAt: STAMP, nutrition: NUTRITION, ...extra });
 
-const FLOUR = declared('flour', ['gluten-wheat']);
-const MILK = declared('milk', ['milk'], { mayContain: ['nuts-hazelnut'] });
-const SALT = declared('salt', []);
+// ⚠️ The pack texts: an Italian venue's label is written from them (30 Nov 2026), so these three have one.
+const FLOUR = declared('flour', ['gluten-wheat'], { packIngredients: 'farina di grano' });
+const MILK = declared('milk', ['milk'], { mayContain: ['nuts-hazelnut'], packIngredients: 'latte' });
+const SALT = declared('salt', [], { packIngredients: 'sale' });
 // No nutrition table at all: the allergens are still complete, the table cannot be worked out.
 const NOSPEC = declared('nospec', [], { nutrition: undefined });
 const YEAST = ingredient('yeast', { allergens: [] });
@@ -381,8 +383,14 @@ describe('Copy and Send hand over the label\'s own text', () => {
     const writeText = vi.fn((_text: string) => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await user.click(main().getByRole('button', { name: 'Copy the text' }));
-    const expected = declarationText(buildLabel(CAKE, tables(INGREDIENTS, [CAKE])), 'it');
+    // The ingredients are the line composed from the pack texts, as ONE item (the paper says the same).
+    const all = tables(INGREDIENTS, [CAKE]);
+    const label = buildLabel(CAKE, all);
+    if (!label.ok) throw new Error('the cake is complete');
+    const composed = { ...label, ingredients: [{ id: 'by-hand', name: composeIngredientLine(label, all).line, grams: 0, allergens: [], emphasise: false }] };
+    const expected = declarationText(composed, 'it');
     expect(writeText).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(expected).toContain('Ingredienti: Farina di GRANO, LATTE, sale.');
     expect(expected).toContain('Contiene: Grano, Latte');
     expect(expected).toContain(labelWord('typicalValues', 'it'));
     expect(await screen.findByText('Copied')).toBeInTheDocument();

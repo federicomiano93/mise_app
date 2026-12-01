@@ -1,6 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { overrideBasisOf } from '@mise/shared/label-override';
+import { composeIngredientLine } from '@mise/shared/label-pack-text';
 import { buildLabel, ingredientLine } from '@mise/shared/recipe-label-model';
 import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { LOAD, renderRecipes } from '../testing/renderRecipes';
@@ -26,8 +27,10 @@ afterEach(() => {
 const STAMP = '2026-01-01';
 const NUTRITION = { kj: 1000, kcal: 240, fat: 2, saturates: 1, carbs: 50, sugars: 3, protein: 8, salt: 0.5 };
 const ingredient = (id: string, name: string, fields: Record<string, unknown> = {}): StoredDoc => ({ id, name, ...fields });
+// ⚠️ The pack texts: an Italian venue's label is written from them (30 Nov 2026), so every ingredient of a complete recipe has one.
+const PACKS: Record<string, string> = { flour: 'farina di grano', milk: 'latte', salt: 'sale' };
 const declared = (id: string, name: string, allergens: string[]): StoredDoc =>
-  ingredient(id, name, { allergens, allergensCheckedAt: STAMP, nutrition: NUTRITION });
+  ingredient(id, name, { allergens, allergensCheckedAt: STAMP, nutrition: NUTRITION, packIngredients: PACKS[id] });
 const INGREDIENTS = [
   declared('flour', 'Flour', ['gluten-wheat']), declared('milk', 'Milk', ['milk']), declared('salt', 'Salt', []),
   ingredient('yeast', 'Yeast', { allergens: [] }),
@@ -270,9 +273,14 @@ describe('«Print anyway» follows the recipe and the paper', () => {
 });
 
 describe('the ingredients line written by hand', () => {
-  const AUTO = () => ingredientLine(buildLabel(COMPLETE(), {
-    ingredients: new Map(INGREDIENTS.map(doc => [doc.id, doc])), recipes: new Map(),
-  }));
+  // The automatic line of an Italian venue is the one composed from the pack texts (the hand-edit fingerprint and the box's prefill).
+  const AUTO = () => {
+    const tables = { ingredients: new Map(INGREDIENTS.map(doc => [doc.id, doc])), recipes: new Map() };
+    const label = buildLabel(COMPLETE(), tables);
+    return label.ok ? composeIngredientLine(label, tables).line : '';
+  };
+  // The line the names made before the pack texts: what a hand-written line saved earlier was fingerprinted against.
+  const NAMES = () => ingredientLine(buildLabel(COMPLETE(), { ingredients: new Map(INGREDIENTS.map(doc => [doc.id, doc])), recipes: new Map() }));
   const STORED = (text = 'farina di GRANO, LATTE, sale') => COMPLETE({ labelIngredientsOverride: text, labelIngredientsBasis: overrideBasisOf(AUTO()) });
   const STALE = () => COMPLETE({ labelIngredientsOverride: 'farina di GRANO, LATTE, sale', labelIngredientsBasis: 'deadbeef' });
   const box = () => main().getByRole('textbox', { name: 'Ingredients on the label' });
@@ -305,7 +313,8 @@ describe('the ingredients line written by hand', () => {
     const { user } = await manager(COMPLETE());
     await openEditor(user);
     expect(box()).toHaveValue(AUTO());
-    expect(AUTO()).toBe('FLOUR, MILK, Salt');
+    expect(AUTO()).toBe('Farina di GRANO, LATTE, sale');
+    expect(NAMES()).toBe('FLOUR, MILK, Salt');
     await user.click(main().getByRole('button', { name: 'Cancel' }));
     expect(main().queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();

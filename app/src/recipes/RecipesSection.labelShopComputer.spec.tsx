@@ -26,8 +26,10 @@ afterEach(() => {
 });
 
 const NUTRITION = { kj: 1000, kcal: 240, fat: 2, saturates: 1, carbs: 50, sugars: 3, protein: 8, salt: 0.5 };
+// ⚠️ The pack texts: an Italian venue's label is written from them (30 Nov 2026), so the ingredients of the Italian venue's cake have one.
+const PACKS: Record<string, string> = { flour: 'farina di grano', milk: 'latte', salt: 'sale' };
 const declared = (id: string, allergens: string[]): StoredDoc =>
-  ({ id, name: id, allergens, allergensCheckedAt: '2026-01-01', nutrition: NUTRITION });
+  ({ id, name: id, allergens, allergensCheckedAt: '2026-01-01', nutrition: NUTRITION, packIngredients: PACKS[id] });
 const INGREDIENTS = [declared('flour', ['gluten-wheat']), declared('milk', ['milk']), declared('salt', [])];
 const CAKE: StoredDoc = {
   id: 'cake', name: 'Cake',
