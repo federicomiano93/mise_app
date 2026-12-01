@@ -108,6 +108,9 @@ describe('an ingredient with no usable pack text holds the label back', () => {
     expect(main().getByText('no ingredient list')).toBeInTheDocument();
     // Every ingredient is declared: the «not declared» sentence would be untrue.
     expect(main().queryByText(/not declared/)).not.toBeInTheDocument();
+    // One title only, as in the approved mockup: not «No label can be made» above «Label not complete».
+    expect(main().queryByText('No label can be made')).not.toBeInTheDocument();
+    expect(main().getAllByText('Label not complete')).toHaveLength(1);
     expect(document.querySelector('[class*="_card_"]')).toBeNull();
     await user.click(main().getByRole('button', { name: 'Open Sale Delta' }));
     expect(where(router)).toBe('/suppliers/ingredient/salt');

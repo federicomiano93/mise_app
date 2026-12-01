@@ -418,11 +418,12 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
       : t('label.blocked.notDeclared', { n: label.gaps.length });
     content = (
       <div className={styles.blocked}>
-        <p className={styles.blockedTitle}>{t('label.blocked')}</p>
+        {/* Only pack gaps: one title, the approved mockup's «Etichetta non completa», not two in a row. */}
+        <p className={styles.blockedTitle}>{t(sentence === null ? 'label.incomplete' : 'label.blocked')}</p>
         {sentence === null ? null : <p className={styles.blockedText}>{sentence}</p>}
         {packGaps.length === 0 ? null : (
           <div className={styles.packGaps}>
-            <p className={styles.packGapsTitle}>{t('label.incomplete')}</p>
+            {sentence === null ? null : <p className={styles.packGapsTitle}>{t('label.incomplete')}</p>}
             <ul className={styles.packGapList}>
               {packGaps.map(gap => (
                 <li key={gap.id} className={styles.packGap}>
