@@ -218,6 +218,24 @@
   border-top: 1px solid var(--line);
 }
 
+/* «Closed as not ordered today» with its «Reopen»: a quiet ground, so the state reads as a state and not as a warning (as the summary). */
+.closed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2) var(--s3);
+  padding: var(--s3);
+  border-radius: var(--r-md);
+  background: var(--sunken);
+}
+
+.closedText {
+  flex: 1 1 12em;
+  min-width: 0;
+  font-weight: 600;
+}
+
 /* The split: the card is the whole bottom-right pane (OrdersSection.module.css gives it no padding there), white, no border or corners. */
 @media (min-width: 1000px) {
   .screen {
