@@ -102,7 +102,7 @@ export function DeclarationCard({ recipe }: { recipe: CatalogueRecipe }) {
   // ⚠️ THE SENT TEXT SAYS WHAT THE LABEL'S PAPER SAYS: for a venue whose labels pass the Italian check, the ingredients are the line composed
   // from the pack texts (label-pack-text.ts, the owner's «opzione A»), as ONE item, the way the label screen's copy substitutes its line.
   // ⚠️ ONLY A COMPOSITION THAT WOULD PASS ON THE LABEL IS SENT: no pack gap, and the line's own text check clean (traces are the «May contain»
-  // line's, so `mayContain` is empty). Otherwise exactly what was sent before — the names — rather than a half-written list.
+  // line's, so `mayContain` is empty). NOTICES (a name put in front of an unnamed list) are not gaps: that composition is sent. Otherwise exactly what was sent before — the names — rather than a half-written list.
   const text = () => {
     if (checkLabelText('', { lang, declared: [], mayContain: [] }).available) {
       const composed = composeIngredientLine(label, tables);

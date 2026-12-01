@@ -5,6 +5,8 @@ import { DEFAULT_ZOOM_STEP, clampStep, parseStep } from '@mise/shared/zoom-steps
 // current app: a baker may want the dough big and the recipe book small.
 export const CALCULATOR_ZOOM_KEY = 'mise.calcZoomStep';
 export const CATALOGUE_ZOOM_KEY = 'mise.catZoomStep';
+// The label's full-screen view (1 Dec 2026): new in Mise 2, no key of the current app behind it. Like the other two, a fact about the device.
+export const LABEL_ZOOM_KEY = 'mise.labelZoomStep';
 
 // ⚠️ Anything that is not a single digit 0–5 reads as the default, never as an extreme; a storage that throws
 // (blocked site data) reads as the default and forgets silently.
