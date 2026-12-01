@@ -41,6 +41,11 @@ it and replace an entry whose advisory is gone: one entry must stay, to prove th
 `npm audit` prints «fix available via firebase-tools@<newer>»: check the newer release's ranges
 before believing it (false up to 15.33, true for basic-ftp at 15.34).
 
+**The `tar` override (2 Dec 2026):** GHSA-25mm-r35j-6hgm (high) hits tar 7.5.22 up to 8.0.0, and
+firebase-tools asks for `^7.5.21`, so no 7.x release fixes it. `overrides` holds tar at 7.5.21, the
+last release before the flaw and after every earlier advisory. Remove the override when firebase-tools
+accepts tar 8, or when a fixed 7.x appears.
+
 **A Dependabot PR on this folder** (security updates are on for the repository) is a raise like
 any other: check that every new version is at least a few days old and run the rules suite with it.
 It skips the `--before` cooldown above, and the lockfile tests cannot tell.
