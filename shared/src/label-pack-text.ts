@@ -8,18 +8,30 @@
 // flattening of sub-recipes and the summing of a repeated ingredient come from its list, exactly as before; only the WORDS of each
 // line are swapped for the pack text here.
 //
-// A pack text that cannot stand as one line item is a GAP, never guessed at: nothing typed (`no-pack`), or several components with no
-// name in front of them (`no-name`, the owner writes «Nome (…)»). The screen blocks the label on a gap and names it.
+// A pack text that cannot stand as one line item is a GAP, never guessed at: nothing typed (`no-pack`), brackets not closed
+// (`brackets`), or an allergen the text does not name in capitals (`no-allergen`). The screen blocks the label on a gap and names it.
+//
+// ⚠️ Changed 1 Dec 2026: several components with NO name in front («farina di GRANO, zucchero, sale») is no longer a gap. The card's
+// own name goes in front, «divina mm (farina di GRANO, zucchero, sale)», and the ingredient is reported in `notices`, which never hold
+// the label: the screen shows a notice with a door to the card. The own-allergen check reads the COMPONENTS only, never the card name,
+// so a name such as «Burro cake» can never stand in for «LATTE» in the list.
 
 import { capitaliseAllergenWords, namesAllergen } from './label-text-check';
 import type { LabelIngredient, RecipeLabelTables } from './recipe-label-model';
 
-export type PackGapReason = 'no-pack' | 'no-name' | 'no-allergen';
+export type PackGapReason = 'no-pack' | 'brackets' | 'no-allergen';
+export type PackNoticeReason = 'no-name';
 
 export interface PackGap {
   readonly id: string;
   readonly name: string;
   readonly reason: PackGapReason;
+}
+
+export interface PackNotice {
+  readonly id: string;
+  readonly name: string;
+  readonly reason: PackNoticeReason;
 }
 
 // A Map or a plain object, like the other shared files.
@@ -98,28 +110,32 @@ function lowerFirstLetter(text: string): string {
 }
 
 // One ingredient's piece of the line, or why it has none. The line's own capital and full stop are NOT here (composeIngredientLine).
-export function packPieceOf(packText: unknown): { ok: true; text: string } | { ok: false; reason: PackGapReason } {
+// `needsName`: several components and no name in front; `text` is the components only, to be wrapped in the card's name.
+export function packPieceOf(
+  packText: unknown,
+): { ok: true; text: string; needsName?: true } | { ok: false; reason: PackGapReason } {
   if (typeof packText !== 'string') return { ok: false, reason: 'no-pack' };
   const typed = packText.normalize('NFC').trim().replace(LEADING_TITLE, '');
   const kept = sentencesOf(typed).filter(sentence => !TRACE_SENTENCE.test(sentence));
   // A trailing comma, colon, semicolon or full stop is the typist's, never the list's; a line break inside a piece is a space.
   const joined = kept.join(' ').replace(/\s+/gu, ' ').replace(/[\s,;:.]+$/u, '').trim();
   if (joined === '') return { ok: false, reason: 'no-pack' };
-  if (unbalanced(joined)) return { ok: false, reason: 'no-name' };
-  if (componentCount(joined) > 1) return { ok: false, reason: 'no-name' };
+  if (unbalanced(joined)) return { ok: false, reason: 'brackets' };
+  if (componentCount(joined) > 1) return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)), needsName: true };
   return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)) };
 }
 
 // The whole ingredients line of a label (the list buildLabel / buildLabelAnyway made), and the ingredients that could not be written
-// from their pack text, in list order. A gap is printed by the old fallback — its name, upper-cased when it carries an allergen — so
+// from their pack text (`gaps`, blocking) or were written with the card's name in front (`notices`), in list order. A gap is printed by the old fallback — its name, upper-cased when it carries an allergen — so
 // the line is never shorter than the list; the screen holds the label back until the gap is closed or somebody prints anyway.
 // A row with no ingredient behind it (`gap:` rows of the label built anyway, a card that is gone) is printed by its name as before and
 // is not a pack gap: it is already a gap of another kind.
 export function composeIngredientLine(
   label: { readonly ingredients: readonly LabelIngredient[] },
   tables: RecipeLabelTables,
-): { line: string; gaps: PackGap[] } {
+): { line: string; gaps: PackGap[]; notices: PackNotice[] } {
   const gaps: PackGap[] = [];
+  const notices: PackNotice[] = [];
   const pieces = label.ingredients.map(item => {
     const byName = item.emphasise ? item.name.toUpperCase() : item.name;
     if (item.id.startsWith('gap:')) return byName;
@@ -130,13 +146,19 @@ export function composeIngredientLine(
       // ⚠️ AN ALLERGEN-BEARING INGREDIENT MUST NAME ITS OWN ALLERGEN IN CAPITALS: the line check passes when ANOTHER ingredient names it,
       // and this one would print with no emphasis of its own.
       const missing = item.allergens.some(code => namesAllergen(piece.text, code) === false);
-      if (!missing) return piece.text;
-      gaps.push({ id: item.id, name: item.name, reason: 'no-allergen' });
-      return byName;
+      if (missing) {
+        gaps.push({ id: item.id, name: item.name, reason: 'no-allergen' });
+        return byName;
+      }
+      if (piece.needsName) {
+        notices.push({ id: item.id, name: item.name, reason: 'no-name' });
+        return `${lowerFirstLetter(item.name)} (${piece.text})`;
+      }
+      return piece.text;
     }
     gaps.push({ id: item.id, name: item.name, reason: piece.reason });
     return byName;
   });
   const joined = pieces.join(', ');
-  return { line: joined.charAt(0).toUpperCase() + joined.slice(1), gaps };
+  return { line: joined.charAt(0).toUpperCase() + joined.slice(1), gaps, notices };
 }
