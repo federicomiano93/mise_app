@@ -169,6 +169,16 @@ describe('several components with no name in front: a notice, not a block', () =
     await waitFor(() => { expect(printButton()).toBeEnabled(); });
   });
 
+  it('⚠️ a card named with an allergen word: the word is in capitals, no check error, Print on, no «Print anyway»', async () => {
+    const eggs = declared('salt', 'Uova Delta', ['eggs'], { packIngredients: 'uova, tuorlo' });
+    await openLabel(BREAD(), [FLOUR, MILK, eggs], { session: MANAGER });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('UOVA Delta (UOVA, TUORLO)'); });
+    expect(main().getByText('no name before the list')).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Print anyway' })).not.toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+    expect(main().getByRole('button', { name: 'Copy the text' })).toBeEnabled();
+  });
+
   it('the notice stays above the blocked panel when another ingredient holds the label', async () => {
     const flour = declared('flour', 'Mix Gamma', ['gluten-wheat'], { packIngredients: 'farina di grano, sale' });
     await openLabel(BREAD(), [flour, MILK, NO_PACK], { session: MANAGER });
@@ -205,6 +215,26 @@ describe('the magnifier on the label', () => {
     await user.click(dialog.getByRole('button', { name: 'Exit full screen' }));
     expect(view()).not.toBeInTheDocument();
     expect(zoomButton()).toHaveFocus();
+  });
+
+  it('the scrolling area is a named region the keyboard can reach', async () => {
+    const { user } = await open();
+    await user.click(zoomButton());
+    const region = within(view()!).getByRole('region', { name: 'Bread' });
+    expect(region).toHaveAttribute('tabindex', '0');
+  });
+
+  it('⚠️ the view ends with its label: the focus goes back to the magnifier and it never reopens by itself', async () => {
+    const { user, source } = await open();
+    await user.click(zoomButton());
+    expect(view()).toBeInTheDocument();
+    const original = source.ingredients.get('milk')!;
+    act(() => { source.ingredients.set('milk', { ...original, packIngredients: 'latte intero' }); source.push(); });
+    await waitFor(() => { expect(view()).not.toBeInTheDocument(); });
+    expect(zoomButton()).toHaveFocus();
+    act(() => { source.ingredients.set('milk', original); source.push(); });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('LATTE, sale.'); });
+    expect(view()).not.toBeInTheDocument();
   });
 
   it('closes with Escape', async () => {

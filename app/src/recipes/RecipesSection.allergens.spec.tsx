@@ -368,6 +368,9 @@ describe('the language of the food and the language of the screen', () => {
     // Several components with no name in front are NOT a gap (1 Dec 2026): the card's name goes in front and the composition is sent.
     withPacks[0] = { ...FLOUR, packIngredients: 'farina di grano tenero, zucchero' };
     expect(await sent(IT)).toContain('Ingredienti: Flour (farina di GRANO tenero, zucchero), LATTE, sale.');
+    // A card named with an allergen word has it in capitals in front of the list, so the line check stays clean.
+    withPacks[0] = { ...FLOUR, name: 'Uova Delta', packIngredients: 'farina di grano tenero, zucchero' } as (typeof withPacks)[number];
+    expect(await sent(IT)).toContain('Ingredienti: UOVA Delta (farina di GRANO tenero, zucchero), LATTE, sale.');
   });
 });
 

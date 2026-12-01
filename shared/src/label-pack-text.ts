@@ -101,6 +101,25 @@ function componentCount(text: string): number {
   return pieces;
 }
 
+// A trace phrase typed as a comma piece («farina, sale, può contenere tracce di soia») is dropped like a trace sentence: the label's own «May
+// contain» line is built from the ticked codes. Only TOP-LEVEL pieces are looked at; a comma between two digits is not a break.
+function dropTraceComponents(text: string): string {
+  let depth = 0;
+  const segments: string[] = [];
+  let current = '';
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (c === '(') depth++;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+    if (c === ',' && depth === 0 && !(isDigit(text[i - 1]) && isDigit(text[i + 1]))) {
+      segments.push(current);
+      current = '';
+    } else current += c;
+  }
+  segments.push(current);
+  return segments.filter(segment => !TRACE_SENTENCE.test(segment.trim())).join(',').trim();
+}
+
 // «Farina di GRANO» → «farina di GRANO»; «BURRO», «TUORLO d’UOVO» and «E300 acido» stay: the first word has two characters or more, a
 // letter, and no small letter.
 function lowerFirstLetter(text: string): string {
@@ -118,7 +137,7 @@ export function packPieceOf(
   const typed = packText.normalize('NFC').trim().replace(LEADING_TITLE, '');
   const kept = sentencesOf(typed).filter(sentence => !TRACE_SENTENCE.test(sentence));
   // A trailing comma, colon, semicolon or full stop is the typist's, never the list's; a line break inside a piece is a space.
-  const joined = kept.join(' ').replace(/\s+/gu, ' ').replace(/[\s,;:.]+$/u, '').trim();
+  const joined = dropTraceComponents(kept.join(' ').replace(/\s+/gu, ' ')).replace(/^[\s,;:.]+|[\s,;:.]+$/gu, '');
   if (joined === '') return { ok: false, reason: 'no-pack' };
   if (unbalanced(joined)) return { ok: false, reason: 'brackets' };
   if (componentCount(joined) > 1) return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)), needsName: true };
@@ -152,7 +171,8 @@ export function composeIngredientLine(
       }
       if (piece.needsName) {
         notices.push({ id: item.id, name: item.name, reason: 'no-name' });
-        return `${lowerFirstLetter(item.name)} (${piece.text})`;
+        // The name is an allergen carrier too («Uova Delta»): its allergen words are capitals, or the line check would flag them.
+        return `${lowerFirstLetter(capitaliseAllergenWords(item.name))} (${piece.text})`;
       }
       return piece.text;
     }

@@ -79,7 +79,13 @@
 }
 
 .scaled {
+  width: max-content;
   transform-origin: top left;
+}
+
+.scroll:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
 }
 
 .paper > .scaled > :global(.lab-sheet) {

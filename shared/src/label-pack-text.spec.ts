@@ -136,13 +136,13 @@ describe('composeIngredientLine', () => {
 
   test('a gap is printed by its name (upper-case when it carries an allergen) and reported in list order', () => {
     const result = composeIngredientLine({ ingredients: [ing('D', 'Zucchero Delta'), ing('F', 'Acqua'), ing('E', 'Uova Delta', true)] }, tables);
-    expect(result.line).toBe('Zucchero Delta, acqua, uova Delta (UOVA, TUORLO)');
+    expect(result.line).toBe('Zucchero Delta, acqua, UOVA Delta (UOVA, TUORLO)');
     expect(result.gaps).toEqual([{ id: 'D', name: 'Zucchero Delta', reason: 'no-pack' }]);
   });
 
   test('components with no name: the card name goes in front as written, a notice and no gap', () => {
     const result = composeIngredientLine({ ingredients: [ing('E', 'Uova Delta')] }, tables);
-    expect(result).toEqual({ line: 'Uova Delta (UOVA, TUORLO)', gaps: [], notices: [{ id: 'E', name: 'Uova Delta', reason: 'no-name' }] });
+    expect(result).toEqual({ line: 'UOVA Delta (UOVA, TUORLO)', gaps: [], notices: [{ id: 'E', name: 'Uova Delta', reason: 'no-name' }] });
   });
 
   test('an all-capitals card name keeps its capitals', () => {
@@ -153,6 +153,24 @@ describe('composeIngredientLine', () => {
   test('trace sentences stay stripped inside the brackets', () => {
     const t = { ingredients: { T: { packIngredients: 'farina, sale. Può contenere soia.' } } };
     expect(composeIngredientLine({ ingredients: [ing('T', 'Mix Gamma')] }, t).line).toBe('Mix Gamma (farina, sale)');
+  });
+
+  test('a card name with an allergen word has it in capitals; the own-allergen check still reads the components only', () => {
+    expect(composeIngredientLine({ ingredients: [ing('E', 'Uova Delta')] }, tables).line).toBe('UOVA Delta (UOVA, TUORLO)');
+  });
+
+  test('a trace phrase joined by a comma is dropped: one piece, «Nome (…)» and the unnamed list', () => {
+    const t = { ingredients: {
+      A: { packIngredients: 'farina di grano, può contenere tracce di soia' },
+      B: { packIngredients: 'Mix (zucchero, sale), può contenere soia' },
+      C: { packIngredients: 'farina, zucchero, può contenere tracce di soia, tracce di latte' },
+      D: { packIngredients: 'cioccolato 70,5%, may contain nuts' },
+    } };
+    const line = (id: string) => composeIngredientLine({ ingredients: [ing(id, 'Mix Gamma')] }, t).line;
+    expect(line('A')).toBe('Farina di GRANO');
+    expect(line('B')).toBe('Mix (zucchero, sale)');
+    expect(line('C')).toBe('Mix Gamma (farina, zucchero)');
+    expect(line('D')).toBe('Cioccolato 70,5%');
   });
 
   test('a broken-bracket pack text is a blocking gap, printed by its name', () => {

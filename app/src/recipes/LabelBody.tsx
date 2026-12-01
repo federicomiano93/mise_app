@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Printer, Send, ZoomIn } from 'lucide-react';
 import { useNavigate } from 'react-router';
@@ -264,6 +264,16 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // «Is it the real preview or the one out of sight» is part of it: the node that is measured changes with that.
   const signature = useMemo(() => JSON.stringify([sheet, shown !== null]), [sheet, shown]);
   const { hostRef, sheetRef, face, fit } = useSheetFit(sheet, signature);
+  // ⚠️ THE ZOOM VIEW ENDS WITH ITS LABEL, AND THE FOCUS COMES BACK TO THE MAGNIFIER ON EVERY ROAD OUT (×, Escape, the label changing under it):
+  // the dialog is already closed when this runs (a modal page behind is inert, focus() would do nothing). A stale `zoomedOn` is cleared so the
+  // view can never reopen by itself if the label comes back to the same signature. Never focus a detached node.
+  const zoomOpen = sheet !== null && zoomedOn === signature;
+  const wasZoomOpen = useRef(false);
+  useEffect(() => {
+    if (zoomedOn !== null && zoomedOn !== signature) setZoomedOn(null);
+    if (wasZoomOpen.current && !zoomOpen && zoomButton.current?.isConnected) zoomButton.current.focus({ preventScroll: true });
+    wasZoomOpen.current = zoomOpen;
+  }, [zoomOpen, zoomedOn, signature]);
 
   // ⚠️ THREE ROADS, DECIDED BY THE SHARED PORT (print-roads.ts) from what is true RIGHT NOW. `printerReady` is the
   // shop computer's heartbeat judged against a clock that moves while this screen is open (usePresenceClock); it
@@ -576,12 +586,12 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
           />
         ) : null}
         {afterCard}
-        {sheet !== null && zoomedOn === signature ? (
+        {sheet !== null && zoomOpen ? (
           <LabelFullScreen
             name={shown.name || t('label.zoom')}
             resolved={sheet as SheetSource}
             fontMm={fit?.fontMm ?? sheet.fontMm}
-            onClose={() => { setZoomedOn(null); zoomButton.current?.focus(); }}
+            onClose={() => { setZoomedOn(null); }}
           />
         ) : null}
 

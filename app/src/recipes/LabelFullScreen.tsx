@@ -68,7 +68,7 @@ export function LabelFullScreen({ name, resolved, fontMm, onClose }: Props) {
           <X aria-hidden="true" />
         </button>
       </div>
-      <div className={styles.scroll}>
+      <div className={styles.scroll} tabIndex={0} role="region" aria-labelledby={titleId}>
         <div className={styles.paper} style={{ width: `${resolved.widthMm * scale}mm`, height: `${resolved.heightMm * scale}mm` }}>
           <div className={styles.scaled} style={{ transform: `scale(${scale})` }}>
             <LabelSheet resolved={resolved} fontMm={fontMm} />
