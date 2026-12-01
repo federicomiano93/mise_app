@@ -21,7 +21,7 @@ export function useCloseNotOrdered(id: string, fallback: () => HTMLElement | nul
   const { t } = useT();
   const store = useOrdersStore();
   const say = useStatusMessage();
-  const [confirm, dialog] = useConfirm();
+  const [confirm, dialog, dismiss] = useConfirm();
   const askingToClose = useRef(false);
   const closeButton = useRef<HTMLButtonElement | null>(null);
   // After «Reopen» its own button goes: the focus is handed to what takes its place, once drawn. ⚠️ ONCE THE SCREEN NO LONGER
@@ -29,6 +29,19 @@ export function useCloseNotOrdered(id: string, fallback: () => HTMLElement | nul
   const [refocus, setRefocus] = useState(false);
   // What the screen offers NOW, for the question below, which is answered later (code review, 8 Nov 2026).
   const latest = useRef<CloseTrack>({ offer: '', lines: 0, name: '', leaveToList: () => undefined });
+  // The supplier on show NOW, and the frames a close waits before leaving (cancelled if the screen goes first).
+  const shownId = useRef(id);
+  shownId.current = id;
+  const leaving = useRef<number[]>([]);
+
+  // ⚠️ ANOTHER SUPPLIER IN THE SAME SCREEN (the split keeps one supplier screen while the person picks the next row): a question
+  // still open, or a focus still owed after «Reopen», belonged to the one before. Without this a close asked on A could be answered
+  // over B and announce «B closed» (code review, 1 Dec 2026).
+  useEffect(() => () => {
+    dismiss();
+    setRefocus(false);
+  }, [id, dismiss]);
+  useEffect(() => () => { leaving.current.forEach(cancelAnimationFrame); }, []);
 
   useEffect(() => {
     if (!refocus || latest.current.offer === 'reopen') return;
@@ -50,7 +63,7 @@ export function useCloseNotOrdered(id: string, fallback: () => HTMLElement | nul
     } finally {
       askingToClose.current = false;
     }
-    if (!ok) return;
+    if (!ok || shownId.current !== id) return;
     // ⚠️ ASKED AGAIN AFTER THE ANSWER, a DIFFERENCE from the current app: quantities typed by a colleague (or the order placed)
     // while the question was open would otherwise be closed as «not ordered», and the strip and the kiosk would stay silent
     // about an order that is typed. Nothing is said: the screen now shows what changed.
@@ -58,7 +71,13 @@ export function useCloseNotOrdered(id: string, fallback: () => HTMLElement | nul
     // LOCAL-FIRST: Firestore shows the close at once (offline too); a refusal is said by the section and taken back.
     void store.closeNotOrdered(id);
     say(t('ord.summary.closedDone', { supplier: latest.current.name }));
-    latest.current.leaveToList();
+    // ⚠️ LEAVE ONLY ONCE THE QUESTION HAS GIVEN THE FOCUS BACK: the dialog hands it to the pressed button a frame after it closes,
+    // and that button is gone by then, so a list already showing lost the focus its row had just been given (driven on the
+    // emulator, 1 Dec 2026: the supplier's screen left the focus on the page). Two frames, as useKeepFocus waits for a dialog.
+    const first = requestAnimationFrame(() => {
+      leaving.current.push(requestAnimationFrame(() => { latest.current.leaveToList(); }));
+    });
+    leaving.current = [first];
   };
 
   const reopen = () => {

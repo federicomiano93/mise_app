@@ -129,6 +129,46 @@ describe('the supplier\'s own screen: «Close as not ordered»', () => {
     expect(screen.queryByRole('button', { name: 'Reopen' })).not.toBeInTheDocument();
   });
 
+  it('⚠️ nothing is offered while the records have not arrived (placed this morning), nor over a dead records stream', async () => {
+    const late = seeded({ records: { [`${TODAY}_s-alp`]: record(TODAY, 's-alp') } });
+    const watch = late.watchRecentHistory.bind(late);
+    let letIn = () => undefined as void;
+    late.watchRecentHistory = (from, onChange, onError) => {
+      let stop = () => undefined as void;
+      letIn = () => { stop = watch(from, onChange, onError); };
+      return () => { stop(); };
+    };
+    await supplierFromList(late);
+    // The draft is in, so the screen is drawn: without the records it must not take the order for «nothing needed».
+    await new Promise(resolve => { setTimeout(resolve, 200); });
+    expect(screen.queryByRole('button', CLOSE)).not.toBeInTheDocument();
+    act(() => { letIn(); });
+    await new Promise(resolve => { setTimeout(resolve, 100); });
+    expect(screen.queryByRole('button', CLOSE)).not.toBeInTheDocument();
+
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const dead = seeded();
+    dead.refuse.history = true;
+    await supplierFromList(dead);
+    await new Promise(resolve => { setTimeout(resolve, 200); });
+    expect(screen.queryAllByRole('button', CLOSE)).toEqual([]);
+  });
+
+  it('⚠️ the split: another supplier picked while the question is open drops the question, nothing written', async () => {
+    split();
+    const source = seeded({
+      suppliers: [...SUPPLIERS, supplier('s-bee', { name: 'Bee Bakery', orderDays: [TODAY_WEEKDAY] })],
+      ingredients: [...ITEMS, ingredient('i-honey', { name: 'Honey', supplierId: 's-bee' })],
+    });
+    const view = await supplierFromList(source);
+    await view.user.click(await pane().findByRole('button', CLOSE, LOAD));
+    await screen.findByRole('alertdialog', { name: 'Close Alpine Mills as not ordered?' });
+    await act(async () => { await view.router.navigate('/orders/supplier/s-bee', { state: { keepFocus: true, fromList: true } }); });
+    expect(await pane('Bee Bakery').findByRole('button', CLOSE, LOAD)).toBeInTheDocument();
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(source.skippedWrites).toEqual([]);
+  });
+
   it('with quantities typed: no close, «Order placed…» and «Clear quantities…» as before', async () => {
     await supplierFromList(seeded({ draft: { entries: { 'i-flour': { qty: 3 } }, days: {} } }));
     expect(await pane().findByRole('button', { name: 'Order placed…' }, LOAD)).toBeEnabled();
