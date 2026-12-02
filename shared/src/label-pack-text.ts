@@ -47,7 +47,8 @@ const LEADING_TITLE = /^(?:ingredienti|ingredients)\s*:\s*/iu;
 const TRACE_SENTENCE = /^(?:può contenere|puó contenere|potrebbe contenere|puo['’]? contenere|contiene tracce|tracce di|prodotto in uno stabilimento|may contain)/iu;
 const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9';
 
-// Sentences: cut at a «.» followed by a space, or at a line break, outside every parenthesis.
+// Sentences: cut at a «.» followed by a space, or at a line break, outside every parenthesis. A line break right after a comma is the
+// packaging's own wrapping, not an end: «può contenere soia,» / «latte» is one sentence.
 function sentencesOf(text: string): string[] {
   const out: string[] = [];
   let depth = 0;
@@ -56,7 +57,7 @@ function sentencesOf(text: string): string[] {
     const c = text[i];
     if (c === '(') depth++;
     else if (c === ')') depth = Math.max(0, depth - 1);
-    else if (depth === 0 && (c === '\n' || c === '\r')) {
+    else if (depth === 0 && (c === '\n' || c === '\r') && !/,\s*$/u.test(text.slice(start, i))) {
       out.push(text.slice(start, i));
       start = i + 1;
     } else if (c === '.' && depth === 0 && /\s/u.test(text[i + 1] ?? '')) {
@@ -101,23 +102,19 @@ function componentCount(text: string): number {
   return pieces;
 }
 
-// A trace phrase typed as a comma piece («farina, sale, può contenere tracce di soia») is dropped like a trace sentence: the label's own «May
-// contain» line is built from the ticked codes. Only TOP-LEVEL pieces are looked at; a comma between two digits is not a break.
-function dropTraceComponents(text: string): string {
+// A trace phrase typed after a comma («farina, sale, può contenere tracce di soia, latte, uova») is dropped like a trace sentence: the label's
+// own «May contain» line is built from the ticked codes.
+// ⚠️ IT RUNS TO THE END OF ITS SENTENCE, never to the next comma: what follows is more of the same list, and «latte, uova» left behind would
+// print traces as INGREDIENTS (and stand in for the ingredient's own allergen). Takes ONE sentence; only top-level commas are looked at.
+function cutAtTrace(sentence: string): string {
   let depth = 0;
-  const segments: string[] = [];
-  let current = '';
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i] as string;
+  for (let i = 0; i < sentence.length; i++) {
+    const c = sentence[i];
     if (c === '(') depth++;
     else if (c === ')') depth = Math.max(0, depth - 1);
-    if (c === ',' && depth === 0 && !(isDigit(text[i - 1]) && isDigit(text[i + 1]))) {
-      segments.push(current);
-      current = '';
-    } else current += c;
+    else if (c === ',' && depth === 0 && TRACE_SENTENCE.test(sentence.slice(i + 1).trimStart())) return sentence.slice(0, i);
   }
-  segments.push(current);
-  return segments.filter(segment => !TRACE_SENTENCE.test(segment.trim())).join(',').trim();
+  return sentence;
 }
 
 // «Farina di GRANO» → «farina di GRANO»; «BURRO», «TUORLO d’UOVO» and «E300 acido» stay: the first word has two characters or more, a
@@ -135,9 +132,9 @@ export function packPieceOf(
 ): { ok: true; text: string; needsName?: true } | { ok: false; reason: PackGapReason } {
   if (typeof packText !== 'string') return { ok: false, reason: 'no-pack' };
   const typed = packText.normalize('NFC').trim().replace(LEADING_TITLE, '');
-  const kept = sentencesOf(typed).filter(sentence => !TRACE_SENTENCE.test(sentence));
+  const kept = sentencesOf(typed).filter(sentence => !TRACE_SENTENCE.test(sentence)).map(cutAtTrace);
   // A trailing comma, colon, semicolon or full stop is the typist's, never the list's; a line break inside a piece is a space.
-  const joined = dropTraceComponents(kept.join(' ').replace(/\s+/gu, ' ')).replace(/^[\s,;:.]+|[\s,;:.]+$/gu, '');
+  const joined = kept.join(' ').replace(/\s+/gu, ' ').replace(/^[\s,;:.]+|[\s,;:.]+$/gu, '');
   if (joined === '') return { ok: false, reason: 'no-pack' };
   if (unbalanced(joined)) return { ok: false, reason: 'brackets' };
   if (componentCount(joined) > 1) return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)), needsName: true };
