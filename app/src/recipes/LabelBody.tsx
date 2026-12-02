@@ -1,6 +1,6 @@
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Printer, Send } from 'lucide-react';
+import { Printer, Send, ZoomIn } from 'lucide-react';
 import { useNavigate } from 'react-router';
 import { normalizeShelfLifeDays } from '@mise/shared/catalogue-model';
 import { dateText, normalizeLabelProfile, resolveLabel, sizeIdFor, useByDate } from '@mise/shared/label-template-model';
@@ -12,7 +12,7 @@ import { roadsFor, whyNoRoad } from '@mise/shared/print-roads';
 import type { RoadContext } from '@mise/shared/print-roads';
 import { buildLabelAnyway, overrideIsStale, unnamedRows, storedOverrideOf, withIngredientsOverride } from '@mise/shared/label-override';
 import { composeIngredientLine } from '@mise/shared/label-pack-text';
-import type { PackGapReason } from '@mise/shared/label-pack-text';
+import type { PackGapReason, PackNoticeReason } from '@mise/shared/label-pack-text';
 import { checkLabelText } from '@mise/shared/label-text-check';
 import { buildLabel, declarationText, ingredientLine, LABEL_SHOWS } from '@mise/shared/recipe-label-model';
 import type { DraftLabel, LabelShows, RecipeLabelTables } from '@mise/shared/recipe-label-model';
@@ -35,6 +35,7 @@ import type { OverrideDraft } from './LabelOverridePanel';
 import { IncompleteLine, PrintAnywayButton, usePrintAnyway } from './PrintAnyway';
 import { LabelSheet } from './LabelSheet';
 import type { SheetSource } from './LabelSheet';
+import { LabelFullScreen } from './LabelFullScreen';
 import { useLabelFontPreload } from './labelFontPreload';
 import { openPrintHost, closePrintHost } from './printHost';
 import { useRecipes, useRecipesStore } from './RecipesContext';
@@ -56,8 +57,14 @@ const SHOW_KEYS: Readonly<Record<LabelShows, MessageKey>> = {
 // Why an ingredient could not be written from its pack text, in the interface's words (a KEY, resolved while drawing).
 const PACK_REASON_KEYS: Readonly<Record<PackGapReason, MessageKey>> = {
   'no-pack': 'label.pack.noPack',
-  'no-name': 'label.pack.noName',
+  brackets: 'label.pack.brackets',
+  traces: 'label.pack.traces',
   'no-allergen': 'label.pack.noAllergen',
+};
+
+// Why an ingredient was written with the card's own name in front of its list: a NOTICE, never a block.
+const PACK_NOTICE_KEYS: Readonly<Record<PackNoticeReason, MessageKey>> = {
+  'no-name': 'label.pack.noName',
 };
 
 // A resolved label that could be laid out (the other answer is «no paper», which is not «no screen»).
@@ -142,6 +149,9 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // A job is on its way to the shop computer: Print is dead until it has landed or failed. The ref is the real
   // guard (two taps in one frame both see the state as it was); the state only draws the button off.
   const [sending, setSending] = useState(false);
+  // The magnifier: the view is open for exactly the label (`signature`) it was opened on, so it ends by itself when the label changes under it.
+  const [zoomedOn, setZoomedOn] = useState<string | null>(null);
+  const zoomButton = useRef<HTMLButtonElement>(null);
   const sendingRef = useRef(false);
   const reasonId = useId();
   const stillWaiting = useStillWaiting(!ingredientsLoaded);
@@ -176,7 +186,9 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // ⚠️ THE INGREDIENTS LINE IS COMPOSED FROM THE PACK TEXTS (30 Nov 2026, the owner's «opzione A»; shared/label-pack-text.ts): each ingredient
   // prints the list he typed from its packaging, not its invoice-ish name. It is done only where the Italian text check exists — the one
   // language the composer's capitals and the check read; elsewhere the line stays the names, exactly as before. An ingredient with no pack
-  // text, or several components with no name in front, is a GAP: the label is not complete until it is closed (or printed anyway).
+  // text, with brackets not closed, or with an allergen the text does not name in capitals, is a GAP: the label is not complete until it is
+  // closed (or printed anyway). Several components with NO name in front (1 Dec 2026) is only a NOTICE: the card's own name is put in front,
+  // the label is drawn and printed as it is, and the notice above it holds the door to the card.
   const composeOn = checkAvailable;
   const composedJudged = useMemo(
     () => (composeOn && judged !== null ? composeIngredientLine(judged, tables) : null),
@@ -185,6 +197,8 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // ⚠️ A STORED HAND LINE GETS PAST THE PACK GAPS: what is printed is the person's own text (held against the recipe by its own check below),
   // so an ingredient with no pack text has nothing to hold the label back for. The stale test still reads the composed line.
   const packGaps = stored !== null ? [] : (composedJudged?.gaps ?? []);
+  // ⚠️ NOTICES NEVER HOLD THE LABEL: not in `shown`, not in `reasons`, not in `overrideSignature` (nobody is asked «Print anyway» about them).
+  const packNotices = stored !== null ? [] : (composedJudged?.notices ?? []);
   const check = useMemo(() => {
     if (judged === null || lang === null) return null;
     if (stored !== null) return checkLabelText(stored.text, { lang, declared: judged.allergens, mayContain: judged.mayContain });
@@ -251,6 +265,16 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // «Is it the real preview or the one out of sight» is part of it: the node that is measured changes with that.
   const signature = useMemo(() => JSON.stringify([sheet, shown !== null]), [sheet, shown]);
   const { hostRef, sheetRef, face, fit } = useSheetFit(sheet, signature);
+  // ⚠️ THE ZOOM VIEW ENDS WITH ITS LABEL, AND THE FOCUS COMES BACK TO THE MAGNIFIER ON EVERY ROAD OUT (×, Escape, the label changing under it):
+  // the dialog is already closed when this runs (a modal page behind is inert, focus() would do nothing). A stale `zoomedOn` is cleared so the
+  // view can never reopen by itself if the label comes back to the same signature. Never focus a detached node.
+  const zoomOpen = sheet !== null && zoomedOn === signature;
+  const wasZoomOpen = useRef(false);
+  useEffect(() => {
+    if (zoomedOn !== null && zoomedOn !== signature) setZoomedOn(null);
+    if (wasZoomOpen.current && !zoomOpen && zoomButton.current?.isConnected) zoomButton.current.focus({ preventScroll: true });
+    wasZoomOpen.current = zoomOpen;
+  }, [zoomOpen, zoomedOn, signature]);
 
   // ⚠️ THREE ROADS, DECIDED BY THE SHARED PORT (print-roads.ts) from what is true RIGHT NOW. `printerReady` is the
   // shop computer's heartbeat judged against a clock that moves while this screen is open (usePresenceClock); it
@@ -389,6 +413,24 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     </div>
   );
 
+  // The notices, above the label (and above the blocked panel when another gap holds it too). The same row as a gap's, in the warning ground.
+  const noticeStrip = packNotices.length === 0 ? null : (
+    <ul className={styles.notices}>
+      {packNotices.map(notice => (
+        <li key={notice.id} className={styles.packGap}>
+          <span className={styles.packGapWords}>
+            <span className={styles.packGapName}>{notice.name}</span>
+            {' · '}
+            <span className={styles.packGapReason}>{t(PACK_NOTICE_KEYS[notice.reason])}</span>
+          </span>
+          {door !== undefined ? (
+            <Button aria-label={t('cat.alg.openFor', { name: notice.name })} onPress={() => { door(notice.id); }}>{t('cat.alg.open')}</Button>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+
   let content;
   let measuring: ReactNode = null;
   if (!allergens) {
@@ -417,6 +459,8 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
       // Not declared with no row to name is a recipe with no rows at all: say that, not «0 ingredients…».
       : t('label.blocked.notDeclared', { n: label.gaps.length });
     content = (
+      <>
+      {noticeStrip}
       <div className={styles.blocked}>
         {/* Only pack gaps: one title, the approved mockup's «Etichetta non completa», not two in a row. */}
         <p className={styles.blockedTitle}>{t(sentence === null ? 'label.incomplete' : 'label.blocked')}</p>
@@ -442,6 +486,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
         )}
         {judged !== null && anyway.may && wouldPrint ? <PrintAnywayButton onPress={() => { void anyway.ask(); }} /> : null}
       </div>
+      </>
     );
     // ⚠️ OUT OF SIGHT, NOT OUT OF LAYOUT: the label that could be printed anyway is drawn here only so the browser can measure it.
     measuring = sheet === null ? null : (
@@ -484,7 +529,21 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     content = (
       <>
         {/* ⚠️ ON SCREEN ONLY, above the preview: never on the paper, in the printer's code or in the copied text. */}
+        {noticeStrip}
         {anyway.active ? <IncompleteLine /> : null}
+        {sheet !== null ? (
+          <div className={styles.zoomRow}>
+            <button
+              ref={zoomButton}
+              type="button"
+              className={styles.zoomButton}
+              aria-label={t('label.zoom')}
+              onClick={() => { setZoomedOn(signature); }}
+            >
+              <ZoomIn aria-hidden="true" />
+            </button>
+          </div>
+        ) : null}
         {sheet !== null ? (
           <div className="lab-preview" ref={hostRef}>
             <LabelSheet ref={sheetRef} resolved={sheet as SheetSource} fontMm={fit?.fontMm ?? sheet.fontMm} />
@@ -528,6 +587,14 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
           />
         ) : null}
         {afterCard}
+        {sheet !== null && zoomOpen ? (
+          <LabelFullScreen
+            name={shown.name || t('label.zoom')}
+            resolved={sheet as SheetSource}
+            fontMm={fit?.fontMm ?? sheet.fontMm}
+            onClose={() => { setZoomedOn(null); }}
+          />
+        ) : null}
 
         <div className={styles.actions}>
           {/* A paper that could not be laid out has no Print button at all (no paper is not no screen); an unknown

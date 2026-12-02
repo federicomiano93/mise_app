@@ -58,9 +58,11 @@ describe('packPieceOf', () => {
     for (const empty of ['', '   ', 'Può contenere tracce di soia.', 'Ingredienti:', undefined, null, 42]) expect(reason(empty)).toBe('no-pack');
   });
 
-  test('several components with no name in front: no name', () => {
-    expect(reason('farina, zucchero, sale')).toBe('no-name');
-    expect(reason('Ingredienti: farina di grano, sale. Può contenere soia.')).toBe('no-name');
+  test('several components with no name in front: ok, flagged as needing the card name; traces stripped', () => {
+    expect(packPieceOf('farina, zucchero, sale')).toEqual({ ok: true, text: 'farina, zucchero, sale', needsName: true });
+    expect(packPieceOf('Ingredienti: farina di grano, sale. Può contenere soia.')).toEqual({ ok: true, text: 'farina di GRANO, sale', needsName: true });
+    expect(packPieceOf('Mix Gamma (a, b)')).toEqual({ ok: true, text: 'mix Gamma (a, b)' });
+    expect(packPieceOf('burro')).toEqual({ ok: true, text: 'BURRO' });
   });
 
   test('a trailing comma or an empty piece does not make a second component', () => {
@@ -103,11 +105,59 @@ describe('the line-break, trace and parenthesis rules', () => {
     expect(piece('zucchero. Potrebbe contenere soia.')).toBe('zucchero');
   });
 
-  test('unbalanced parentheses are a gap: no name', () => {
-    expect(reason('Mix Gamma (zucchero, sale')).toBe('no-name');
-    expect(reason('zucchero, sale)')).toBe('no-name');
-    expect(reason('Mix Gamma (zucchero (sale)')).toBe('no-name');
+  test('unbalanced parentheses are a gap: brackets', () => {
+    expect(reason('Mix Gamma (zucchero, sale')).toBe('brackets');
+    expect(reason('zucchero, sale)')).toBe('brackets');
+    expect(reason('Mix Gamma (zucchero (sale)')).toBe('brackets');
   });
+});
+
+describe('⚠️ traces: dropped in their own sentence, a gap anywhere else, never guessed at', () => {
+  test.each([
+    'burro, può contenere tracce di uova, soia',
+    'farina di grano, sale, può contenere tracce di soia, latte, uova',
+    'farina di grano, può contenere tracce di soia, zucchero, sale',
+    'Mix (zucchero, sale), può contenere soia, latte e uova',
+    'Mix (zucchero, sale, può contenere tracce di soia, latte)',
+    'burro, può contenere tracce di\nsoia',
+    'farina di grano, zucchero, può\ncontenere tracce di soia',
+    'burro, può  contenere soia',
+    'burro, può\u00a0contenere soia',
+    'zucchero; può contenere soia',
+    'zucchero, sale e può contenere soia',
+    'zucchero, sale.Può contenere soia',
+    'zucchero, può inoltre contenere soia',
+    'zucchero, possibili tracce di soia',
+    'zucchero, prodotto in un laboratorio che usa soia',
+    'zucchero, may contain soy',
+    'zucchero, sale. Può contenere altri cereali, fr. a guscio, soia',
+    'zucchero. Può contenere soia\nLATTE',
+    'zucchero. Può contenere soia. Latte.',
+    'Mix (zucchero, sale). Può contenere soia. Frutta a guscio.',
+    'farina di grano,\npuò contenere tracce di soia,\nzucchero,\nsale',
+    'zucchero\npuò contenere soia\nsale',
+    'Preparato per colomba\nPuò contenere soia\nfarina di grano, zucchero',
+    'zucchero, sale. Nello stabilimento si lavora anche latte',
+    'zucchero, sale. Non si esclude la presenza di latte',
+    'zucchero, traccia di latte',
+  ])('blocked: %j', text => { expect(packPieceOf(text)).toEqual({ ok: false, reason: 'traces' }); });
+
+  test.each([
+    ['Mix (zucchero, sale). Può contenere tracce di\nsoia', 'mix (zucchero, sale)'],
+    ['Mix (zucchero, sale). Può contenere soia,\nlatte,\r\nuova', 'mix (zucchero, sale)'],
+    ['farina di grano, zucchero. Può contenere soia, latte e\nuova.', 'farina di GRANO, zucchero'],
+    ['farina di grano, sale. Può contenere tracce di soia, latte, uova.', 'farina di GRANO, sale'],
+    ['zucchero\npuò contenere soia', 'zucchero'],
+    ['zucchero,\nPuò contenere soia', 'zucchero'],
+    ['zucchero. Può inoltre contenere soia. Possibili tracce di latte.', 'zucchero'],
+    ['zucchero. Può\u00a0contenere soia.', 'zucchero'],
+    ['farina,\nsale', 'farina, sale'],
+    ['zucchero, sale. Prodotto in stabilimento che utilizza latte', 'zucchero, sale'],
+    ['zucchero, sale. Possibile presenza di latte.', 'zucchero, sale'],
+    ['zucchero, sale. Può contenere soia e\nfrutta a guscio, senape.', 'zucchero, sale'],
+    ['Farina di grano tenero tipo 0. Può contenere tracce di SOIA. Origine del grano: UE e non UE.', 'farina di GRANO tenero tipo 0. Origine del GRANO: UE e non UE'],
+    ['cioccolato 70,5%', 'cioccolato 70,5%'],
+  ])('printed without them: %j', (text, expected) => { expect(piece(text)).toBe(expected); });
 });
 
 describe('composeIngredientLine', () => {
@@ -124,7 +174,7 @@ describe('composeIngredientLine', () => {
 
   test('the line joins the pieces in the list order, with a capital on the very first letter and no full stop', () => {
     const result = composeIngredientLine({ ingredients: [ing('B', 'Farina 00 Gamma', true), ing('F', 'Acqua'), ing('A', 'Burro cake 82%', true)] }, tables);
-    expect(result).toEqual({ line: 'Farina di GRANO tenero, acqua, BURRO', gaps: [] });
+    expect(result).toEqual({ line: 'Farina di GRANO tenero, acqua, BURRO', gaps: [], notices: [] });
   });
 
   test('a Map of tables works as well as a plain object', () => {
@@ -134,25 +184,56 @@ describe('composeIngredientLine', () => {
 
   test('a gap is printed by its name (upper-case when it carries an allergen) and reported in list order', () => {
     const result = composeIngredientLine({ ingredients: [ing('D', 'Zucchero Delta'), ing('F', 'Acqua'), ing('E', 'Uova Delta', true)] }, tables);
-    expect(result.line).toBe('Zucchero Delta, acqua, UOVA DELTA');
-    expect(result.gaps).toEqual([
-      { id: 'D', name: 'Zucchero Delta', reason: 'no-pack' },
-      { id: 'E', name: 'Uova Delta', reason: 'no-name' },
-    ]);
+    expect(result.line).toBe('Zucchero Delta, acqua, UOVA Delta (UOVA, TUORLO)');
+    expect(result.gaps).toEqual([{ id: 'D', name: 'Zucchero Delta', reason: 'no-pack' }]);
+  });
+
+  test('components with no name: the card name goes in front as written, a notice and no gap', () => {
+    const result = composeIngredientLine({ ingredients: [ing('E', 'Uova Delta')] }, tables);
+    expect(result).toEqual({ line: 'UOVA Delta (UOVA, TUORLO)', gaps: [], notices: [{ id: 'E', name: 'Uova Delta', reason: 'no-name' }] });
+  });
+
+  test('an all-capitals card name keeps its capitals', () => {
+    const result = composeIngredientLine({ ingredients: [ing('F', 'Acqua'), ing('E', 'MIX DELTA')] }, tables);
+    expect(result.line).toBe('Acqua, MIX DELTA (UOVA, TUORLO)');
+  });
+
+  test('trace sentences stay stripped inside the brackets', () => {
+    const t = { ingredients: { T: { packIngredients: 'farina, sale. Può contenere soia.' } } };
+    expect(composeIngredientLine({ ingredients: [ing('T', 'Mix Gamma')] }, t).line).toBe('Mix Gamma (farina, sale)');
+  });
+
+  test('a card name with an allergen word has it in capitals; the own-allergen check still reads the components only', () => {
+    expect(composeIngredientLine({ ingredients: [ing('E', 'Uova Delta')] }, tables).line).toBe('UOVA Delta (UOVA, TUORLO)');
+  });
+
+  test('⚠️ a trace never stands in for the ingredient’s own allergen', () => {
+    for (const packIngredients of ['zucchero, sale, può contenere tracce di soia, latte', 'zucchero, sale, può contenere tracce di\nlatte', 'Mix (zucchero, sale). Può contenere soia\nLATTE']) {
+      const result = composeIngredientLine({ ingredients: [ing('T', 'Mix Gamma', true, ['milk'])] }, { ingredients: { T: { packIngredients } } });
+      expect(result.gaps).toEqual([{ id: 'T', name: 'Mix Gamma', reason: 'traces' }]);
+      expect(result.notices).toEqual([]);
+    }
+  });
+
+  test('a broken-bracket pack text is a blocking gap, printed by its name', () => {
+    const t = { ingredients: { T: { packIngredients: 'Mix (zucchero, sale' } } };
+    const result = composeIngredientLine({ ingredients: [ing('T', 'Mix Gamma')] }, t);
+    expect(result.gaps).toEqual([{ id: 'T', name: 'Mix Gamma', reason: 'brackets' }]);
+    expect(result.notices).toEqual([]);
   });
 
   test('a multi-component pack with its name is one piece', () => {
     const result = composeIngredientLine({ ingredients: [ing('C', 'Preparato Gamma', true)] }, tables);
-    expect(result).toEqual({ line: 'Preparato per colomba (farina di GRANO tenero, zucchero, sale)', gaps: [] });
+    expect(result).toEqual({ line: 'Preparato per colomba (farina di GRANO tenero, zucchero, sale)', gaps: [], notices: [] });
   });
 
   test('a «gap:» row and an ingredient with no card are printed by their name and are not pack gaps', () => {
     const result = composeIngredientLine({ ingredients: [ing('gap:cannella', 'cannella'), ing('GONE', 'Spezia Delta'), ing('F', 'Acqua')] }, tables);
-    expect(result).toEqual({ line: 'Cannella, Spezia Delta, acqua', gaps: [] });
+    expect(result).toEqual({ line: 'Cannella, Spezia Delta, acqua', gaps: [], notices: [] });
   });
 
   test('an empty list composes an empty line', () => {
-    expect(composeIngredientLine({ ingredients: [] }, tables)).toEqual({ line: '', gaps: [] });
+    expect(composeIngredientLine({ ingredients: [] }, tables)).toEqual({ line: '', gaps: [], notices: [] });
   });
 
   test('end to end on a label buildLabel made: sub-recipe flattened, the same ingredient twice is one piece', () => {
@@ -174,7 +255,7 @@ describe('composeIngredientLine', () => {
     const label = buildLabel(dough, tables2);
     expect(label.ok).toBe(true);
     if (!label.ok) return;
-    expect(composeIngredientLine(label, tables2)).toEqual({ line: 'Farina di GRANO tenero, BURRO, acqua', gaps: [] });
+    expect(composeIngredientLine(label, tables2)).toEqual({ line: 'Farina di GRANO tenero, BURRO, acqua', gaps: [], notices: [] });
   });
 });
 
@@ -196,7 +277,15 @@ describe('an allergen-bearing ingredient names its own allergen', () => {
 
   test('«mozzarella (latte)» is written in capitals and passes', () => {
     const result = composeIngredientLine({ ingredients: [ing('M2', 'Mozzarella Kappa', true, ['milk'])] }, tables);
-    expect(result).toEqual({ line: 'Mozzarella (LATTE)', gaps: [] });
+    expect(result).toEqual({ line: 'Mozzarella (LATTE)', gaps: [], notices: [] });
+  });
+
+  test('the allergen word only in the card name does not count: the components are read, a gap', () => {
+    const t = { ingredients: { Q: { packIngredients: 'farina, zucchero' } } };
+    const result = composeIngredientLine({ ingredients: [ing('Q', 'Burro cake', true, ['milk'])] }, t);
+    expect(result.gaps).toEqual([{ id: 'Q', name: 'Burro cake', reason: 'no-allergen' }]);
+    expect(result.notices).toEqual([]);
+    expect(result.line).toBe('BURRO CAKE');
   });
 
   test('a code with no words is not looked for; an ingredient with no allergens is never a gap', () => {

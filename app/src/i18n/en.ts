@@ -1920,6 +1920,13 @@ export const en = {
   'label.pack.noPack': 'no ingredient list',
   'label.pack.noName': 'no name before the list',
   'label.pack.noAllergen': 'allergen not in the list',
+  'label.pack.brackets': 'brackets not closed in the list',
+  'label.pack.traces': 'traces inside the list',
+  // The magnifier on the label's preview and its full-screen view.
+  'label.zoom': 'Zoom label',
+  'label.zoom.size': 'Size',
+  'label.zoom.smaller': 'Smaller',
+  'label.zoom.larger': 'Larger',
   // The standard label's ingredients line, written by hand.
   'label.edit.open': 'Edit by hand',
   'label.edit.field': 'Ingredients on the label',
