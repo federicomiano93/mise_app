@@ -133,6 +133,13 @@ describe('⚠️ traces: dropped in their own sentence, a gap anywhere else, nev
     'zucchero, sale. Può contenere altri cereali, fr. a guscio, soia',
     'zucchero. Può contenere soia\nLATTE',
     'zucchero. Può contenere soia. Latte.',
+    'Mix (zucchero, sale). Può contenere soia. Frutta a guscio.',
+    'farina di grano,\npuò contenere tracce di soia,\nzucchero,\nsale',
+    'zucchero\npuò contenere soia\nsale',
+    'Preparato per colomba\nPuò contenere soia\nfarina di grano, zucchero',
+    'zucchero, sale. Nello stabilimento si lavora anche latte',
+    'zucchero, sale. Non si esclude la presenza di latte',
+    'zucchero, traccia di latte',
   ])('blocked: %j', text => { expect(packPieceOf(text)).toEqual({ ok: false, reason: 'traces' }); });
 
   test.each([
@@ -145,6 +152,10 @@ describe('⚠️ traces: dropped in their own sentence, a gap anywhere else, nev
     ['zucchero. Può inoltre contenere soia. Possibili tracce di latte.', 'zucchero'],
     ['zucchero. Può\u00a0contenere soia.', 'zucchero'],
     ['farina,\nsale', 'farina, sale'],
+    ['zucchero, sale. Prodotto in stabilimento che utilizza latte', 'zucchero, sale'],
+    ['zucchero, sale. Possibile presenza di latte.', 'zucchero, sale'],
+    ['zucchero, sale. Può contenere soia e\nfrutta a guscio, senape.', 'zucchero, sale'],
+    ['Farina di grano tenero tipo 0. Può contenere tracce di SOIA. Origine del grano: UE e non UE.', 'farina di GRANO tenero tipo 0. Origine del GRANO: UE e non UE'],
     ['cioccolato 70,5%', 'cioccolato 70,5%'],
   ])('printed without them: %j', (text, expected) => { expect(piece(text)).toBe(expected); });
 });

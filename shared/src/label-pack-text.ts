@@ -46,13 +46,24 @@ function lookup(table: unknown, id: unknown): unknown {
 const LEADING_TITLE = /^(?:ingredienti|ingredients)\s*:\s*/iu;
 // The wording of a trace phrase. A SENTENCE that starts with it is dropped: traces live in the label's own «May contain» line, built from the
 // ticked codes. The same wording anywhere else in the text is a gap (`traces`), never cut out: see packPieceOf. No lookbehind (old Safari).
-const TRACE_WORDS = String.raw`(?:pu[oòó]['’]?\s+(?:\p{L}+\s+)?contenere|potrebbe\s+(?:\p{L}+\s+)?contenere|possono\s+contenere|(?:(?:contiene|possibili|eventuali)\s+){0,2}tracce|(?:prodotto|confezionato)\s+in\s+un(?:o\s+stabilimento|\s+laboratorio)|may\s+contain)`;
+const TRACE_WORDS = String.raw`(?:pu[oòó]['’]?\s+(?:\p{L}+\s+)?contenere|potrebbe\s+(?:\p{L}+\s+)?contenere|possono\s+contenere|(?:(?:contiene|possibili|eventuali)\s+){0,2}tracc(?:e|ia)|possibile\s+presenza|(?:prodott|confezionat|lavorat)[oa]\s+in\s+(?:uno?\s+)?(?:stabilimento|laboratorio)|may\s+contain)`;
 const TRACE_SENTENCE = new RegExp(`^${TRACE_WORDS}`, 'iu');
-const TRACE_ANYWHERE = new RegExp(`(?:^|[^\\p{L}])${TRACE_WORDS}`, 'iu');
+// Looser than the sentence: a false match here only blocks.
+const TRACE_ANYWHERE = new RegExp(`(?:^|[^\\p{L}])(?:${TRACE_WORDS}|stabilimento|presenza\\s+(?:\\p{L}+\\s+)?di|non\\s+si\\s+esclude)`, 'iu');
+// Where the food comes from («Origine del grano: UE»): common after the traces on flour, milk and butter, and never part of them.
+const ORIGIN_SENTENCE = /^(?:origine|paese)(?:\s|:)/iu;
+
+// Does the text name any allergen, capitals or not? Lower-cased first: a word already in capitals would come back unchanged. The group names
+// of a trace list («frutta a guscio», «cereali contenenti glutine») are not among the words that get capitals.
+const namesAnyAllergen = (text: string): boolean => {
+  const lower = text.toLowerCase();
+  return capitaliseAllergenWords(lower) !== lower || /guscio|glutine|cereali|nuts|gluten/u.test(lower);
+};
 const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9';
 
 // Sentences: cut at a «.» followed by a space, or at a line break, outside every parenthesis. Inside a trace sentence a line break after a
-// comma, or before a small letter, is the packaging's own wrapping: «Può contenere tracce di» / «soia» is one sentence.
+// comma, or before a small letter, is the packaging's own wrapping («Può contenere tracce di» / «soia»), but only when EVERY item of the next
+// line names an allergen: «può contenere soia» / «sale» is a list typed one per line, and «sale» must not vanish with the traces.
 function sentencesOf(text: string): string[] {
   const out: string[] = [];
   let depth = 0;
@@ -60,7 +71,9 @@ function sentencesOf(text: string): string[] {
   const wrapped = (i: number): boolean => {
     const before = text.slice(start, i).trim();
     const after = text.slice(i).trimStart();
-    return TRACE_SENTENCE.test(before) && !TRACE_SENTENCE.test(after) && (before.endsWith(',') || /^\p{Ll}/u.test(after));
+    if (!TRACE_SENTENCE.test(before) || TRACE_SENTENCE.test(after) || !(before.endsWith(',') || /^\p{Ll}/u.test(after))) return false;
+    const items = (after.split(/[\r\n]/u)[0] ?? '').split(/[,;.]|\s[eo]\s|\s[eo]$/u).filter(item => item.trim() !== '');
+    return items.every(namesAnyAllergen);
   };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -112,13 +125,10 @@ function componentCount(text: string): number {
   return pieces;
 }
 
-// Does the text name any allergen, capitals or not? Lower-cased first: a word already in capitals would come back unchanged.
-const namesAnyAllergen = (text: string): boolean => capitaliseAllergenWords(text.toLowerCase()) !== text.toLowerCase();
-
 // What is left once the trace sentences are gone, or `null` when it cannot be told where the traces end.
 // ⚠️ NEVER GUESSED: a piece of a trace list left behind prints as an INGREDIENT, and can stand in for the ingredient's own allergen. A sentence
 // AFTER a trace one is kept only when the traces clearly ended (a full stop, then no small letter: «fr. a guscio, soia» is an abbreviation)
-// and it names no allergen («Conservare al fresco»).
+// and it names no allergen («Conservare al fresco») or says where the food comes from («Origine del grano: UE»).
 function withoutTraces(sentences: readonly string[]): string | null {
   const kept: string[] = [];
   let traces = false;
@@ -128,7 +138,7 @@ function withoutTraces(sentences: readonly string[]): string | null {
       traces = true;
       ended = ended && sentence.endsWith('.');
     } else {
-      if (traces && (!ended || /^\p{Ll}/u.test(sentence) || namesAnyAllergen(sentence))) return null;
+      if (traces && !(ended && ORIGIN_SENTENCE.test(sentence)) && (!ended || /^\p{Ll}/u.test(sentence) || namesAnyAllergen(sentence))) return null;
       kept.push(sentence);
     }
   }
