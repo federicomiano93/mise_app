@@ -112,6 +112,43 @@ describe('the line-break, trace and parenthesis rules', () => {
   });
 });
 
+describe('⚠️ traces: dropped in their own sentence, a gap anywhere else, never guessed at', () => {
+  test.each([
+    'burro, può contenere tracce di uova, soia',
+    'farina di grano, sale, può contenere tracce di soia, latte, uova',
+    'farina di grano, può contenere tracce di soia, zucchero, sale',
+    'Mix (zucchero, sale), può contenere soia, latte e uova',
+    'Mix (zucchero, sale, può contenere tracce di soia, latte)',
+    'burro, può contenere tracce di\nsoia',
+    'farina di grano, zucchero, può\ncontenere tracce di soia',
+    'burro, può  contenere soia',
+    'burro, può\u00a0contenere soia',
+    'zucchero; può contenere soia',
+    'zucchero, sale e può contenere soia',
+    'zucchero, sale.Può contenere soia',
+    'zucchero, può inoltre contenere soia',
+    'zucchero, possibili tracce di soia',
+    'zucchero, prodotto in un laboratorio che usa soia',
+    'zucchero, may contain soy',
+    'zucchero, sale. Può contenere altri cereali, fr. a guscio, soia',
+    'zucchero. Può contenere soia\nLATTE',
+    'zucchero. Può contenere soia. Latte.',
+  ])('blocked: %j', text => { expect(packPieceOf(text)).toEqual({ ok: false, reason: 'traces' }); });
+
+  test.each([
+    ['Mix (zucchero, sale). Può contenere tracce di\nsoia', 'mix (zucchero, sale)'],
+    ['Mix (zucchero, sale). Può contenere soia,\nlatte,\r\nuova', 'mix (zucchero, sale)'],
+    ['farina di grano, zucchero. Può contenere soia, latte e\nuova.', 'farina di GRANO, zucchero'],
+    ['farina di grano, sale. Può contenere tracce di soia, latte, uova.', 'farina di GRANO, sale'],
+    ['zucchero\npuò contenere soia', 'zucchero'],
+    ['zucchero,\nPuò contenere soia', 'zucchero'],
+    ['zucchero. Può inoltre contenere soia. Possibili tracce di latte.', 'zucchero'],
+    ['zucchero. Può\u00a0contenere soia.', 'zucchero'],
+    ['farina,\nsale', 'farina, sale'],
+    ['cioccolato 70,5%', 'cioccolato 70,5%'],
+  ])('printed without them: %j', (text, expected) => { expect(piece(text)).toBe(expected); });
+});
+
 describe('composeIngredientLine', () => {
   const tables = {
     ingredients: {
@@ -159,33 +196,12 @@ describe('composeIngredientLine', () => {
     expect(composeIngredientLine({ ingredients: [ing('E', 'Uova Delta')] }, tables).line).toBe('UOVA Delta (UOVA, TUORLO)');
   });
 
-  test('a trace phrase joined by a comma is dropped: one piece, «Nome (…)» and the unnamed list', () => {
-    const t = { ingredients: {
-      A: { packIngredients: 'farina di grano, può contenere tracce di soia' },
-      B: { packIngredients: 'Mix (zucchero, sale), può contenere soia' },
-      C: { packIngredients: 'farina, zucchero, può contenere tracce di soia, tracce di latte' },
-      D: { packIngredients: 'cioccolato 70,5%, may contain nuts' },
-    } };
-    const line = (id: string) => composeIngredientLine({ ingredients: [ing(id, 'Mix Gamma')] }, t).line;
-    expect(line('A')).toBe('Farina di GRANO');
-    expect(line('B')).toBe('Mix (zucchero, sale)');
-    expect(line('C')).toBe('Mix Gamma (farina, zucchero)');
-    expect(line('D')).toBe('Cioccolato 70,5%');
-  });
-
-  test('⚠️ a trace LIST runs to the end of its sentence: what follows the first trace is never printed as an ingredient', () => {
-    expect(piece('burro, può contenere tracce di uova, soia')).toBe('BURRO');
-    expect(piece('Mix (zucchero, sale), può contenere soia, latte e uova')).toBe('mix (zucchero, sale)');
-    expect(piece('farina di grano, sale, può contenere tracce di soia, latte, uova')).toBe('farina di GRANO, sale');
-    expect(piece('farina di grano, può contenere soia, latte. Sale')).toBe('farina di GRANO Sale');
-    expect(piece('Mix (zucchero, sale). Può contenere soia,\nlatte,\r\nuova')).toBe('mix (zucchero, sale)');
-    expect(piece('farina,\nsale')).toBe('farina, sale');
-  });
-
   test('⚠️ a trace never stands in for the ingredient’s own allergen', () => {
-    const t = { ingredients: { T: { packIngredients: 'zucchero, sale, può contenere tracce di soia, latte' } } };
-    const result = composeIngredientLine({ ingredients: [ing('T', 'Mix Gamma', true, ['milk'])] }, t);
-    expect(result.gaps).toEqual([{ id: 'T', name: 'Mix Gamma', reason: 'no-allergen' }]);
+    for (const packIngredients of ['zucchero, sale, può contenere tracce di soia, latte', 'zucchero, sale, può contenere tracce di\nlatte', 'Mix (zucchero, sale). Può contenere soia\nLATTE']) {
+      const result = composeIngredientLine({ ingredients: [ing('T', 'Mix Gamma', true, ['milk'])] }, { ingredients: { T: { packIngredients } } });
+      expect(result.gaps).toEqual([{ id: 'T', name: 'Mix Gamma', reason: 'traces' }]);
+      expect(result.notices).toEqual([]);
+    }
   });
 
   test('a broken-bracket pack text is a blocking gap, printed by its name', () => {

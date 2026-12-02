@@ -58,6 +58,7 @@ const SHOW_KEYS: Readonly<Record<LabelShows, MessageKey>> = {
 const PACK_REASON_KEYS: Readonly<Record<PackGapReason, MessageKey>> = {
   'no-pack': 'label.pack.noPack',
   brackets: 'label.pack.brackets',
+  traces: 'label.pack.traces',
   'no-allergen': 'label.pack.noAllergen',
 };
 

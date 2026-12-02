@@ -9,7 +9,8 @@
 // line are swapped for the pack text here.
 //
 // A pack text that cannot stand as one line item is a GAP, never guessed at: nothing typed (`no-pack`), brackets not closed
-// (`brackets`), or an allergen the text does not name in capitals (`no-allergen`). The screen blocks the label on a gap and names it.
+// (`brackets`), traces mixed into the list instead of in their own last sentence (`traces`), or an allergen the text does not name in
+// capitals (`no-allergen`). The screen blocks the label on a gap and names it.
 //
 // ⚠️ Changed 1 Dec 2026: several components with NO name in front («farina di GRANO, zucchero, sale») is no longer a gap. The card's
 // own name goes in front, «divina mm (farina di GRANO, zucchero, sale)», and the ingredient is reported in `notices`, which never hold
@@ -19,7 +20,7 @@
 import { capitaliseAllergenWords, namesAllergen } from './label-text-check';
 import type { LabelIngredient, RecipeLabelTables } from './recipe-label-model';
 
-export type PackGapReason = 'no-pack' | 'brackets' | 'no-allergen';
+export type PackGapReason = 'no-pack' | 'brackets' | 'traces' | 'no-allergen';
 export type PackNoticeReason = 'no-name';
 
 export interface PackGap {
@@ -43,21 +44,30 @@ function lookup(table: unknown, id: unknown): unknown {
 }
 
 const LEADING_TITLE = /^(?:ingredienti|ingredients)\s*:\s*/iu;
-// The sentences about traces: they live in the label's own «May contain» line, built from the ticked codes, not in the list.
-const TRACE_SENTENCE = /^(?:può contenere|puó contenere|potrebbe contenere|puo['’]? contenere|contiene tracce|tracce di|prodotto in uno stabilimento|may contain)/iu;
+// The wording of a trace phrase. A SENTENCE that starts with it is dropped: traces live in the label's own «May contain» line, built from the
+// ticked codes. The same wording anywhere else in the text is a gap (`traces`), never cut out: see packPieceOf. No lookbehind (old Safari).
+const TRACE_WORDS = String.raw`(?:pu[oòó]['’]?\s+(?:\p{L}+\s+)?contenere|potrebbe\s+(?:\p{L}+\s+)?contenere|possono\s+contenere|(?:(?:contiene|possibili|eventuali)\s+){0,2}tracce|(?:prodotto|confezionato)\s+in\s+un(?:o\s+stabilimento|\s+laboratorio)|may\s+contain)`;
+const TRACE_SENTENCE = new RegExp(`^${TRACE_WORDS}`, 'iu');
+const TRACE_ANYWHERE = new RegExp(`(?:^|[^\\p{L}])${TRACE_WORDS}`, 'iu');
 const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9';
 
-// Sentences: cut at a «.» followed by a space, or at a line break, outside every parenthesis. A line break right after a comma is the
-// packaging's own wrapping, not an end: «può contenere soia,» / «latte» is one sentence.
+// Sentences: cut at a «.» followed by a space, or at a line break, outside every parenthesis. Inside a trace sentence a line break after a
+// comma, or before a small letter, is the packaging's own wrapping: «Può contenere tracce di» / «soia» is one sentence.
 function sentencesOf(text: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let start = 0;
+  const wrapped = (i: number): boolean => {
+    const before = text.slice(start, i).trim();
+    const after = text.slice(i).trimStart();
+    return TRACE_SENTENCE.test(before) && !TRACE_SENTENCE.test(after) && (before.endsWith(',') || /^\p{Ll}/u.test(after));
+  };
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '(') depth++;
     else if (c === ')') depth = Math.max(0, depth - 1);
-    else if (depth === 0 && (c === '\n' || c === '\r') && !/,\s*$/u.test(text.slice(start, i))) {
+    else if (depth === 0 && (c === '\n' || c === '\r')) {
+      if (wrapped(i)) continue;
       out.push(text.slice(start, i));
       start = i + 1;
     } else if (c === '.' && depth === 0 && /\s/u.test(text[i + 1] ?? '')) {
@@ -102,19 +112,27 @@ function componentCount(text: string): number {
   return pieces;
 }
 
-// A trace phrase typed after a comma («farina, sale, può contenere tracce di soia, latte, uova») is dropped like a trace sentence: the label's
-// own «May contain» line is built from the ticked codes.
-// ⚠️ IT RUNS TO THE END OF ITS SENTENCE, never to the next comma: what follows is more of the same list, and «latte, uova» left behind would
-// print traces as INGREDIENTS (and stand in for the ingredient's own allergen). Takes ONE sentence; only top-level commas are looked at.
-function cutAtTrace(sentence: string): string {
-  let depth = 0;
-  for (let i = 0; i < sentence.length; i++) {
-    const c = sentence[i];
-    if (c === '(') depth++;
-    else if (c === ')') depth = Math.max(0, depth - 1);
-    else if (c === ',' && depth === 0 && TRACE_SENTENCE.test(sentence.slice(i + 1).trimStart())) return sentence.slice(0, i);
+// Does the text name any allergen, capitals or not? Lower-cased first: a word already in capitals would come back unchanged.
+const namesAnyAllergen = (text: string): boolean => capitaliseAllergenWords(text.toLowerCase()) !== text.toLowerCase();
+
+// What is left once the trace sentences are gone, or `null` when it cannot be told where the traces end.
+// ⚠️ NEVER GUESSED: a piece of a trace list left behind prints as an INGREDIENT, and can stand in for the ingredient's own allergen. A sentence
+// AFTER a trace one is kept only when the traces clearly ended (a full stop, then no small letter: «fr. a guscio, soia» is an abbreviation)
+// and it names no allergen («Conservare al fresco»).
+function withoutTraces(sentences: readonly string[]): string | null {
+  const kept: string[] = [];
+  let traces = false;
+  let ended = true;
+  for (const sentence of sentences) {
+    if (TRACE_SENTENCE.test(sentence)) {
+      traces = true;
+      ended = ended && sentence.endsWith('.');
+    } else {
+      if (traces && (!ended || /^\p{Ll}/u.test(sentence) || namesAnyAllergen(sentence))) return null;
+      kept.push(sentence);
+    }
   }
-  return sentence;
+  return kept.join(' ');
 }
 
 // «Farina di GRANO» → «farina di GRANO»; «BURRO», «TUORLO d’UOVO» and «E300 acido» stay: the first word has two characters or more, a
@@ -131,12 +149,15 @@ export function packPieceOf(
   packText: unknown,
 ): { ok: true; text: string; needsName?: true } | { ok: false; reason: PackGapReason } {
   if (typeof packText !== 'string') return { ok: false, reason: 'no-pack' };
-  const typed = packText.normalize('NFC').trim().replace(LEADING_TITLE, '');
-  const kept = sentencesOf(typed).filter(sentence => !TRACE_SENTENCE.test(sentence)).map(cutAtTrace);
+  // Every run of spaces (the non-breaking one included) is one space BEFORE anything is matched; the line breaks stay, they end sentences.
+  const typed = packText.normalize('NFC').replace(/[^\S\r\n]+/gu, ' ').trim().replace(LEADING_TITLE, '');
+  const kept = withoutTraces(sentencesOf(typed));
+  if (kept === null) return { ok: false, reason: 'traces' };
   // A trailing comma, colon, semicolon or full stop is the typist's, never the list's; a line break inside a piece is a space.
-  const joined = kept.join(' ').replace(/\s+/gu, ' ').replace(/^[\s,;:.]+|[\s,;:.]+$/gu, '');
+  const joined = kept.replace(/\s+/gu, ' ').replace(/[\s,;:.]+$/u, '').trim();
   if (joined === '') return { ok: false, reason: 'no-pack' };
   if (unbalanced(joined)) return { ok: false, reason: 'brackets' };
+  if (TRACE_ANYWHERE.test(joined)) return { ok: false, reason: 'traces' };
   if (componentCount(joined) > 1) return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)), needsName: true };
   return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)) };
 }

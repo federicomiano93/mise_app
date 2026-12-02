@@ -139,6 +139,14 @@ describe('an ingredient with no usable pack text holds the label back', () => {
     expect(await main().findByRole('button', { name: 'Print anyway' })).toBeInTheDocument();
   });
 
+  it('⚠️ traces typed inside the list block the label and say so', async () => {
+    const mixed = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, può contenere tracce di soia, latte' });
+    await openLabel(BREAD(), [FLOUR, MILK, mixed], { session: MANAGER });
+    expect(await main().findByText('traces inside the list')).toBeInTheDocument();
+    expect(main().getByText('Label not complete')).toBeInTheDocument();
+    expect(await main().findByRole('button', { name: 'Print anyway' })).toBeInTheDocument();
+  });
+
   it('an employee sees why and has no «Print anyway»', async () => {
     await openLabel(BREAD(), [FLOUR, MILK, NO_PACK], { session: EMPLOYEE });
     expect(await main().findByText('no ingredient list')).toBeInTheDocument();

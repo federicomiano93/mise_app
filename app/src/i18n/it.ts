@@ -1793,6 +1793,7 @@ export const it: Messages = {
   'label.pack.noName': 'manca il nome davanti all’elenco',
   'label.pack.noAllergen': 'manca l’allergene nell’elenco',
   'label.pack.brackets': 'parentesi non chiuse nell’elenco',
+  'label.pack.traces': 'tracce dentro l’elenco',
   'label.zoom': 'Ingrandisci etichetta',
   'label.zoom.size': 'Dimensione',
   'label.zoom.smaller': 'Più piccola',
