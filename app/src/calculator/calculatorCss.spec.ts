@@ -156,6 +156,17 @@ describe('the full-screen view', () => {
     expect(declaration(rule(fullScreenCss, '.scroll'), 'overflow-y')).toBe('auto');
     expect(declaration(rule(fullScreenCss, '.scroll'), 'overscroll-behavior')).toBe('contain');
   });
+
+  it('draws unit, number and name as aligned columns, with no pale line between rows, 2px dividers and the total in a band', () => {
+    expect(declaration(rule(fullScreenCss, '.table'), 'margin')).toBe('0 auto');
+    expect(declaration(rule(fullScreenCss, '.table'), 'border-collapse')).toBe('collapse');
+    expect(declaration(rule(fullScreenCss, '.num'), 'font-variant-numeric')).toBe('tabular-nums');
+    expect(declaration(rule(fullScreenCss, '.num'), 'text-align')).toBe('right');
+    expect(rule(fullScreenCss, '.row td')).not.toContain('border');
+    expect(declaration(rule(fullScreenCss, '.divided td'), 'border-bottom')).toBe('2px solid var(--ink-2)');
+    expect(declaration(rule(fullScreenCss, '.total td'), 'background')).toBe('var(--bg)');
+    expect(rule(fullScreenCss, '.total td:first-child')).toContain('var(--r-md)');
+  });
 });
 
 describe('Confirm, Edit and Reset', () => {

@@ -254,9 +254,8 @@ describe('the full-screen view', () => {
     expect(dialog()).not.toBeInTheDocument();
     await user.click(opener());
     const view = within(screen.getByRole('dialog', { name: 'Focaccia' }));
-    expect(view.getAllByRole('listitem').map(row => row.textContent)).toEqual(['Flour1000 g', 'Water700 g', 'Salt20 g']);
-    expect(view.getByText('Total')).toBeInTheDocument();
-    expect(view.getByText('1720 g')).toBeInTheDocument();
+    // Unit, number, name; the total is the last row, set apart.
+    expect(view.getAllByRole('row').map(row => row.textContent)).toEqual(['g1000Flour', 'g700Water', 'g20Salt', 'g1720Total']);
   });
 
   // The row menu (item 32) took the tap on a row; the full screen opens from the button only (RecipesSection.rowMenu.spec.tsx).
@@ -265,10 +264,9 @@ describe('the full-screen view', () => {
     const { user } = await open([MIXED], 'm');
     await user.click(opener());
     const view = within(screen.getByRole('dialog', { name: 'Mixed' }));
-    expect(view.getAllByRole('listitem').map(row => row.textContent)).toEqual([
-      'Flour500 g', 'Eggs6 pcs', 'Milk1 l', 'Sugar4 tbsp', 'Pepper2 pinch', 'Saltto taste',
+    expect(view.getAllByRole('row').map(row => row.textContent)).toEqual([
+      'g500Flour', 'pcs6Eggs', 'l1Milk', 'tbsp4Sugar', 'pinch2Pepper', 'to tasteSalt', 'g1500Total',
     ]);
-    expect(view.getByText('1500 g')).toBeInTheDocument();
   });
 
   it('closes with the × and with Escape, and gives the focus back to the button', async () => {

@@ -217,10 +217,15 @@ describe('«Calculate from this ingredient»', () => {
     await calculateFrom(user, 'Sugar', '1000');
     await user.click(main().getByRole('button', { name: 'Full screen' }));
     const full = within(screen.getByRole('dialog', { name: 'Brioche' }));
-    expect(full.getByText('2500 g')).toBeInTheDocument();
-    expect(full.getAllByText('1000 g')).toHaveLength(2);
-    expect(full.getByText('970 g')).toBeInTheDocument();
-    expect(full.getByText('5470 g')).toBeInTheDocument();
+    // Each row is unit, number, name: put the amount back together to compare.
+    const amounts = full.getAllByRole('row').map(row => {
+      const [unit, num] = Array.from(row.querySelectorAll('td')).map(cell => cell.textContent);
+      return `${num} ${unit}`;
+    });
+    expect(amounts.filter(amount => amount === '2500 g')).toHaveLength(1);
+    expect(amounts.filter(amount => amount === '1000 g')).toHaveLength(2);
+    expect(amounts.filter(amount => amount === '970 g')).toHaveLength(1);
+    expect(amounts[amounts.length - 1]).toBe('5470 g');
   });
 
   it('⚠️ «Use as base recipe» on top of it saves the typed row exactly, and the others as shown', async () => {

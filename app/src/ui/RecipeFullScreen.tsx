@@ -7,12 +7,13 @@ import styles from './RecipeFullScreen.module.css';
 
 type Props = {
   name: string;
-  // Each row's label and its amount ALREADY WRITTEN («250 g», «3 pcs»): the caller knows its units.
+  // Each row's label, and its number and unit SEPARATELY (the caller knows its units): the view draws «unit · number · name» in three
+  // columns. `num` is '' for a unit-only amount (the Recipe book's «as needed» kind): the unit shows, the number cell stays empty.
   // `dividerAfter`: a line under the row (the Recipe book's dividers; the Calculator passes none, as its card draws none).
   // `note`: a second line under the row, ALREADY WRITTEN (the Recipe book's «→ 625 g + 625 g» of a row split in two; the Calculator passes none).
-  rows: readonly { name: string; amount: string; dividerAfter?: boolean; note?: string }[];
-  // The closing line («Total dough», «Total»).
-  total: { name: string; amount: string };
+  rows: readonly { name: string; num: string; unit: string; dividerAfter?: boolean; note?: string }[];
+  // The closing line («Total dough», «Total»), in the same three columns, set apart from the list.
+  total: { name: string; num: string; unit: string };
   // The localStorage key the text size is remembered under (ui/zoomStorage.ts).
   storageKey: string;
   // Closing hands the focus back to whatever opened the view (it may have been replaced meanwhile).
@@ -22,6 +23,11 @@ type Props = {
 // A recipe, full screen (the Calculator's confirmed dough, the catalogue's recipe): only the rows and the total, large, for a tablet propped up in the
 // kitchen. A native modal <dialog> (the Fullscreen API is refused by iOS for anything but video): the page
 // behind is inert, Tab stays inside, and it is named by the recipe.
+//
+// Layout (owner's ask, 8 Dec 2026: on the tablet the names and the quantities were too far apart): a real <table> whose columns are
+// UNIT · NUMBER · NAME, as wide as its longest line and centred, so the units line up on the left, the numbers by digit and the names after
+// them. No pale line between ingredients; the recipe's own dividers stay (2px). The total sits apart, in its own pale band, in the same columns.
+// A table, not a grid: Chrome 101 on the lab tablet has no subgrid.
 //
 // Opened by the visible button — in the Calculator also by a tap on the list or the total, in the Recipe book NEVER by a tap on a row
 // (that opens the row's menu, 7 Nov 2026) — never by Copy or Send (ResultCard). It
@@ -74,23 +80,38 @@ export function RecipeFullScreen({ name, rows, total, storageKey, onClose }: Pro
         </button>
       </div>
       <div className={styles.scroll}>
-        <ul className={styles.rows}>
-          {rows.map((row, index) => (
-            <li
-              key={index}
-              className={[styles.row, row.dividerAfter === true && index < rows.length - 1 ? styles.divided : '', row.note === undefined ? '' : styles.withNote].filter(c => c !== '').join(' ')}
-              data-divider-after={row.dividerAfter === true && index < rows.length - 1 ? 'true' : undefined}
-            >
-              <span className={styles.rowName}>{row.name}</span>
-              <span className={styles.figure}>{row.amount}</span>
-              {row.note === undefined ? null : <span className={styles.note}>{row.note}</span>}
-            </li>
-          ))}
-        </ul>
-        <div className={`${styles.row} ${styles.total}`}>
-          <span className={styles.rowName}>{total.name}</span>
-          <span className={styles.figure}>{total.amount}</span>
-        </div>
+        <table className={styles.table} aria-labelledby={titleId}>
+          {rows.map((row, index) => {
+            const divided = row.dividerAfter === true && index < rows.length - 1;
+            return (
+              <tbody
+                key={index}
+                className={divided ? `${styles.row} ${styles.divided}` : styles.row}
+                data-divider-after={divided ? 'true' : undefined}
+              >
+                <tr>
+                  <td className={styles.unit}>{row.unit}</td>
+                  <td className={styles.num}>{row.num}</td>
+                  <td className={styles.label}>{row.name}</td>
+                </tr>
+                {row.note === undefined ? null : (
+                  <tr className={styles.noteRow}>
+                    <td colSpan={2} />
+                    <td className={styles.note}>{row.note}</td>
+                  </tr>
+                )}
+              </tbody>
+            );
+          })}
+          <tfoot className={styles.totalPart}>
+            <tr className={styles.gap} aria-hidden="true"><td colSpan={3} /></tr>
+            <tr className={styles.total}>
+              <td className={styles.unit}>{total.unit}</td>
+              <td className={styles.num}>{total.num}</td>
+              <td className={styles.label}>{total.name}</td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
       <div role="group" aria-label={t('calc.textSize')} className={styles.zoom}>
         <button
