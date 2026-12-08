@@ -94,13 +94,20 @@
   border-bottom: 2px solid var(--ink-2);
 }
 
+/* Unit and number take only the width their text needs (a 1px width grows to the content in a table); the name takes the rest.
+   Without it a narrow screen shares the width by proportion, and the name, allowed to break anywhere, shrank to three letters a line. */
+.unit,
+.num {
+  width: 1px;
+}
+
 .unit {
   padding-left: 0.5em;
   padding-right: 0.3em;
   font-family: var(--mono);
   font-weight: 400;
   color: var(--ink-2);
-  /* «to taste» stays one word-group at every size; the name column is the one that wraps. */
+  /* «to taste» on one line where there is room; a phone lets it wrap (below), so the name keeps its width. */
   white-space: nowrap;
 }
 
@@ -166,4 +173,18 @@
   gap: var(--s4);
   padding: var(--s3) var(--s4);
   border-top: 1px solid var(--line);
+}
+
+/* A phone: a unit of two words («to taste») may wrap, and the gaps between the columns are tighter, so the name column
+   keeps the width it needs. */
+@media (max-width: 699.98px) {
+  .unit {
+    padding-left: 0.3em;
+    padding-right: 0.25em;
+    white-space: normal;
+  }
+
+  .num {
+    padding-right: 0.5em;
+  }
 }

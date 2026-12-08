@@ -79,7 +79,8 @@ export function RecipeFullScreen({ name, rows, total, storageKey, onClose }: Pro
           <X aria-hidden="true" />
         </button>
       </div>
-      <div className={styles.scroll}>
+      {/* Focusable: a keyboard alone can scroll a long recipe (axe: scrollable-region-focusable). */}
+      <div className={styles.scroll} tabIndex={0}>
         <table className={styles.table} aria-labelledby={titleId}>
           {rows.map((row, index) => {
             const divided = row.dividerAfter === true && index < rows.length - 1;

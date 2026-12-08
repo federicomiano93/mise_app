@@ -163,6 +163,8 @@ describe('the full-screen view', () => {
     expect(declaration(rule(fullScreenCss, '.table'), 'border-spacing')).toBe('0');
     expect(declaration(rule(fullScreenCss, '.num'), 'font-variant-numeric')).toBe('tabular-nums');
     expect(declaration(rule(fullScreenCss, '.num'), 'text-align')).toBe('right');
+    // Unit and number shrink to their text, so on a narrow screen the name keeps the rest of the width.
+    expect(declaration(rule(fullScreenCss, '.num'), 'width')).toBe('1px');
     expect(rule(fullScreenCss, '.row td')).not.toContain('border');
     // Under the last row of the ingredient's group only: a split row's note stays with its ingredient, above the line.
     expect(declaration(rule(fullScreenCss, '.divided tr:last-child td'), 'border-bottom')).toBe('2px solid var(--ink-2)');
