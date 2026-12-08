@@ -131,16 +131,186 @@ describe('an ingredient with no usable pack text holds the label back', () => {
     expect(main().getByText('Mozzarella Kappa')).toBeInTheDocument();
   });
 
-  it('several components with no name in front say so', async () => {
-    const bare = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, zucchero' });
-    await openLabel(BREAD(), [FLOUR, MILK, bare], { session: MANAGER });
-    expect(await main().findByText('no name before the list')).toBeInTheDocument();
+  it('⚠️ a pack text with brackets not closed blocks the label and says so', async () => {
+    const broken = declared('salt', 'Sale Delta', [], { packIngredients: 'Mix (zucchero, sale' });
+    await openLabel(BREAD(), [FLOUR, MILK, broken], { session: MANAGER });
+    expect(await main().findByText('brackets not closed in the list')).toBeInTheDocument();
+    expect(main().getByText('Label not complete')).toBeInTheDocument();
+    expect(await main().findByRole('button', { name: 'Print anyway' })).toBeInTheDocument();
   });
 
   it('an employee sees why and has no «Print anyway»', async () => {
     await openLabel(BREAD(), [FLOUR, MILK, NO_PACK], { session: EMPLOYEE });
     expect(await main().findByText('no ingredient list')).toBeInTheDocument();
     expect(main().queryByRole('button', { name: 'Print anyway' })).not.toBeInTheDocument();
+  });
+});
+
+describe('several components with no name in front: a notice, not a block', () => {
+  const BARE = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, zucchero' });
+  const NO_PACK = declared('salt', 'Sale Delta', [], {});
+
+  it('draws the label with the card name in front, a notice with a door, Print on and no «Print anyway»', async () => {
+    const { user, router } = await openLabel(BREAD(), [FLOUR, MILK, BARE], { session: MANAGER });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('Ingredienti: Farina di GRANO tenero, LATTE, sale Delta (sale, zucchero).'); });
+    expect(main().getByText('Sale Delta')).toBeInTheDocument();
+    expect(main().getByText('no name before the list')).toBeInTheDocument();
+    expect(main().queryByText('Label not complete')).not.toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Print anyway' })).not.toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+    await user.click(main().getByRole('button', { name: 'Open Sale Delta' }));
+    // The Suppliers section may already have redirected an unknown ingredient to its list by the time this is read: the door was taken.
+    await waitFor(() => { expect(where(router).startsWith('/suppliers')).toBe(true); });
+  });
+
+  it('an employee sees the notice and the label too', async () => {
+    await openLabel(BREAD(), [FLOUR, MILK, BARE], { session: EMPLOYEE });
+    expect(await main().findByText('no name before the list')).toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+  });
+
+  it('⚠️ a card named with an allergen word: the word is in capitals, no check error, Print on, no «Print anyway»', async () => {
+    const eggs = declared('salt', 'Uova Delta', ['eggs'], { packIngredients: 'uova, tuorlo' });
+    await openLabel(BREAD(), [FLOUR, MILK, eggs], { session: MANAGER });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('UOVA Delta (UOVA, TUORLO)'); });
+    expect(main().getByText('no name before the list')).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Print anyway' })).not.toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+    expect(main().getByRole('button', { name: 'Copy the text' })).toBeEnabled();
+  });
+
+  it('the notice stays above the blocked panel when another ingredient holds the label', async () => {
+    const flour = declared('flour', 'Mix Gamma', ['gluten-wheat'], { packIngredients: 'farina di grano, sale' });
+    await openLabel(BREAD(), [flour, MILK, NO_PACK], { session: MANAGER });
+    expect(await main().findByText('Label not complete')).toBeInTheDocument();
+    expect(main().getByText('no ingredient list')).toBeInTheDocument();
+    expect(main().getByText('no name before the list')).toBeInTheDocument();
+    expect(main().getByText('Mix Gamma')).toBeInTheDocument();
+  });
+
+  it('what is copied carries the composed line', async () => {
+    const { user } = await openLabel(BREAD(), [FLOUR, MILK, BARE], { session: MANAGER });
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await user.click(await main().findByRole('button', { name: 'Copy the text' }));
+    expect(writeText.mock.calls[0]![0]).toContain('sale Delta (sale, zucchero)');
+  });
+});
+
+describe('⚠️ traces never block the label (the owner, 8 Dec 2026): they are a notice', () => {
+  it('traces mixed into the list: the label is drawn as typed, the notice is shown, Print stays on, no «Print anyway»', async () => {
+    const mixed = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, può contenere tracce di soia, latte' });
+    await openLabel(BREAD(), [FLOUR, MILK, mixed], { session: MANAGER });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('SOIA'); });
+    expect(await main().findByText('traces inside the list')).toBeInTheDocument();
+    expect(main().queryByText('Label not complete')).not.toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Print anyway' })).not.toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+  });
+
+  it('a trace on the pack that the card has not ticked: the notice names it in the venue’s food words, the label prints, the notice is not copied', async () => {
+    const pack = declared('salt', 'Sale Delta', [], { packIngredients: 'sale. Può contenere tracce di FRUTTA A GUSCIO.' });
+    const { user } = await openLabel(BREAD(), [FLOUR, MILK, pack], { session: MANAGER });
+    expect(await main().findByText('traces not ticked: Frutta a guscio')).toBeInTheDocument();
+    expect(main().queryByText('Label not complete')).not.toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await user.click(await main().findByRole('button', { name: 'Copy the text' }));
+    expect(writeText.mock.calls[0]![0]).not.toContain('not ticked');
+    expect(sheet()!.textContent).not.toContain('not ticked');
+  });
+
+  it('an allergen of the composition that the card has not ticked: a notice, never a block', async () => {
+    const celery = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, SEDANO' });
+    await openLabel(BREAD(), [FLOUR, MILK, celery], { session: MANAGER });
+    expect(await main().findByText('allergens not ticked: Sedano')).toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+  });
+
+  it('the unticked notice stays under a stored hand-written line, which has no «traces» or «no name» notice', async () => {
+    const pack = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, zucchero. Può contenere tracce di FRUTTA A GUSCIO.' });
+    await openLabel(BREAD({ labelIngredientsOverride: 'farina di GRANO, LATTE', labelIngredientsBasis: overrideBasisOf('Farina di GRANO tenero, LATTE, sale Delta (sale, zucchero)') }), [FLOUR, MILK, pack], { session: MANAGER });
+    expect(await main().findByText('traces not ticked: Frutta a guscio')).toBeInTheDocument();
+    expect(main().queryByText('no name before the list')).not.toBeInTheDocument();
+  });
+
+  it('the «traces inside the list» notice goes with a stored hand-written line too', async () => {
+    const mixed = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, può contenere tracce di soia, latte' });
+    await openLabel(BREAD({ labelIngredientsOverride: 'farina di GRANO, LATTE', labelIngredientsBasis: overrideBasisOf('Farina di GRANO tenero, LATTE, sale, può contenere tracce di SOIA, LATTE') }), [FLOUR, MILK, mixed], { session: MANAGER });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('Ingredienti: farina di GRANO, LATTE.'); });
+    expect(main().queryByText('traces inside the list')).not.toBeInTheDocument();
+  });
+});
+
+describe('the magnifier on the label', () => {
+  const zoomButton = () => main().getByRole('button', { name: 'Zoom label' });
+  const view = () => screen.queryByRole('dialog', { name: 'Bread' });
+  const open = async () => {
+    const opened = await openLabel(BREAD(), [FLOUR, MILK, SALT], { session: MANAGER });
+    await waitFor(() => { expect(sheet()).not.toBeNull(); });
+    return opened;
+  };
+
+  it('opens a full-screen view of the same label, with the focus on the ×, and gives the focus back', async () => {
+    const { user } = await open();
+    await user.click(zoomButton());
+    const dialog = within(view()!);
+    expect(dialog.getByRole('button', { name: 'Exit full screen' })).toHaveFocus();
+    expect(view()!.querySelector('.lab-sheet')!.textContent).toContain('Ingredienti: Farina di GRANO tenero, LATTE, sale.');
+    await user.click(dialog.getByRole('button', { name: 'Exit full screen' }));
+    expect(view()).not.toBeInTheDocument();
+    expect(zoomButton()).toHaveFocus();
+  });
+
+  it('the scrolling area is a named region the keyboard can reach', async () => {
+    const { user } = await open();
+    await user.click(zoomButton());
+    const region = within(view()!).getByRole('region', { name: 'Bread' });
+    expect(region).toHaveAttribute('tabindex', '0');
+  });
+
+  it('⚠️ the view ends with its label: the focus goes back to the magnifier and it never reopens by itself', async () => {
+    const { user, source } = await open();
+    await user.click(zoomButton());
+    expect(view()).toBeInTheDocument();
+    const original = source.ingredients.get('milk')!;
+    act(() => { source.ingredients.set('milk', { ...original, packIngredients: 'latte intero' }); source.push(); });
+    await waitFor(() => { expect(view()).not.toBeInTheDocument(); });
+    expect(zoomButton()).toHaveFocus();
+    act(() => { source.ingredients.set('milk', original); source.push(); });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('LATTE, sale.'); });
+    expect(view()).not.toBeInTheDocument();
+  });
+
+  it('closes with Escape', async () => {
+    const { user } = await open();
+    await user.click(zoomButton());
+    await user.keyboard('{Escape}');
+    expect(view()).not.toBeInTheDocument();
+    expect(zoomButton()).toHaveFocus();
+  });
+
+  it('steps through the sizes with − and +, never disabled: aria-disabled at both ends, and remembers the step', async () => {
+    const { user } = await open();
+    await user.click(zoomButton());
+    const smaller = screen.getByRole('button', { name: 'Smaller' });
+    const larger = screen.getByRole('button', { name: 'Larger' });
+    expect(smaller).not.toBeDisabled();
+    for (let i = 0; i < 6; i++) await user.click(larger);
+    expect(larger).toHaveAttribute('aria-disabled', 'true');
+    expect(larger).not.toBeDisabled();
+    expect(smaller).toHaveAttribute('aria-disabled', 'false');
+    expect(window.localStorage.getItem('mise.labelZoomStep')).toBe('5');
+    for (let i = 0; i < 6; i++) await user.click(smaller);
+    expect(smaller).toHaveAttribute('aria-disabled', 'true');
+    expect(window.localStorage.getItem('mise.labelZoomStep')).toBe('0');
+  });
+
+  it('is not offered on a blocked label', async () => {
+    await openLabel(BREAD(), [FLOUR, MILK, declared('salt', 'Sale Delta', [], {})], { session: MANAGER });
+    expect(await main().findByText('Label not complete')).toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Zoom label' })).not.toBeInTheDocument();
   });
 });
 
