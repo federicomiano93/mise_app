@@ -9,19 +9,27 @@
 // line are swapped for the pack text here.
 //
 // A pack text that cannot stand as one line item is a GAP, never guessed at: nothing typed (`no-pack`), brackets not closed
-// (`brackets`), traces mixed into the list instead of in their own last sentence (`traces`), or an allergen the text does not name in
-// capitals (`no-allergen`). The screen blocks the label on a gap and names it.
+// (`brackets`), or an allergen the text does not name in capitals (`no-allergen`). The screen blocks the label on a gap and names it.
+//
+// ⚠️ TRACES NEVER BLOCK A LABEL (the owner, 8 Dec 2026: «me lo deve segnalare ma non bloccare»). «Può contenere frutta a guscio» is on almost
+// every supplier label, often naming no nut, and a block on it stopped real labels. A trace SENTENCE is dropped from the line (the «May
+// contain» line is built from the ticked codes). Traces mixed into the list where it cannot be told where they end are NOT cut or guessed at:
+// the text prints as typed and the ingredient is reported as a NOTICE (`traces`). A pack text that names an allergen or a trace the card has
+// not ticked is a NOTICE too (`unticked-allergens`, `unticked-traces`): the label would print without it. Notices never hold the label.
 //
 // ⚠️ Changed 1 Dec 2026: several components with NO name in front («farina di GRANO, zucchero, sale») is no longer a gap. The card's
 // own name goes in front, «divina mm (farina di GRANO, zucchero, sale)», and the ingredient is reported in `notices`, which never hold
 // the label: the screen shows a notice with a door to the card. The own-allergen check reads the COMPONENTS only, never the card name,
 // so a name such as «Burro cake» can never stand in for «LATTE» in the list.
 
+import { readPackIngredients } from './allergen-match';
+import { normalizeAllergens, normalizeMayContain } from './allergen-model';
+import type { AllergenCode } from './allergen-model';
 import { capitaliseAllergenWords, namesAllergen } from './label-text-check';
 import type { LabelIngredient, RecipeLabelTables } from './recipe-label-model';
 
-export type PackGapReason = 'no-pack' | 'brackets' | 'traces' | 'no-allergen';
-export type PackNoticeReason = 'no-name';
+export type PackGapReason = 'no-pack' | 'brackets' | 'no-allergen';
+export type PackNoticeReason = 'no-name' | 'traces' | 'unticked-allergens' | 'unticked-traces';
 
 export interface PackGap {
   readonly id: string;
@@ -33,6 +41,8 @@ export interface PackNotice {
   readonly id: string;
   readonly name: string;
   readonly reason: PackNoticeReason;
+  // The allergens an `unticked-*` notice names.
+  readonly codes?: readonly AllergenCode[];
 }
 
 // A Map or a plain object, like the other shared files.
@@ -45,10 +55,11 @@ function lookup(table: unknown, id: unknown): unknown {
 
 const LEADING_TITLE = /^(?:ingredienti|ingredients)\s*:\s*/iu;
 // The wording of a trace phrase. A SENTENCE that starts with it is dropped: traces live in the label's own «May contain» line, built from the
-// ticked codes. The same wording anywhere else in the text is a gap (`traces`), never cut out: see packPieceOf. No lookbehind (old Safari).
+// ticked codes. The same wording anywhere else in the text is a notice (`traces`), never cut out: see packPieceOf. No lookbehind (old Safari).
 const TRACE_WORDS = String.raw`(?:pu[oòó]['’]?\s+(?:\p{L}+\s+)?contenere|potrebbe\s+(?:\p{L}+\s+)?contenere|possono\s+contenere|(?:(?:contiene|possibili|eventuali)\s+){0,2}tracc(?:e|ia)|possibile\s+presenza|(?:prodott|confezionat|lavorat)[oa]\s+in\s+(?:uno?\s+)?(?:stabilimento|laboratorio)|may\s+contain)`;
-const TRACE_SENTENCE = new RegExp(`^${TRACE_WORDS}`, 'iu');
-// Looser than the sentence: a false match here only blocks.
+// «Il prodotto può contenere…», «Questo prodotto può contenere…», «This product may contain…» are trace sentences too.
+const TRACE_SENTENCE = new RegExp(`^(?:(?:(?:il|questo)\\s+prodotto(?:\\s+finito)?|this\\s+product)\\s+)?${TRACE_WORDS}`, 'iu');
+// Looser than the sentence: a false match here only raises a notice.
 const TRACE_ANYWHERE = new RegExp(`(?:^|[^\\p{L}])(?:${TRACE_WORDS}|stabilimento|presenza\\s+(?:\\p{L}+\\s+)?di|non\\s+si\\s+esclude)`, 'iu');
 // Where the food comes from («Origine del grano: UE»): common after the traces on flour, milk and butter, and never part of them.
 const ORIGIN_SENTENCE = /^(?:origine|paese)(?:\s|:)/iu;
@@ -81,6 +92,10 @@ function sentencesOf(text: string): string[] {
     else if (c === ')') depth = Math.max(0, depth - 1);
     else if (depth === 0 && (c === '\n' || c === '\r')) {
       if (wrapped(i)) continue;
+      out.push(text.slice(start, i));
+      start = i + 1;
+    } else if (c === ';' && depth === 0 && TRACE_SENTENCE.test(text.slice(i + 1).trim()) && text.slice(start, i).trim() !== '') {
+      // «…lecitine (soia); Può contenere: Latte;» — a trace phrase after a semicolon is a sentence of its own.
       out.push(text.slice(start, i));
       start = i + 1;
     } else if (c === '.' && depth === 0 && /\s/u.test(text[i + 1] ?? '')) {
@@ -155,21 +170,39 @@ function lowerFirstLetter(text: string): string {
 
 // One ingredient's piece of the line, or why it has none. The line's own capital and full stop are NOT here (composeIngredientLine).
 // `needsName`: several components and no name in front; `text` is the components only, to be wrapped in the card's name.
+// `tracesInside`: traces are mixed into the list and it cannot be told where they end; `text` is then the whole text AS TYPED, never cut.
 export function packPieceOf(
   packText: unknown,
-): { ok: true; text: string; needsName?: true } | { ok: false; reason: PackGapReason } {
+): { ok: true; text: string; needsName?: true; tracesInside?: true } | { ok: false; reason: PackGapReason } {
   if (typeof packText !== 'string') return { ok: false, reason: 'no-pack' };
   // Every run of spaces (the non-breaking one included) is one space BEFORE anything is matched; the line breaks stay, they end sentences.
   const typed = packText.normalize('NFC').replace(/[^\S\r\n]+/gu, ' ').trim().replace(LEADING_TITLE, '');
   const kept = withoutTraces(sentencesOf(typed));
-  if (kept === null) return { ok: false, reason: 'traces' };
   // A trailing comma, colon, semicolon or full stop is the typist's, never the list's; a line break inside a piece is a space.
-  const joined = kept.replace(/\s+/gu, ' ').replace(/[\s,;:.]+$/u, '').trim();
+  const joined = (kept ?? typed).replace(/\s+/gu, ' ').replace(/[\s,;:.]+$/u, '').trim();
   if (joined === '') return { ok: false, reason: 'no-pack' };
   if (unbalanced(joined)) return { ok: false, reason: 'brackets' };
-  if (TRACE_ANYWHERE.test(joined)) return { ok: false, reason: 'traces' };
-  if (componentCount(joined) > 1) return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)), needsName: true };
-  return { ok: true, text: lowerFirstLetter(capitaliseAllergenWords(joined)) };
+  const tracesInside = kept === null || TRACE_ANYWHERE.test(joined);
+  const text = lowerFirstLetter(capitaliseAllergenWords(joined));
+  return {
+    ok: true,
+    text,
+    ...(componentCount(joined) > 1 ? { needsName: true as const } : {}),
+    ...(tracesInside ? { tracesInside: true as const } : {}),
+  };
+}
+
+// What the pack text names that the card has NOT ticked: the label's «Contains» and «May contain» lines come from the ticks, so each of
+// these would print without it. Only a warning (never a gap). `.questions` of the reading are never used: they are for the card's own screen.
+export function untickedFromPack(card: { packIngredients?: unknown; allergens?: unknown; mayContain?: unknown }): { allergens: AllergenCode[]; traces: AllergenCode[] } {
+  if (typeof card.packIngredients !== 'string' || card.packIngredients.trim() === '') return { allergens: [], traces: [] };
+  const reading = readPackIngredients(card.packIngredients);
+  const ticked = normalizeAllergens(card.allergens);
+  const trace = normalizeMayContain(card.mayContain);
+  return {
+    allergens: normalizeAllergens(reading.allergens).filter(code => !ticked.includes(code)),
+    traces: normalizeMayContain(reading.mayContain).filter(code => !ticked.includes(code) && !trace.includes(code)),
+  };
 }
 
 // The whole ingredients line of a label (the list buildLabel / buildLabelAnyway made), and the ingredients that could not be written
@@ -186,8 +219,12 @@ export function composeIngredientLine(
   const pieces = label.ingredients.map(item => {
     const byName = item.emphasise ? item.name.toUpperCase() : item.name;
     if (item.id.startsWith('gap:')) return byName;
-    const card = lookup(tables.ingredients, item.id) as { packIngredients?: unknown } | null;
+    const card = lookup(tables.ingredients, item.id) as { packIngredients?: unknown; allergens?: unknown; mayContain?: unknown } | null;
     if (card === null) return byName;
+    // ⚠️ WHATEVER HAPPENS TO THE PIECE: a notice for what the pack names and the card has not ticked. Never a gap.
+    const unticked = untickedFromPack(card);
+    if (unticked.allergens.length > 0) notices.push({ id: item.id, name: item.name, reason: 'unticked-allergens', codes: unticked.allergens });
+    if (unticked.traces.length > 0) notices.push({ id: item.id, name: item.name, reason: 'unticked-traces', codes: unticked.traces });
     const piece = packPieceOf(card.packIngredients);
     if (piece.ok) {
       // ⚠️ AN ALLERGEN-BEARING INGREDIENT MUST NAME ITS OWN ALLERGEN IN CAPITALS: the line check passes when ANOTHER ingredient names it,
@@ -197,6 +234,7 @@ export function composeIngredientLine(
         gaps.push({ id: item.id, name: item.name, reason: 'no-allergen' });
         return byName;
       }
+      if (piece.tracesInside) notices.push({ id: item.id, name: item.name, reason: 'traces' });
       if (piece.needsName) {
         notices.push({ id: item.id, name: item.name, reason: 'no-name' });
         // The name is an allergen carrier too («Uova Delta»): its allergen words are capitals, or the line check would flag them.

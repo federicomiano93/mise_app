@@ -139,14 +139,6 @@ describe('an ingredient with no usable pack text holds the label back', () => {
     expect(await main().findByRole('button', { name: 'Print anyway' })).toBeInTheDocument();
   });
 
-  it('⚠️ traces typed inside the list block the label and say so', async () => {
-    const mixed = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, può contenere tracce di soia, latte' });
-    await openLabel(BREAD(), [FLOUR, MILK, mixed], { session: MANAGER });
-    expect(await main().findByText('traces inside the list')).toBeInTheDocument();
-    expect(main().getByText('Label not complete')).toBeInTheDocument();
-    expect(await main().findByRole('button', { name: 'Print anyway' })).toBeInTheDocument();
-  });
-
   it('an employee sees why and has no «Print anyway»', async () => {
     await openLabel(BREAD(), [FLOUR, MILK, NO_PACK], { session: EMPLOYEE });
     expect(await main().findByText('no ingredient list')).toBeInTheDocument();
@@ -202,6 +194,45 @@ describe('several components with no name in front: a notice, not a block', () =
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
     await user.click(await main().findByRole('button', { name: 'Copy the text' }));
     expect(writeText.mock.calls[0]![0]).toContain('sale Delta (sale, zucchero)');
+  });
+});
+
+describe('⚠️ traces never block the label (the owner, 8 Dec 2026): they are a notice', () => {
+  it('traces mixed into the list: the label is drawn as typed, the notice is shown, Print stays on, no «Print anyway»', async () => {
+    const mixed = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, può contenere tracce di soia, latte' });
+    await openLabel(BREAD(), [FLOUR, MILK, mixed], { session: MANAGER });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('SOIA'); });
+    expect(await main().findByText('traces inside the list')).toBeInTheDocument();
+    expect(main().queryByText('Label not complete')).not.toBeInTheDocument();
+    expect(main().queryByRole('button', { name: 'Print anyway' })).not.toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+  });
+
+  it('a trace on the pack that the card has not ticked: the notice names it in the venue’s food words, the label prints, the notice is not copied', async () => {
+    const pack = declared('salt', 'Sale Delta', [], { packIngredients: 'sale. Può contenere tracce di FRUTTA A GUSCIO.' });
+    const { user } = await openLabel(BREAD(), [FLOUR, MILK, pack], { session: MANAGER });
+    expect(await main().findByText('traces not ticked: Frutta a guscio')).toBeInTheDocument();
+    expect(main().queryByText('Label not complete')).not.toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await user.click(await main().findByRole('button', { name: 'Copy the text' }));
+    expect(writeText.mock.calls[0]![0]).not.toContain('not ticked');
+    expect(sheet()!.textContent).not.toContain('not ticked');
+  });
+
+  it('an allergen of the composition that the card has not ticked: a notice, never a block', async () => {
+    const celery = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, SEDANO' });
+    await openLabel(BREAD(), [FLOUR, MILK, celery], { session: MANAGER });
+    expect(await main().findByText('allergens not ticked: Sedano')).toBeInTheDocument();
+    await waitFor(() => { expect(printButton()).toBeEnabled(); });
+  });
+
+  it('the unticked notice stays under a stored hand-written line, which has no «traces» or «no name» notice', async () => {
+    const pack = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, zucchero. Può contenere tracce di FRUTTA A GUSCIO.' });
+    await openLabel(BREAD({ labelIngredientsOverride: 'farina di GRANO, LATTE', labelIngredientsBasis: overrideBasisOf('Farina di GRANO tenero, LATTE, sale Delta (sale, zucchero)') }), [FLOUR, MILK, pack], { session: MANAGER });
+    expect(await main().findByText('traces not ticked: Frutta a guscio')).toBeInTheDocument();
+    expect(main().queryByText('no name before the list')).not.toBeInTheDocument();
   });
 });
 

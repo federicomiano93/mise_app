@@ -1794,6 +1794,8 @@ export const it: Messages = {
   'label.pack.noAllergen': 'manca l’allergene nell’elenco',
   'label.pack.brackets': 'parentesi non chiuse nell’elenco',
   'label.pack.traces': 'tracce dentro l’elenco',
+  'label.pack.untickedTraces': 'tracce non spuntate: {list}',
+  'label.pack.untickedAllergens': 'allergeni non spuntati: {list}',
   'label.zoom': 'Ingrandisci etichetta',
   'label.zoom.size': 'Dimensione',
   'label.zoom.smaller': 'Più piccola',

@@ -1922,6 +1922,8 @@ export const en = {
   'label.pack.noAllergen': 'allergen not in the list',
   'label.pack.brackets': 'brackets not closed in the list',
   'label.pack.traces': 'traces inside the list',
+  'label.pack.untickedTraces': 'traces not ticked: {list}',
+  'label.pack.untickedAllergens': 'allergens not ticked: {list}',
   // The magnifier on the label's preview and its full-screen view.
   'label.zoom': 'Zoom label',
   'label.zoom.size': 'Size',

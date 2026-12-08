@@ -6,7 +6,7 @@ import { normalizeShelfLifeDays } from '@mise/shared/catalogue-model';
 import { dateText, normalizeLabelProfile, resolveLabel, sizeIdFor, useByDate } from '@mise/shared/label-template-model';
 import type { ResolvedLabel } from '@mise/shared/label-template-model';
 import { toZpl, zplFits } from '@mise/shared/label-zpl';
-import { canPrintLabel, outputLanguage } from '@mise/shared/market';
+import { allergenName, canPrintLabel, outputLanguage } from '@mise/shared/market';
 import { buildJob, printerPresence } from '@mise/shared/print-queue-model';
 import { roadsFor, whyNoRoad } from '@mise/shared/print-roads';
 import type { RoadContext } from '@mise/shared/print-roads';
@@ -58,13 +58,15 @@ const SHOW_KEYS: Readonly<Record<LabelShows, MessageKey>> = {
 const PACK_REASON_KEYS: Readonly<Record<PackGapReason, MessageKey>> = {
   'no-pack': 'label.pack.noPack',
   brackets: 'label.pack.brackets',
-  traces: 'label.pack.traces',
   'no-allergen': 'label.pack.noAllergen',
 };
 
 // Why an ingredient was written with the card's own name in front of its list: a NOTICE, never a block.
 const PACK_NOTICE_KEYS: Readonly<Record<PackNoticeReason, MessageKey>> = {
   'no-name': 'label.pack.noName',
+  traces: 'label.pack.traces',
+  'unticked-allergens': 'label.pack.untickedAllergens',
+  'unticked-traces': 'label.pack.untickedTraces',
 };
 
 // A resolved label that could be laid out (the other answer is «no paper», which is not «no screen»).
@@ -198,7 +200,9 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // so an ingredient with no pack text has nothing to hold the label back for. The stale test still reads the composed line.
   const packGaps = stored !== null ? [] : (composedJudged?.gaps ?? []);
   // ⚠️ NOTICES NEVER HOLD THE LABEL: not in `shown`, not in `reasons`, not in `overrideSignature` (nobody is asked «Print anyway» about them).
-  const packNotices = stored !== null ? [] : (composedJudged?.notices ?? []);
+  // A stored hand line replaces the composed line, so `no-name` and `traces` (about that line) go with it; the two `unticked-*` notices are
+  // about the ticks, which still build the «Contains» and «May contain» lines under a hand-written one, so they stay.
+  const packNotices = (composedJudged?.notices ?? []).filter(notice => stored === null || notice.reason === 'unticked-allergens' || notice.reason === 'unticked-traces');
   const check = useMemo(() => {
     if (judged === null || lang === null) return null;
     if (stored !== null) return checkLabelText(stored.text, { lang, declared: judged.allergens, mayContain: judged.mayContain });
@@ -417,11 +421,13 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   const noticeStrip = packNotices.length === 0 ? null : (
     <ul className={styles.notices}>
       {packNotices.map(notice => (
-        <li key={notice.id} className={styles.packGap}>
+        <li key={`${notice.id}-${notice.reason}`} className={styles.packGap}>
           <span className={styles.packGapWords}>
             <span className={styles.packGapName}>{notice.name}</span>
             {' · '}
-            <span className={styles.packGapReason}>{t(PACK_NOTICE_KEYS[notice.reason])}</span>
+            <span className={styles.packGapReason}>
+              {t(PACK_NOTICE_KEYS[notice.reason], { list: (notice.codes ?? []).map(code => allergenName(code, lang)).join(', ') })}
+            </span>
           </span>
           {door !== undefined ? (
             <Button aria-label={t('cat.alg.openFor', { name: notice.name })} onPress={() => { door(notice.id); }}>{t('cat.alg.open')}</Button>
