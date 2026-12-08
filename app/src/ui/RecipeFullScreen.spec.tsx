@@ -44,7 +44,7 @@ describe('RecipeFullScreen', () => {
     const total = document.querySelector('tfoot');
     expect(total).not.toBeNull();
     expect(Array.from(total?.querySelectorAll('td') ?? []).map(cell => cell.textContent).filter(text => text !== '')).toEqual(['g', '1464', 'Total']);
-    expect(document.querySelectorAll('tbody tr td')).not.toContain(within(total as HTMLElement).queryByText('Total'));
+    expect(Array.from(document.querySelectorAll('tbody td')).map(cell => cell.textContent)).not.toContain('Total');
   });
 
   it('puts the split note on its own line under its row, in the name column', () => {

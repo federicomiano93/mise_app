@@ -75,7 +75,10 @@
   width: auto;
   max-width: 100%;
   margin: 0 auto;
-  border-collapse: collapse;
+  /* Separate with no spacing, not collapse: the cells still touch, and the total band's rounded ends are certain to draw
+     (the spec gives no radius to the cells of a collapsed table). */
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
 .row td,
@@ -85,8 +88,9 @@
   vertical-align: baseline;
 }
 
-/* A divider line under a row (the recipe's own, as on the recipe page): 2px in the ink, across all three cells. There is no other line between rows. */
-.divided td {
+/* A divider line under a row (the recipe's own, as on the recipe page): 2px in the ink, across all three cells. There is no other line between rows.
+   Under the group's LAST row: an ingredient split in two keeps its note line above the divider, never cut off from it (as on the recipe page). */
+.divided tr:last-child td {
   border-bottom: 2px solid var(--ink-2);
 }
 
@@ -96,6 +100,8 @@
   font-family: var(--mono);
   font-weight: 400;
   color: var(--ink-2);
+  /* «to taste» stays one word-group at every size; the name column is the one that wraps. */
+  white-space: nowrap;
 }
 
 .num {

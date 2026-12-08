@@ -103,7 +103,7 @@ export function RecipeFullScreen({ name, rows, total, storageKey, onClose }: Pro
               </tbody>
             );
           })}
-          <tfoot className={styles.totalPart}>
+          <tfoot>
             <tr className={styles.gap} aria-hidden="true"><td colSpan={3} /></tr>
             <tr className={styles.total}>
               <td className={styles.unit}>{total.unit}</td>
