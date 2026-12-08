@@ -745,9 +745,9 @@ function IngredientsCard({ recipe, scale }: { recipe: CatalogueRecipe; scale: Re
             const parts = partsOf(index);
             // The full screen writes the units out on both parts.
             const note = parts === null ? undefined : t('cat.split.line', { a: amountText({ num: parts.a, unit: row.unit }), b: amountText({ num: parts.b, unit: row.unit }) });
-            return { name: row.label, amount: amountText(row), dividerAfter: hasDividerAfter(recipe.ingredients, index), ...(note === undefined ? {} : { note }) };
+            return { name: row.label, num: row.num, unit: row.unit, dividerAfter: hasDividerAfter(recipe.ingredients, index), ...(note === undefined ? {} : { note }) };
           })}
-          total={{ name: t('cat.total'), amount: amountText(total) }}
+          total={{ name: t('cat.total'), num: total.num, unit: total.unit }}
           storageKey={CATALOGUE_ZOOM_KEY}
           onClose={() => { setFullScreen(false); }}
         />

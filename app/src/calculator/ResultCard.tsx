@@ -168,8 +168,8 @@ export function ResultCard({ recipe, result, config, products, qty, divisorN, on
       {ready && fullScreen ? (
         <RecipeFullScreen
           name={name}
-          rows={ready.rows.map(row => ({ name: row.name, amount: `${grams(row.grams)} g` }))}
-          total={{ name: t('calc.totalDough'), amount: `${grams(ready.totalG)} g` }}
+          rows={ready.rows.map(row => ({ name: row.name, num: grams(row.grams), unit: 'g' }))}
+          total={{ name: t('calc.totalDough'), num: grams(ready.totalG), unit: 'g' }}
           storageKey={CALCULATOR_ZOOM_KEY}
           onClose={closeFullScreen}
         />

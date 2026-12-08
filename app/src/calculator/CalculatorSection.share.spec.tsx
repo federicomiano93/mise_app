@@ -42,9 +42,7 @@ describe('the full-screen view', () => {
     expect(view()).not.toBeInTheDocument();
     await user.click(fullScreenButton());
     const dialog = within(screen.getByRole('dialog', { name: 'Focaccia' }));
-    expect(dialog.getAllByRole('listitem').map(row => row.textContent)).toEqual(['Flour1,159 g', 'Water812 g', 'Salt23 g', 'Yeast6 g']);
-    expect(dialog.getByText('Total dough')).toBeInTheDocument();
-    expect(dialog.getByText('2,000 g')).toBeInTheDocument();
+    expect(dialog.getAllByRole('row').map(row => row.textContent)).toEqual(['g1,159Flour', 'g812Water', 'g23Salt', 'g6Yeast', 'g2,000Total dough']);
     expect(dialog.queryByRole('button', { name: /Copy|Send/ })).not.toBeInTheDocument();
   });
 

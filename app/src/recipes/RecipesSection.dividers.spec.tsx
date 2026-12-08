@@ -259,7 +259,7 @@ describe('the full-screen view of a recipe (review, 5 Nov 2026)', () => {
     const open = await screen.findByRole('button', { name: en['cat.fullScreen'] as string }, LOAD);
     await user.click(open);
     const dialog = await screen.findByRole('dialog', { name: 'Brioche' });
-    expect(within(dialog).getAllByRole('listitem').map(item => item.getAttribute('data-divider-after') === 'true')).toEqual([true, false, false]);
+    expect(Array.from(dialog.querySelectorAll('tbody')).map(item => item.getAttribute('data-divider-after') === 'true')).toEqual([true, false, false]);
   });
 });
 

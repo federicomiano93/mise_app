@@ -69,57 +69,101 @@
   padding: var(--s4);
 }
 
-.rows {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+/* Unit · number · name as a real table: auto width (as wide as the longest line), centred. A table aligns the columns
+   across the rows natively, and works on the lab tablet's Chrome 101 (no subgrid there). */
+.table {
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto;
+  /* Separate with no spacing, not collapse: the cells still touch, and the total band's rounded ends are certain to draw
+     (the spec gives no radius to the cells of a collapsed table). */
+  border-collapse: separate;
+  border-spacing: 0;
 }
 
-/* A divider line under a row (the recipe's own, as on the recipe page): 2px in the ink, in place of the 1px separator. */
-.row.divided {
+.row td,
+.total td {
+  padding-top: 0.3em;
+  padding-bottom: 0.3em;
+  vertical-align: baseline;
+}
+
+/* A divider line under a row (the recipe's own, as on the recipe page): 2px in the ink, across all three cells. There is no other line between rows.
+   Under the group's LAST row: an ingredient split in two keeps its note line above the divider, never cut off from it (as on the recipe page). */
+.divided tr:last-child td {
   border-bottom: 2px solid var(--ink-2);
 }
 
-.row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5em;
-  padding: 0.3em 0;
-  border-bottom: 1px solid var(--line);
+/* Unit and number take only the width their text needs (a 1px width grows to the content in a table); the name takes the rest.
+   Without it a narrow screen shares the width by proportion, and the name, allowed to break anywhere, shrank to three letters a line. */
+.unit,
+.num {
+  width: 1px;
 }
 
-/* A row split in two parts (display only): its own line under the amount, ending on the same edge. Only such a row may wrap. */
-.row.withNote {
-  flex-wrap: wrap;
+.unit {
+  padding-left: 0.5em;
+  padding-right: 0.3em;
+  font-family: var(--mono);
+  font-weight: 400;
+  color: var(--ink-2);
+  /* «to taste» on one line where there is room; a phone lets it wrap (below), so the name keeps its width. */
+  white-space: nowrap;
+}
+
+.num {
+  padding-right: 0.8em;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.label {
+  padding-right: 0.6em;
+  overflow-wrap: anywhere;
+}
+
+/* A row split in two parts (display only): its own line under the row, in the name column only. */
+.noteRow td {
+  padding-top: 0;
+  padding-bottom: 0.3em;
 }
 
 .note {
-  flex-basis: 100%;
+  padding-right: 0.6em;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--ink-2);
-  text-align: right;
 }
 
-.rowName {
-  min-width: 0;
-  overflow-wrap: anywhere;
+/* The total is set apart: a gap, no line to the last ingredient, its own pale band in the same columns. */
+.gap td {
+  height: 1.1em;
+  padding: 0;
 }
 
-.figure {
-  flex: none;
-  font-family: var(--mono);
-  font-variant-numeric: tabular-nums;
+.total td {
+  padding-top: 0.45em;
+  padding-bottom: 0.45em;
+  background: var(--bg);
   font-weight: 650;
 }
 
-.total {
-  margin-top: 0.3em;
-  border-bottom: 0;
-  border-top: 2px solid var(--line-2);
+.total .unit {
   font-weight: 650;
+}
+
+.total td:first-child {
+  border-top-left-radius: var(--r-md);
+  border-bottom-left-radius: var(--r-md);
+}
+
+.total td:last-child {
+  border-top-right-radius: var(--r-md);
+  border-bottom-right-radius: var(--r-md);
 }
 
 .zoom {
@@ -129,4 +173,18 @@
   gap: var(--s4);
   padding: var(--s3) var(--s4);
   border-top: 1px solid var(--line);
+}
+
+/* A phone: a unit of two words («to taste») may wrap, and the gaps between the columns are tighter, so the name column
+   keeps the width it needs. */
+@media (max-width: 699.98px) {
+  .unit {
+    padding-left: 0.3em;
+    padding-right: 0.25em;
+    white-space: normal;
+  }
+
+  .num {
+    padding-right: 0.5em;
+  }
 }
