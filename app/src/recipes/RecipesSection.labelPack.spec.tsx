@@ -234,6 +234,13 @@ describe('⚠️ traces never block the label (the owner, 8 Dec 2026): they are 
     expect(await main().findByText('traces not ticked: Frutta a guscio')).toBeInTheDocument();
     expect(main().queryByText('no name before the list')).not.toBeInTheDocument();
   });
+
+  it('the «traces inside the list» notice goes with a stored hand-written line too', async () => {
+    const mixed = declared('salt', 'Sale Delta', [], { packIngredients: 'sale, può contenere tracce di soia, latte' });
+    await openLabel(BREAD({ labelIngredientsOverride: 'farina di GRANO, LATTE', labelIngredientsBasis: overrideBasisOf('Farina di GRANO tenero, LATTE, sale, può contenere tracce di SOIA, LATTE') }), [FLOUR, MILK, mixed], { session: MANAGER });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('Ingredienti: farina di GRANO, LATTE.'); });
+    expect(main().queryByText('traces inside the list')).not.toBeInTheDocument();
+  });
 });
 
 describe('the magnifier on the label', () => {

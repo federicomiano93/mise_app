@@ -72,6 +72,14 @@ const namesAnyAllergen = (text: string): boolean => {
 };
 const isDigit = (ch: string | undefined): boolean => ch !== undefined && ch >= '0' && ch <= '9';
 
+// «Può contenere: Latte;» at the very end: a trace phrase with no `;`, no full stop and no line break inside it (trailing `;`, `.`, `:` and
+// spaces allowed). Anything else after a `;` is left to the as-typed `traces` notice, never cut.
+function endsWithTracePhrase(rest: string): boolean {
+  const phrase = rest.trim();
+  if (!TRACE_SENTENCE.test(phrase)) return false;
+  return !/[;.\r\n]/u.test(phrase.replace(/[\s;.:]+$/u, ''));
+}
+
 // Sentences: cut at a «.» followed by a space, or at a line break, outside every parenthesis. Inside a trace sentence a line break after a
 // comma, or before a small letter, is the packaging's own wrapping («Può contenere tracce di» / «soia»), but only when EVERY item of the next
 // line names an allergen: «può contenere soia» / «sale» is a list typed one per line, and «sale» must not vanish with the traces.
@@ -94,8 +102,9 @@ function sentencesOf(text: string): string[] {
       if (wrapped(i)) continue;
       out.push(text.slice(start, i));
       start = i + 1;
-    } else if (c === ';' && depth === 0 && TRACE_SENTENCE.test(text.slice(i + 1).trim()) && text.slice(start, i).trim() !== '') {
-      // «…lecitine (soia); Può contenere: Latte;» — a trace phrase after a semicolon is a sentence of its own.
+    } else if (c === ';' && depth === 0 && endsWithTracePhrase(text.slice(i + 1)) && text.slice(start, i).trim() !== '') {
+      // «…lecitine (soia); Può contenere: Latte;» — a trace phrase after a semicolon is a sentence of its own, but ONLY when it runs to the
+      // end of the text: nothing after it can then be an ingredient swallowed with the traces.
       out.push(text.slice(start, i));
       start = i + 1;
     } else if (c === '.' && depth === 0 && /\s/u.test(text[i + 1] ?? '')) {
@@ -173,7 +182,8 @@ function lowerFirstLetter(text: string): string {
 // `tracesInside`: traces are mixed into the list and it cannot be told where they end; `text` is then the whole text AS TYPED, never cut.
 export function packPieceOf(
   packText: unknown,
-): { ok: true; text: string; needsName?: true; tracesInside?: true } | { ok: false; reason: PackGapReason } {
+// `ownText`: with `tracesInside`, the part before the first trace wording, the only part the own-allergen check may read.
+): { ok: true; text: string; needsName?: true; tracesInside?: true; ownText?: string } | { ok: false; reason: PackGapReason } {
   if (typeof packText !== 'string') return { ok: false, reason: 'no-pack' };
   // Every run of spaces (the non-breaking one included) is one space BEFORE anything is matched; the line breaks stay, they end sentences.
   const typed = packText.normalize('NFC').replace(/[^\S\r\n]+/gu, ' ').trim().replace(LEADING_TITLE, '');
@@ -188,7 +198,7 @@ export function packPieceOf(
     ok: true,
     text,
     ...(componentCount(joined) > 1 ? { needsName: true as const } : {}),
-    ...(tracesInside ? { tracesInside: true as const } : {}),
+    ...(tracesInside ? { tracesInside: true as const, ownText: text.slice(0, TRACE_ANYWHERE.exec(text)?.index ?? text.length) } : {}),
   };
 }
 
@@ -206,7 +216,7 @@ export function untickedFromPack(card: { packIngredients?: unknown; allergens?: 
 }
 
 // The whole ingredients line of a label (the list buildLabel / buildLabelAnyway made), and the ingredients that could not be written
-// from their pack text (`gaps`, blocking) or were written with the card's name in front (`notices`), in list order. A gap is printed by the old fallback — its name, upper-cased when it carries an allergen — so
+// from their pack text (`gaps`, blocking) or only need a look (`notices`: written with the card's name in front, traces mixed into the list, an allergen or trace the card has not ticked), in list order. A gap is printed by the old fallback — its name, upper-cased when it carries an allergen — so
 // the line is never shorter than the list; the screen holds the label back until the gap is closed or somebody prints anyway.
 // A row with no ingredient behind it (`gap:` rows of the label built anyway, a card that is gone) is printed by its name as before and
 // is not a pack gap: it is already a gap of another kind.
@@ -229,7 +239,7 @@ export function composeIngredientLine(
     if (piece.ok) {
       // ⚠️ AN ALLERGEN-BEARING INGREDIENT MUST NAME ITS OWN ALLERGEN IN CAPITALS: the line check passes when ANOTHER ingredient names it,
       // and this one would print with no emphasis of its own.
-      const missing = item.allergens.some(code => namesAllergen(piece.text, code) === false);
+      const missing = item.allergens.some(code => namesAllergen(piece.ownText ?? piece.text, code) === false);
       if (missing) {
         gaps.push({ id: item.id, name: item.name, reason: 'no-allergen' });
         return byName;
