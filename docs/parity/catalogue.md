@@ -2449,3 +2449,23 @@ The third image-label model, `'nologo'` (config/labels `template`; the rules acc
 
 **Specs:** `label-image-layout-nologo.spec.ts`, `label-image-fonts.spec.ts` (ink), `imageLabelData.spec.ts`, `RecipesSection.imageLabelNoLogo.spec.tsx`, `RecipesSection.labelSettingsLogo.spec.tsx`, `RecipesSection.editorLogoLabel.spec.tsx`.
 **Not driven yet:** a real browser and the Zebra: the glyph shapes the canvas draws and the paper.
+
+## The full-screen recipe as unit · number · name columns — as built (8 Dec 2026) — NEW IN MISE 2
+
+Owner's ask on the lab tablet: in the full-screen view the names sat far from their quantities. Approved on a tablet mockup,
+then built. One component (`app/src/ui/RecipeFullScreen.tsx`) serves the Recipe book and the Calculator alike.
+- Each ingredient is one table row, **unit · number · name**. The units start on one left edge, and the numbers end on one
+  right edge (tabular digits). The table is as wide as its longest line and centred.
+- A unit-only amount (`q.b.`) leaves the number cell empty. A split row's note is its own line in the name column.
+- **No pale line between ingredients.** The recipe's own dividers stay (2px, ink). A divider under a split row goes under
+  its note, as on the recipe page.
+- **The total sits apart.** A gap separates it from the rows, and it has its own pale band (`var(--bg)`, `var(--r-md)` ends)
+  in the same columns.
+- The unit and number cells shrink to their text, so the name takes the rest of the width. On a phone (below 700 px) a
+  two-word unit may wrap and the column gaps are tighter.
+- The scroll area is focusable, so a keyboard alone can scroll a long recipe.
+- Unchanged: the − / + text size in 6 steps (kept per device), ×, Escape and the focus going back to the button.
+- **On a phone, at the biggest steps, the widest lines scroll sideways inside the view** (unit + number + the name's
+  longest word no longer fit). This happens from step 5 of 6 at 360 px, and from step 3–4 at 296 px. Never on a tablet.
+- Driven: `drive-mise2-recipe-fullscreen.mjs`, 162/162, IT and EN at 1024, 360 and 296, Recipe book and Calculator, axe
+  clean. Also seen on the SM-T550 (Chrome 101): the rounded total band draws.
