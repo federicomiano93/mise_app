@@ -76,9 +76,27 @@ describe('the list of recipes', () => {
     renderRecipes('/recipes', { source: sourceWith([]) });
     expect(await screen.findByText('No recipes yet', undefined, LOAD)).toBeInTheDocument();
     expect(screen.getByText('Add your first recipe: its ingredients and their amounts.')).toBeInTheDocument();
-    // The buttons: the one that makes a recipe, then the three doors — the Allergen sheet, the HACCP labels and the ingredient book (14 Nov
-    // 2026) — and, first, the Settings gear on the title row (the default session runs the place).
-    expect(main().getAllByRole('button').map(button => button.textContent)).toEqual(['', 'New recipe', 'Categories', 'Allergen sheet', 'HACCP labels', 'Ingredients in recipes']); // the gear on the title is icon-only, so its text is empty
+    // The buttons: the Settings gear on the title row, the «+» that makes a recipe, then the doors at the foot — Categories (for whoever
+    // runs the place, as the default session does; moved there on 10 Dec 2026), the Allergen sheet, the HACCP labels and the ingredient book.
+    // The gear and the «+» are icon-only: their names are in aria-label.
+    expect(main().getAllByRole('button').map(button => button.getAttribute('aria-label') ?? button.textContent))
+      .toEqual(['Settings', 'New recipe', 'Categories', 'Allergen sheet', 'HACCP labels', 'Ingredients in recipes']);
+  });
+
+  // ⚠️ THE SEARCH LINE HOLDS THE BOX AND THE «+» ONLY (10 Dec 2026). From 28 Nov «New recipe» and «Categories» stood beside the box on the
+  // split, and the 384px column left the box 0px to type in: the search was dead on every tablet and computer for whoever runs the
+  // catalogue. jsdom has no layout, so this pins what shares the line; the width itself is measured on the emulator (mise2-check).
+  it('keeps the search line to the box and an icon-only «+», with Categories at the foot of the list', async () => {
+    await loaded();
+    const box = main().getByRole('searchbox');
+    const line = box.parentElement?.parentElement as HTMLElement;
+    const add = main().getByRole('button', { name: 'New recipe' });
+    expect(within(line).getAllByRole('button')).toEqual([add]);
+    expect(add.textContent).toBe('');
+    const categories = main().getByRole('button', { name: 'Categories' });
+    const lastRow = main().getAllByRole('listitem').at(-1) as HTMLElement;
+    expect(lastRow.compareDocumentPosition(categories) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(categories.compareDocumentPosition(main().getByRole('button', { name: 'Allergen sheet' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('says it in Italian', async () => {

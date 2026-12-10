@@ -144,9 +144,11 @@ export function RecipesList({ openRecipeId, split, onOpenRecipe, sheetOpen, onOp
 
   return (
     <div className={styles.column}>
-      {/* The search box and the button that makes a recipe: side by side on the tablet's split, one under the other on a phone
-          (RecipesList.module.css). The button is for everybody who sees the section — employees write recipes too — and it
-          stands also over «No recipes yet». */}
+      {/* The search box and a square «+» that makes a recipe, on one line at every width (his choice, 10 Dec 2026).
+          ⚠️ NOTHING ELSE GOES ON THIS LINE: from 28 Nov «New recipe» and «Categories» stood beside the box on the split, and
+          the 384px column left the box 0px to type in — the search was dead on every tablet and computer for whoever runs the
+          catalogue. The «+» is for everybody who sees the section — employees write recipes too — and it stands also over
+          «No recipes yet». */}
       <div className={styles.top}>
         <div className={styles.search}>
           <Search aria-hidden="true" />
@@ -161,25 +163,16 @@ export function RecipesList({ openRecipeId, split, onOpenRecipe, sheetOpen, onOp
             onChange={event => { setText(event.target.value); }}
           />
         </div>
-        <div className={styles.buttons}>
-          <Button
-            ref={newDoor}
-            variant="primary"
-            className={styles.newRecipe}
-            aria-current={newOpen ? 'true' : undefined}
-            onPress={onNew}
-          >
-            <Plus aria-hidden="true" />
-            <span>{t('cat.newRecipe')}</span>
-          </Button>
-          {/* The one place the categories are made, renamed and removed (28 Nov 2026): for whoever runs the catalogue. */}
-          {canManage ? (
-            <Button ref={categoriesButton} variant="secondary" className={styles.newRecipe} isDisabled={!labelConfigKnown} onPress={() => { setCategoriesOpen(true); }}>
-              <Tags aria-hidden="true" />
-              <span>{t('cat.dlg.title')}</span>
-            </Button>
-          ) : null}
-        </div>
+        <Button
+          ref={newDoor}
+          variant="primary"
+          className={styles.newRecipe}
+          aria-label={t('cat.newRecipe')}
+          aria-current={newOpen ? 'true' : undefined}
+          onPress={onNew}
+        >
+          <Plus aria-hidden="true" />
+        </Button>
       </div>
       {categoriesOpen ? <RecipeCategoriesDialog onClose={closeCategories} /> : null}
 
@@ -222,6 +215,15 @@ export function RecipesList({ openRecipeId, split, onOpenRecipe, sheetOpen, onOp
           ) : null}
         </>
       )}
+
+      {/* The one place the categories are made, renamed and removed (28 Nov 2026): for whoever runs the catalogue. At the foot
+          of the list, the first of its doors (10 Dec 2026), so the search line keeps its width. */}
+      {canManage ? (
+        <Button ref={categoriesButton} variant="secondary" className={styles.door} isDisabled={!labelConfigKnown} onPress={() => { setCategoriesOpen(true); }}>
+          <Tags aria-hidden="true" />
+          <span>{t('cat.dlg.title')}</span>
+        </Button>
+      ) : null}
 
       {/* ⚠️ THE DOOR TO THE ALLERGEN SHEET EXISTS ONLY FOR A VENUE THAT TRACKS ALLERGENS (read here on every render; the venue
           document is read once when the venue opens, so a switch thrown on another phone is seen after a reload, like
