@@ -2469,3 +2469,18 @@ then built. One component (`app/src/ui/RecipeFullScreen.tsx`) serves the Recipe 
   longest word no longer fit). This happens from step 5 of 6 at 360 px, and from step 3–4 at 296 px. Never on a tablet.
 - Driven: `drive-mise2-recipe-fullscreen.mjs`, 162/162, IT and EN at 1024, 360 and 296, Recipe book and Calculator, axe
   clean. Also seen on the SM-T550 (Chrome 101): the rounded total band draws.
+
+## The recipe book's search line — as built (10 Dec 2026, fix) — NEW IN MISE 2
+
+- **The bug:** since the categories (28 Nov 2026), «New recipe» and «Categories» stood beside the search box from 1000 px.
+  In the split's 384 px column they took 322 px, and the box was left 0 px to type in: the search was dead on every tablet
+  and computer for whoever runs the catalogue (an employee, who has no «Categories», was not hit). Phones were fine.
+- **As built (his choice of the three trials, «Prova B»):** the search line holds the box and ONE square «+» (48 px, primary,
+  its name «New recipe» in `aria-label`), on one line at every width. «Categories» is the first door at the foot of the
+  list, before the Allergen sheet; still for whoever runs the catalogue, still disabled until the label config is known,
+  and the focus still comes back to it when its dialog closes.
+- Typing area measured: 272 px at 1024, 216 px at 360, 152 px at 296 (before the fix on a phone it was the whole line).
+- Pinned: `RecipesSection.list.spec.tsx` (what shares the search line, the door order), `editorCss.spec.ts` (no 1000 px
+  rule, the box takes the rest of the line, the «+» is `var(--hit)` wide).
+- Driven: `drive-mise2-recipe-search-line.mjs`, IT at 1024, 360 and 296, axe clean, no sideways scroll, no target under
+  44 px, no console errors.

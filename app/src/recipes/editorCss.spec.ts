@@ -80,12 +80,20 @@ describe('the recipe page’s delete icon', () => {
 });
 
 describe('the «New recipe» button above the list', () => {
-  it('stands under the search box on a phone and beside it from 1000px', () => {
-    const css = withoutComments(listCss);
-    expect(declaration(rule(listCss, '.top'), 'flex-direction')).toBe('column');
-    const split = css.slice(css.indexOf('@media (min-width: 1000px)'));
-    expect(declaration(rule(split, '.top'), 'flex-direction')).toBe('row');
-    expect(declaration(rule(split, '.top .search'), 'flex')).toBe('1');
+  // ⚠️ 10 Dec 2026: with two worded buttons beside it, the box was 0px wide in the split's 384px column. Now one square «+» shares the
+  // line at every width, and the box takes the rest of it.
+  it('is a square «+» beside the search box at every width, and the box takes the rest of the line', () => {
+    expect(withoutComments(listCss)).not.toContain('@media (min-width: 1000px)');
+    const top = rule(listCss, '.top');
+    expect(declaration(top, 'display')).toBe('flex');
+    expect(declaration(top, 'flex-direction')).toBeUndefined();
+    expect(declaration(rule(listCss, '.top .search'), 'flex')).toBe('1');
+    expect(declaration(rule(listCss, '.top .search'), 'min-width')).toBe('0');
+    // Two classes: one alone would tie with ui/Button's `.primary` padding, and the stylesheet that loads last would win.
+    const add = rule(listCss, '.top .newRecipe');
+    expect(declaration(add, 'flex')).toBe('none');
+    expect(declaration(add, 'width')).toBe('var(--hit)');
+    expect(declaration(add, 'padding')).toBe('0');
   });
 });
 

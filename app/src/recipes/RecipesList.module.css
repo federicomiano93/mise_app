@@ -7,40 +7,30 @@
   gap: var(--s4);
 }
 
-/* The search box and the «New recipe» button: one under the other on a phone, side by side from 1000px (the split). */
+/* The search box and the square «+» on one line at every width: nothing else may share it (see RecipesList.tsx). */
 .top {
   display: flex;
-  flex-direction: column;
+  align-items: center;
   gap: var(--s3);
 }
 
-@media (min-width: 1000px) {
-  .top {
-    flex-direction: row;
-    align-items: center;
-  }
-
-  .top .search {
-    flex: 1;
-    min-width: 0;
-  }
+.top .search {
+  flex: 1;
+  min-width: 0;
 }
 
-/* «New recipe» and «Categories» side by side; they wrap on a very narrow phone rather than push the page sideways. */
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s3);
-}
-
-.newRecipe {
+/* «New recipe» as a square «+», its name in aria-label: the box beside it keeps the rest of the line. Two classes, so it
+   outweighs ui/Button's `.primary` padding whichever stylesheet loads last (ui/Button.tsx). */
+.top .newRecipe {
   flex: none;
+  width: var(--hit);
+  padding: 0;
 }
 
-.newRecipe svg {
+.top .newRecipe svg {
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
 }
 
 /* The icon and the box on one line: an SVG in a flex container is centred on the box, not left on the
