@@ -4938,6 +4938,8 @@ async function staffCards() {
   await seedDoc(`${L}/products/OWNT`, { ...stamp, name: 'Own target', foodCostTarget: 38, model: 4, kind: 'finished', categoryId: null });
   await expectAllowed('a card lets go of its own target', () =>
     mergeWrite(`${L}/products/OWNT`, { ...stamp, foodCostTarget: null }, asAccount(MAYA)));
+  await expectAllowed('one target alone, merged beside the others', () =>
+    mergeWrite(`${TG}/main`, { ...stamp, targets: { 'c:pane': 26 }, updatedAt: '2026-12-13' }, asAccount(MAYA)));
   await expectAllowed('…and records a margin snapshot', () =>
     createWrite(`${L}/products/P1/snapshots`, {
       ...stamp, recordedAt: '2026-09-13', unitCost: 1.2, foodCostPct: 30, sellingPrice: 4,
@@ -4995,6 +4997,8 @@ async function staffCards() {
     ...stamp, grams: refGrams, updatedAt: '2026-11-22',
     rows: [{ diameterCm: 22, baseG: 1, soakG: 1, fillingG: 1, coatingG: 1, decorationG: null }],
   }, asAccount(MAYA)));
+  await expectAllowed('…a cake lets go of its own target (written with its card)', () =>
+    mergeWrite(`${L}/cakes/C1`, { ...stamp, foodCostTarget: null }, asAccount(MAYA)));
   await expectAllowed('the manager deletes a cake', () => deleteWrite(`${L}/cakes/C1`, asAccount(MAYA)));
   await expectDenied('⚠️ and a price is still written only by whoever runs the place',
     () => mergeWrite(`${L}/ingredient-prices/flour`, { ...stamp, priceUnit: 'kg', pricePerUnit: 9 }, asAccount(SAM)));

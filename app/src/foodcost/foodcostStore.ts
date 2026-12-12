@@ -31,8 +31,8 @@ import { positiveNumber } from '@mise/shared/price-model';
 import type { KeyValueStorage } from '../session/backend';
 import { cardCategories, nextRank, readCategories } from './categoriesModel';
 import type { Category } from './categoriesModel';
-import { categoryTarget, readTargets } from './targetsModel';
-import type { CategoryTargets } from './targetsModel';
+import { categoryTarget, readTargets, withEdits } from './targetsModel';
+import type { CategoryTargets, TargetEdits } from './targetsModel';
 import type { CakeCompanionDelete, CakeCompanionSave, FoodcostSource, RecipeLossPatch, StoredDoc } from './foodcostSource';
 
 // ⚠️ THE CURRENT APP'S KEYS, WITH THEIR MEANING (both apps share one origin): either app may paint
@@ -185,10 +185,10 @@ export interface FoodcostStore {
   deleteCategory(id: string): void;
   // The hourly labour cost (null clears it), local-first.
   saveLabourRate(rate: number | null): void;
-  // The categories' targets, WHOLE, local-first. `followers`: the cards that let go of their own target and follow their category.
+  // The categories' targets that changed (null takes one off), local-first. `followers`: the cards that let go of their own target and follow their category.
   // ⚠️ THE CARDS WAIT FOR THE SERVER TO TAKE THE TARGETS: emptied first, a refusal would leave them with no target at all. Offline
   // they change when the signal is back (while the app stays open); closed before that, they simply keep their own.
-  saveTargets(targets: CategoryTargets, followers?: readonly string[]): void;
+  saveTargets(edits: TargetEdits, followers?: readonly string[]): void;
   // A product's margin history, read once.
   getProductHistory(productId: string): Promise<StoredDoc[]>;
 }
@@ -733,8 +733,9 @@ export function createFoodcostStore(
       });
     },
 
-    saveTargets(next, followers = []) {
+    saveTargets(edits, followers = []) {
       const prev = targets;
+      const next = withEdits(prev, edits);
       targets = next;
       // What each card held when the person answered: one changed since (here or on another phone) is left alone.
       const asked = new Map<string, number>();
@@ -743,7 +744,7 @@ export function createFoodcostStore(
         if (own !== null) asked.set(id, own);
       }
       changed();
-      const write = source.saveTargets(next, new Date(deps.now()).toISOString());
+      const write = source.saveTargets(edits, new Date(deps.now()).toISOString());
       track(write, err => {
         deps.warn('The food cost targets did not sync to Firestore:', err);
         // Only if nothing newer has arrived meanwhile (another save, or the listener).

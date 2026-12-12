@@ -385,8 +385,8 @@ the only other one is `client-accounts` (managers, or the account itself — aud
 - `foodcost-targets/main` (12 Dec 2026) — `{ bakery, targets, updatedAt }`: `targets` maps a category to the food cost % its cards aim
   at. Keys (`app/src/foodcost/targetsModel.ts`): `c:<categoryKey(word)>`, `cakes`, `none`. A card whose own `foodCostTarget` is
   null follows its category (`effectiveTarget`, shared/foodcost-model.ts — the ONE place that decides); nothing is copied onto the card.
-  Read: `cardAccess(lid,'foodcost','foodcost')`; write: `canManage(lid,'foodcost')`, WHOLE, never merged (a target taken off must leave
-  the map); never deleted. ⚠️ Rules cannot judge the map's values (its keys are the venue's words), only its size (≤ 200): the app
+  Read: `cardAccess(lid,'foodcost','foodcost')`; write: `canManage(lid,'foodcost')`, ONLY the changed keys, merged (one taken off with
+  `deleteField()`), so two people saving never undo each other; never an empty map in that merge (it would replace it all); never deleted. ⚠️ Rules cannot judge the map's values (its keys are the venue's words), only its size (≤ 200): the app
   drops junk on reading. The Ricettario's rename moves the key in a transaction.
 - `inventory/{YYYY-MM}` — the monthly stocktake `{ month, opening, purchased, closing, packKg, names,
   unitPrice, closedAt }`, every map flat and keyed by ingredient id (rules cannot look inside a

@@ -76,6 +76,11 @@
   font-size: var(--fs-sm);
 }
 
+.error {
+  color: var(--danger-ink);
+  font-size: var(--fs-sm);
+}
+
 .cardHead {
   display: flex;
   align-items: center;

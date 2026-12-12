@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { withPrices } from '@mise/shared/price-model';
+import { withEdits } from '../foodcost/targetsModel';
 import type { FoodcostSource, ProductsMeta, RecipeLossPatch, StoredDoc } from '../foodcost/foodcostSource';
 
 // A Food cost source for the specs of screens, in memory: products, recipes, ingredients, their
@@ -250,10 +251,10 @@ export function fakeFoodcostSource(seed: {
       return () => { targetWatchers.delete(onChange); };
     }),
 
-    saveTargets: vi.fn<FoodcostSource['saveTargets']>(async (targets, updatedAt) => {
+    saveTargets: vi.fn<FoodcostSource['saveTargets']>(async (edits, updatedAt) => {
       if (refuse.targets) throw refused();
-      saved.push({ kind: 'targets', data: { targets: { ...targets }, updatedAt } });
-      fake.targets = { ...targets };
+      saved.push({ kind: 'targets', data: { targets: { ...edits }, updatedAt } });
+      fake.targets = withEdits(fake.targets ?? {}, edits);
       fake.push();
     }),
 

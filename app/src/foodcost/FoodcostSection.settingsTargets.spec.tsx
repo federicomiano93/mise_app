@@ -177,7 +177,7 @@ describe('a number the rules would refuse', () => {
     await user.click(within(await question()).getByRole('button', { name: 'Save' }));
     await waitFor(() => { expect(fake.saved).toHaveLength(1); });
     expect(fake.saved[0]).toMatchObject({ kind: 'targets', data: { targets: { [wordTargetKey('Pane')]: 27.5 } } });
-    expect((fake.saved[0]?.data as { targets: Record<string, number> }).targets).not.toHaveProperty(DOLCI);
+    expect((fake.saved[0]?.data as { targets: Record<string, number | null> }).targets[DOLCI]).toBeNull();
   });
 });
 
@@ -316,6 +316,47 @@ describe('cards that carry a target of their own', () => {
     expect(dialog.getByText('2 schede hanno già un obiettivo scritto a mano')).toBeInTheDocument();
     expect(dialog.getByText('Vuoi che seguano anche loro la categoria?')).toBeInTheDocument();
     expect(dialog.getAllByRole('button').map(button => button.textContent)).toEqual(['Sì, seguono la categoria', 'No, tengono il loro', 'Annulla']);
+  });
+});
+
+describe('somebody else at the same time', () => {
+  const TWO = { [DOLCI]: 30, [wordTargetKey('Pane')]: 25 };
+
+  it('⚠️ writes only the number changed here: a colleague\'s number set while the form was open stays', async () => {
+    const { fake, user } = await open(source({ targets: TWO }));
+    act(() => { fake.targets = { [DOLCI]: 38, [wordTargetKey('Pane')]: 25 }; fake.push(); });
+    const box = await targetBox('Pane');
+    await user.clear(box);
+    await user.type(box, '22');
+    await user.click(saveBar());
+    await user.click(within(await question()).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(fake.saved).toHaveLength(1); });
+    expect((fake.saved[0]?.data as { targets: unknown }).targets).toEqual({ [wordTargetKey('Pane')]: 22 });
+    expect(fake.targets).toEqual({ [DOLCI]: 38, [wordTargetKey('Pane')]: 22 });
+  });
+
+  it('⚠️ does not ask about the cards of a category nobody touched', async () => {
+    const { fake, user } = await open(source({ products: [product('a', OWN)], targets: TWO }));
+    const box = await targetBox('Pane');
+    await user.clear(box);
+    await user.type(box, '22');
+    await user.click(saveBar());
+    const dialog = within(await question());
+    expect(dialog.getByText('Save the Food cost settings?')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(fake.saved).toHaveLength(1); });
+    expect(fake.saved.some(save => save.kind === 'clear-target')).toBe(false);
+  });
+
+  it('⚠️ keeps the row of a number typed under a word taken off the Ricettario meanwhile, and saves it', async () => {
+    const { fake, user } = await open(source({ targets: null }));
+    await user.type(await targetBox('Pane'), '22');
+    act(() => { fake.recipeCategories = ['Dolci']; fake.push(); });
+    expect(await targetBox('Pane')).toHaveValue('22');
+    await user.click(saveBar());
+    await user.click(within(await question()).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(fake.saved).toHaveLength(1); });
+    expect((fake.saved[0]?.data as { targets: unknown }).targets).toEqual({ [wordTargetKey('Pane')]: 22 });
   });
 });
 

@@ -20,7 +20,8 @@ import { FoodCostGuideButton } from './FoodCostGuideButton';
 import { SETTINGS_OPENER, useHandBack } from './handBack';
 import { OwnTargetQuestion } from './OwnTargetQuestion';
 import type { OwnTargetAnswer } from './OwnTargetQuestion';
-import { CAKES_TARGET, NONE_TARGET, cardsWithOwnTarget, sameTargets, targetAllowed, targetRows, withEdits } from './targetsModel';
+import { CAKES_TARGET, NONE_TARGET, cardsWithOwnTarget, targetAllowed, targetRows, withinBound } from './targetsModel';
+import type { TargetRow } from './targetsModel';
 import { useCardCategories } from './useCardCategories';
 import styles from './FoodcostSettings.module.css';
 
@@ -66,7 +67,7 @@ export function FoodcostSettings() {
 function SettingsForm() {
   const { t } = useT();
   const store = useFoodcostStore();
-  const { products } = useFoodcost();
+  const { products, productsLoaded, recipesLoaded, recipesFailed, categoriesLoaded } = useFoodcost();
   const categories = useCardCategories();
   const money = useMoney();
   const say = useStatusMessage();
@@ -77,6 +78,7 @@ function SettingsForm() {
   const titleId = `${ids}-title`;
   const inputId = `${ids}-rate`;
   const noteId = `${ids}-note`;
+  const errorId = `${ids}-targets-error`;
 
   const [stored] = useState(() => positiveNumber(store.getSnapshot().labourCostPerHour));
   const [text, setText] = useState(stored === null ? '' : String(stored));
@@ -88,7 +90,13 @@ function SettingsForm() {
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   const [badKeys, setBadKeys] = useState<readonly string[]>([]);
   const boxes = useRef(new Map<string, HTMLInputElement>());
-  const rows = targetRows(products, categories, storedTargets);
+  const listed = targetRows(products, categories, storedTargets);
+  // ⚠️ A ROW WITH A NUMBER TYPED IN IT NEVER LEAVES THE FORM: its word may be renamed or taken off by a colleague meanwhile, and the number
+  // would be dropped in silence under a «saved».
+  const [typedRows, setTypedRows] = useState<Readonly<Record<string, TargetRow>>>({});
+  const rows = [...listed, ...Object.values(typedRows)
+    .filter(row => !listed.some(one => one.key === row.key) && readRate(typed[row.key] ?? '') !== (storedTargets[row.key] ?? null))
+    .map(row => ({ ...row, cards: 0 }))];
   const shownKeys = rows.map(row => row.key);
   const storedText = (key: string): string => (Object.hasOwn(storedTargets, key) ? String(storedTargets[key]) : '');
   const [ownQuestion, setOwnQuestion] = useState<{ count: number; answer: (answer: OwnTargetAnswer) => void } | null>(null);
@@ -224,20 +232,22 @@ function SettingsForm() {
       say(t('fc.settings.rateOutOfRange'));
       return;
     }
-    // Only what the person changed is written, so a Save never touches a number the form did not show them change.
-    const edits: Record<string, number | null> = {};
+    // Only what the person changed is written, so a Save never touches a number somebody else set meanwhile.
+    const changed: Record<string, number | null> = {};
     for (const key of shownKeys) {
-      if (Object.hasOwn(typed, key)) edits[key] = readRate(typed[key] ?? '');
+      const value = Object.hasOwn(typed, key) ? readRate(typed[key] ?? '') : (storedTargets[key] ?? null);
+      if (value !== (storedTargets[key] ?? null)) changed[key] = value;
     }
-    const next = withEdits(storedTargets, edits, shownKeys);
-    const targetsChanged = !sameTargets(next, storedTargets);
+    const targetsChanged = Object.keys(changed).length > 0;
     const rateChanged = rate !== stored;
     let followers: string[] = [];
     asking.current = true;
     try {
       // ⚠️ ONE QUESTION, NEVER TWO: when cards carry a target of their own under a category that now has one, the three-button question
       // replaces the plain «Save?» (each of its answers but Cancel saves).
-      const own = targetsChanged ? cardsWithOwnTarget(products, categories, next) : [];
+      // ⚠️ NOT ASKED WHILE A CARD'S CATEGORY CANNOT BE TOLD (the recipes have not arrived, or their stream died): the cards keep their number.
+      const told = productsLoaded && recipesLoaded && !recipesFailed && categoriesLoaded;
+      const own = targetsChanged && told ? cardsWithOwnTarget(products, categories, changed) : [];
       if (own.length > 0) {
         const answer = await askOwn(own.length);
         if (answer === 'cancel' || !mounted.current) return;
@@ -257,7 +267,7 @@ function SettingsForm() {
     // Saved: nothing is unsaved any more, so leaving asks nothing.
     setDirtyBoth(false);
     if (rateChanged) store.saveLabourRate(rate);
-    if (targetsChanged) store.saveTargets(next, followers);
+    if (targetsChanged) store.saveTargets(withinBound(store.getSnapshot().targets, changed, shownKeys), followers);
     say(t('fc.settings.saved'));
     leave();
   }
@@ -308,11 +318,13 @@ function SettingsForm() {
                     placeholder="0"
                     aria-label={t('fc.targets.boxAs', { name })}
                     aria-invalid={bad ? true : undefined}
+                    aria-describedby={bad ? errorId : undefined}
                     value={typed[row.key] ?? storedText(row.key)}
                     className={`${styles.targetBox} ${bad ? styles.isError : ''}`}
                     onChange={event => {
                       const next = { ...typed, [row.key]: event.target.value };
                       setTyped(next);
+                      setTypedRows(held => ({ ...held, [row.key]: row }));
                       setBadKeys(keys => keys.filter(key => key !== row.key));
                       setDirtyBoth(differs(text, next));
                     }}
@@ -321,6 +333,7 @@ function SettingsForm() {
               );
             })}
           </ul>
+          {badKeys.length === 0 ? null : <p id={errorId} className={styles.error}>{t('fc.targets.invalid')}</p>}
         </section>
 
         <section className={styles.card} aria-labelledby={`${ids}-costs`}>

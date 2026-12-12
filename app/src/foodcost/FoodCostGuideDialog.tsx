@@ -28,7 +28,8 @@ export function FoodCostGuideDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog isOpen onClose={onClose} title={t('fc.guide.title')} actions={<Button onPress={onClose}>{t('fc.preview.close')}</Button>}>
-      <div className={styles.body}>
+      {/* Reachable by Tab, or the keyboard cannot scroll it: nothing inside takes the focus. */}
+      <div className={styles.body} role="region" tabIndex={0} aria-label={t('fc.guide.title')}>
         <section className={styles.section}>
           <h3 className={styles.heading}>{t('fc.guide.what.title')}</h3>
           <p>{t('fc.guide.what.text')}</p>

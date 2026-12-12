@@ -46,6 +46,7 @@ function fakeKit() {
     }),
     setDoc: vi.fn(async (_ref: Ref, _data: Record<string, unknown>, _options?: unknown) => {}),
     updateDoc: vi.fn(async (_ref: Ref, _data: Record<string, unknown>) => {}),
+    deleteField: () => 'DELETED',
     deleteDoc: vi.fn(async (_ref: Ref) => {}),
     getDocs: vi.fn(async (_q: Ref) => ({ docs: [{ id: 's1', data: () => ({ foodCostPct: 31 }) }] })),
   };
@@ -302,15 +303,17 @@ describe('the Food cost source, as firestore.rules expect it', () => {
   });
 
   // The categories' targets (12 Dec 2026): `foodcost-targets/main` = { bakery, targets, updatedAt } and nothing else.
-  test('⚠️ the targets are written WHOLE (no merge: one taken off must leave the map), stamped for the venue', async () => {
+  test('⚠️ only the CHANGED targets are written, merged (a colleague\'s other numbers stay), stamped; one taken off is deleted; nothing changed writes nothing', async () => {
     const { kit, fs } = fakeKit();
     const source = createFirestoreFoodcostSource(() => Promise.resolve(kit), 'bakery');
-    await source.saveTargets({ 'c:pane': 25 }, '2026-12-12');
+    await source.saveTargets({}, '2026-12-12');
+    expect(fs.setDoc).not.toHaveBeenCalled();
+    await source.saveTargets({ 'c:pane': 25, 'c:dolci': null }, '2026-12-12');
     expect(fs.setDoc).toHaveBeenCalledTimes(1);
     const [ref, data, options] = fs.setDoc.mock.calls[0]!;
     expect(ref.path).toBe('locations/bakery/foodcost-targets/main');
-    expect(data).toEqual({ bakery: 'bakery', targets: { 'c:pane': 25 }, updatedAt: '2026-12-12' });
-    expect(options).toBeUndefined();
+    expect(data).toEqual({ bakery: 'bakery', targets: { 'c:pane': 25, 'c:dolci': 'DELETED' }, updatedAt: '2026-12-12' });
+    expect(options).toEqual({ merge: true });
   });
 
   test('the targets read live: the map as stored, null when missing, and a refusal told apart', async () => {

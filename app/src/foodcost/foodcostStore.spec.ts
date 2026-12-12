@@ -162,6 +162,16 @@ describe('the Food cost store', () => {
     expect(store.getSnapshot().unsent).toBe(true);
   });
 
+  test('⚠️ a save sends only its own edits and lays them over what is held NOW: a colleague\'s number that arrived meanwhile stays', () => {
+    const { fake, store } = setup();
+    store.start();
+    fake.targets({ none: 30 });
+    fake.targets({ none: 30, cakes: 35 });
+    store.saveTargets({ 'c:pane': 25, none: null });
+    expect(store.getSnapshot().targets).toEqual({ cakes: 35, 'c:pane': 25 });
+    expect(fake.writes[0]!.args[0]).toEqual({ 'c:pane': 25, none: null });
+  });
+
   test('⚠️ the targets refused on saving: the old ones are back and NO card loses its own', async () => {
     const { fake, store, messages } = setup();
     store.start();

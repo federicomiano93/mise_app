@@ -3,8 +3,8 @@ import { normalizeProduct } from '@mise/shared/foodcost-model';
 import type { Product } from '@mise/shared/foodcost-model';
 import { cardCategories } from './categoriesModel';
 import {
-  CAKES_TARGET, MAX_TARGETS, NONE_TARGET, cardsWithOwnTarget, categoryTarget, readTargets, renamedTargets, sameTargets, targetKeyOf, targetRows,
-  withEdits, wordTargetKey,
+  CAKES_TARGET, MAX_TARGETS, NONE_TARGET, cardsWithOwnTarget, categoryTarget, readTargets, renamedTargets, targetKeyOf, targetRows,
+  withEdits, withinBound, wordTargetKey,
 } from './targetsModel';
 
 const card = (fields: Record<string, unknown>): Product => normalizeProduct({ name: 'Card', model: 4, ...fields }) as Product;
@@ -52,25 +52,22 @@ describe('the categories’ targets', () => {
     expect(targetRows([], groups, { cakes: 35 }).map(row => row.key)).toContain(CAKES_TARGET);
   });
 
-  it('the cards Save asks about: sold, with a target of their own, in a category that has one', () => {
+  it('⚠️ the cards Save asks about: sold, with a target of their own, in a category being SET in this save — never another one', () => {
     const products = [
       card({ id: 'p1', categoryId: 'c1', foodCostTarget: 38 }), card({ id: 'p2', categoryId: 'c1' }),
       card({ id: 'p3', categoryId: 'c1', foodCostTarget: 20, kind: 'semi' }), card({ id: 'recipe-r1', foodCostTarget: 30 }),
     ];
     expect(cardsWithOwnTarget(products, groups, { 'c:biscotti': 30 }).map(product => product.id)).toEqual(['p1']);
+    expect(cardsWithOwnTarget(products, groups, { 'c:pane': 25 }).map(product => product.id)).toEqual(['recipe-r1']);
+    expect(cardsWithOwnTarget(products, groups, { 'c:biscotti': null })).toEqual([]);
   });
 
   it('the edits are laid over what was stored, and a key no row shows is kept', () => {
-    expect(withEdits({ 'c:pane': 25, 'c:tolta': 40 }, { 'c:pane': null, 'c:biscotti': 30 }, ['c:pane', 'c:biscotti']))
+    expect(withEdits({ 'c:pane': 25, 'c:tolta': 40 }, { 'c:pane': null, 'c:biscotti': 30 }))
       .toEqual({ 'c:tolta': 40, 'c:biscotti': 30 });
     const many = Object.fromEntries(Array.from({ length: MAX_TARGETS }, (_, i) => [`c:${i}`, 30]));
-    expect(withEdits(many, { 'c:new': 25 }, ['c:new'])).toEqual({ 'c:new': 25 });
-  });
-
-  it('two maps are the same whatever the order', () => {
-    expect(sameTargets({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true);
-    expect(sameTargets({ a: 1 }, { a: 1, b: 2 })).toBe(false);
-    expect(sameTargets({ a: 1 }, { b: 1 })).toBe(false);
+    expect(withEdits(many, withinBound(many, { 'c:new': 25 }, ['c:new']))).toEqual({ 'c:new': 25 });
+    expect(withinBound({ 'c:tolta': 40 }, { 'c:new': 25 }, ['c:new'])).toEqual({ 'c:new': 25 });
   });
 
   it('a renamed word carries its target; a change of capitals alone moves nothing', () => {

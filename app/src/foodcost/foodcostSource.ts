@@ -33,6 +33,7 @@ import { withPrices } from '@mise/shared/price-model';
 import type { DocumentReference, Query } from 'firebase/firestore';
 import type { FirestoreKit } from '../session/firebaseBackend';
 import { readTargets, renamedTargets } from './targetsModel';
+import type { TargetEdits } from './targetsModel';
 
 // A document as the store reads it: its id beside its fields.
 export type StoredDoc = { readonly id: string } & Record<string, unknown>;
@@ -135,8 +136,8 @@ export interface FoodcostSource {
   // foodcost-targets/main, live: its `targets` as stored, or null when the document does not exist. `meta.fromServer` is the settings'
   // word: a «missing» from this phone's own copy is not an answer.
   watchTargets(onChange: (targets: unknown, meta: { readonly fromServer: boolean }) => void, onError: (err: unknown) => void): () => void;
-  // The categories' targets, WHOLE (a target taken off must leave the map, and a merge would keep it).
-  saveTargets(targets: Readonly<Record<string, number>>, updatedAt: string): Promise<void>;
+  // The targets that changed and no other (null takes one off).
+  saveTargets(edits: TargetEdits, updatedAt: string): Promise<void>;
   // A word of the Ricettario was renamed: its target moves with it, on the SERVER's copy (a transaction: offline it fails, like the
   // rename itself). Nothing is written when that word has no target.
   renameCategoryTarget(oldWord: string, newWord: string): Promise<void>;
@@ -359,9 +360,13 @@ export function createFirestoreFoodcostSource(
       },
     ), onError),
 
-    async saveTargets(targets, updatedAt) {
+    // ⚠️ ONLY THE CHANGED KEYS, MERGED: written whole, a form opened before a colleague's change (or a save that waited for the signal)
+    // would put the old numbers back over theirs. ⚠️ NEVER AN EMPTY MAP: in a merge it would replace the whole one.
+    async saveTargets(edits, updatedAt) {
+      if (Object.keys(edits).length === 0) return;
       const { fs, db } = await firestore();
-      await fs.setDoc(fs.doc(db, targetsPath, TARGETS_DOC), withBakery({ targets: { ...targets }, updatedAt }));
+      const targets = Object.fromEntries(Object.entries(edits).map(([key, target]) => [key, target === null ? fs.deleteField() : target]));
+      await fs.setDoc(fs.doc(db, targetsPath, TARGETS_DOC), withBakery({ targets, updatedAt }), { merge: true });
     },
 
     async renameCategoryTarget(oldWord, newWord) {

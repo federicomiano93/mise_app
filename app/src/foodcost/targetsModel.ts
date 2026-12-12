@@ -77,26 +77,34 @@ export function targetRows(products: readonly Product[], categories: CardCategor
 }
 
 // The sold cards that carry a target of their own although their category has one: what Save asks about.
-export function cardsWithOwnTarget(products: readonly Product[], categories: CardCategories, targets: CategoryTargets): Product[] {
-  return products.filter(product => kindOf(product) !== 'semi' && product.foodCostTarget !== null
-    && categoryTarget(product, categories, targets) !== null);
+// ⚠️ ONLY THE CATEGORIES BEING SET IN THIS SAVE: asked about every category, a «Yes» meant for the bread would wipe the numbers of the
+// cakes somebody had just chosen to keep, and nothing could bring them back.
+export function cardsWithOwnTarget(products: readonly Product[], categories: CardCategories, edits: TargetEdits): Product[] {
+  return products.filter(product => {
+    if (kindOf(product) === 'semi' || product.foodCostTarget === null) return false;
+    const key = targetKeyOf(product, categories);
+    return Object.hasOwn(edits, key) && edits[key] !== null;
+  });
 }
 
-// The map to store: what was there, with the edited rows laid over it (null takes one off).
-// ⚠️ A KEY NO ROW SHOWS IS KEPT: the words may not have arrived, or a word was taken off the list and may come back (the Ricettario's own
-// promise: the recipes' words come back with it). Only past the rules' bound are those dropped, or the save would be refused.
-export function withEdits(stored: CategoryTargets, edits: Readonly<Record<string, number | null>>, shownKeys: readonly string[]): CategoryTargets {
+// The targets a person changed, and nothing else: key → the new number, or null to take it off.
+export type TargetEdits = Readonly<Record<string, number | null>>;
+
+// What is held, with the changed ones laid over it.
+// ⚠️ EVERY OTHER KEY IS KEPT, the ones no row shows included: a word taken off the Ricettario's list may come back, and its target with it.
+export function withEdits(stored: CategoryTargets, edits: TargetEdits): CategoryTargets {
   const out: Record<string, number> = { ...stored };
   for (const [key, target] of Object.entries(edits)) {
     if (target === null) delete out[key]; else out[key] = target;
   }
-  if (Object.keys(out).length > MAX_TARGETS) for (const key of Object.keys(out)) if (!shownKeys.includes(key)) delete out[key];
   return out;
 }
 
-export function sameTargets(a: CategoryTargets, b: CategoryTargets): boolean {
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && a[key] === b[key]);
+// The rules hold at most MAX_TARGETS: past it the ones no row shows go too, or the save would be refused.
+export function withinBound(stored: CategoryTargets, edits: TargetEdits, shownKeys: readonly string[]): TargetEdits {
+  const all = Object.keys(withEdits(stored, edits));
+  if (all.length <= MAX_TARGETS) return edits;
+  return { ...edits, ...Object.fromEntries(all.filter(key => !shownKeys.includes(key)).map(key => [key, null])) };
 }
 
 // A word of the Ricettario renamed: its target goes with it. The same object when there is nothing to move.
