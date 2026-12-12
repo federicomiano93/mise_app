@@ -191,7 +191,8 @@ const failures = [];
 
 async function expectAllowed(label, run) {
   const res = await run();
-  if (res.ok) { passed++; return; }
+  // ⚠️ The answer is let go of: a big one left unread (200 food cost targets) holds its connection open, and the suite never exits.
+  if (res.ok) { passed++; await res.body?.cancel(); return; }
   failures.push(`ALLOW expected — ${label}\n      got ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
@@ -199,7 +200,7 @@ async function expectDenied(label, run) {
   const res = await run();
   // A rules refusal is 403. A 400 means the REQUEST was malformed, which would be a
   // bug in this harness masquerading as a passing test — so it is called out.
-  if (res.status === 403) { passed++; return; }
+  if (res.status === 403) { passed++; await res.body?.cancel(); return; }
   if (res.ok) { failures.push(`DENY expected — ${label}\n      but the write SUCCEEDED (${res.status})`); return; }
   failures.push(`DENY expected — ${label}\n      got ${res.status} (not 403): ${(await res.text()).slice(0, 200)}`);
 }
