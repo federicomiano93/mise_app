@@ -1,16 +1,18 @@
 import { isCakeProductId } from '@mise/shared/cake-model';
-import { productCooking } from '@mise/shared/foodcost-model';
+import { effectiveTarget, productCooking } from '@mise/shared/foodcost-model';
 import type { CostTables, Product } from '@mise/shared/foodcost-model';
 import { fcMoney, fcNumber, fcWeight } from '@mise/shared/fc-number';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n/useT';
 import { useMoney } from '../session/useMoney';
 import { lineMoney, lineName, lineNote, semiLineView } from './lineNotes';
+import { FoodCostGuideButton } from './FoodCostGuideButton';
 import { MadeOfFoot } from './MadeOfFoot';
 import type { Loaded } from './lineNotes';
 import { piecesShown } from './productEditorModel';
 import type { Working } from './productEditorModel';
 import { amountText, gramsText, plainCount, positive } from './readText';
+import { useCategoryTarget } from './useCategoryTarget';
 import styles from './ReadSections.module.css';
 
 // The sections of a product's card as PLAIN TEXT (Federico, 7 Nov 2026: a product opens to READ, and only the pencil turns it
@@ -34,6 +36,8 @@ type Row = {
   // null → «Not set».
   value: string | null;
   invalid?: boolean;
+  // The food cost guide's «?» after the label.
+  guide?: boolean;
 };
 
 function ReadList({ rows }: { rows: Row[] }) {
@@ -42,7 +46,10 @@ function ReadList({ rows }: { rows: Row[] }) {
     <dl className={styles.list}>
       {rows.map((row, index) => (
         <div key={index} className={styles.row}>
-          <dt>{row.label}</dt>
+          <dt className={row.guide === true ? styles.withHelp : undefined}>
+            {row.label}
+            {row.guide === true ? <span className={styles.help}><FoodCostGuideButton /></span> : null}
+          </dt>
           <dd className={row.invalid ? styles.invalid : undefined}>
             {row.value === null || row.value === '' ? <span className={styles.empty}>{t('fc.notSet')}</span> : row.value}
           </dd>
@@ -232,15 +239,23 @@ export function ReadLabour({ product, note, split = null }: { product: Product; 
 }
 
 // ── Price ─────────────────────────────────────────────────────────────────────────────────────────
-export function ReadPrice({ product }: { product: Product }) {
+// ⚠️ THE TARGET SHOWN IS THE ONE THE CARD IS MEASURED AGAINST (effectiveTarget): its own, or else its category's, and then the row says
+// whose it is. The tables carry the category's number; the category's name comes from the card's own category.
+export function ReadPrice({ product, tables }: { product: Product; tables: CostTables }) {
   const { t } = useT();
   const money = useMoney();
+  const category = useCategoryTarget(product);
+  const target = effectiveTarget(product, tables);
+  const own = positive(product.foodCostTarget);
+  const targetValue = target === null ? null : `${fcNumber(target, money)}%`;
+  const targetText = targetValue === null || own ? targetValue
+    : t(category.fixed ? 'fc.targetRead.fromGroup' : 'fc.targetRead.fromCategory', { value: targetValue, name: category.name });
   return (
     <ReadList
       rows={[
         // A VAT of 0 is a real answer (shown «0,00%»); only «not stated» is «Not set».
         { label: t('fc.vatRate'), value: product.vatRate === null ? null : `${fcNumber(product.vatRate, money)}%` },
-        { label: t('fc.foodCostTarget'), value: positive(product.foodCostTarget) ? `${fcNumber(product.foodCostTarget, money)}%` : null },
+        { label: t('fc.foodCostTarget'), value: targetText, guide: true },
         { label: t('fc.sellingPriceVat', { currency: money.symbol }), value: positive(product.sellingPrice) ? fcMoney(product.sellingPrice, money) : null },
       ]}
     />

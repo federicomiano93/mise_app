@@ -284,7 +284,7 @@ export function ProductRead({ id, product: stored, gone, titleRef, onEdit, editW
         ) : (
           <CardSection title={t('fc.section.price')} help={t('fc.help.price')}>
             <CardStack>
-              <ReadPrice product={product} />
+              <ReadPrice product={product} tables={snap.tables} />
               <SuggestedPrice product={product} tables={snap.tables} sellingPrice={product.sellingPrice} onUse={null} />
             </CardStack>
           </CardSection>

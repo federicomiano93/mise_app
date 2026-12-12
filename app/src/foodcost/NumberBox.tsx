@@ -12,6 +12,8 @@ type Props = {
   // A limit on what can be typed, where a copy of the text is kept on the device and refused past it (cakes/cakeParking.ts).
   maxLength?: number;
   inputRef?: Ref<HTMLInputElement>;
+  // The id of the note that explains the box (the target's «From the category»): its accessible description.
+  describedBy?: string;
   onChange: (text: string) => void;
 };
 
@@ -20,7 +22,7 @@ type Props = {
 // ⚠️ A COMMA TYPED IS A DECIMAL POINT: an Italian keyboard offers one, and a number box returns ''
 // for «12,5» in some browsers, which would read as «empty». The text is kept as typed («12.» is a
 // number half-typed); productEditorModel's readNumber turns it into a number.
-export function NumberBox({ id, label, value, placeholder = '0', invalid, maxLength, inputRef, onChange }: Props) {
+export function NumberBox({ id, label, value, placeholder = '0', invalid, maxLength, inputRef, describedBy, onChange }: Props) {
   return (
     <input
       ref={inputRef}
@@ -32,6 +34,7 @@ export function NumberBox({ id, label, value, placeholder = '0', invalid, maxLen
       placeholder={placeholder}
       {...(maxLength === undefined ? {} : { maxLength })}
       {...(label === undefined ? {} : { 'aria-label': label })}
+      {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
       aria-invalid={invalid ? true : undefined}
       data-invalid={invalid}
       value={value}

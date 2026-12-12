@@ -47,6 +47,7 @@ import { ProductActions } from './ProductActions';
 import { SemiCostBlock, UsedInBlock } from './SemiSections';
 import { deleteQuestion } from './semiWords';
 import { SuggestedPrice } from './SuggestedPrice';
+import { TargetField } from './TargetField';
 import { PerKgBlock } from './PerKgBlock';
 import { ProductSummary } from './ProductSummary';
 import {
@@ -971,10 +972,14 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
             {working.vatSelect === 'other' ? numberBox('vatRate', `${ids}-vatother`, undefined, true) : null}
           </div>
 
-          <div className={styles.field}>
-            <label htmlFor={`${ids}-target`} className={styles.label}>{t('fc.foodCostTarget')}</label>
-            {numberBox('foodCostTarget', `${ids}-target`)}
-          </div>
+          <TargetField
+            id={`${ids}-target`}
+            text={working[NUMBER_KEY.foodCostTarget]}
+            invalid={badNumber === 'foodCostTarget'}
+            inputRef={boxRef('foodCostTarget')}
+            onChange={text => { setNumber('foodCostTarget', text); }}
+            product={costed}
+          />
 
           <CardStack>
             <SuggestedPrice
