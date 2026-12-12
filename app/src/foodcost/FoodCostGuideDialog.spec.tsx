@@ -60,14 +60,16 @@ describe('the guide', () => {
     const { user, opener } = await open();
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); });
-    expect(opener).toHaveFocus();
+    // The dialog hands the focus back a frame after it has gone.
+    await waitFor(() => { expect(opener).toHaveFocus(); });
   });
 
   it('closes with Escape too, and the focus goes back', async () => {
     const { user, opener } = await open();
     await user.keyboard('{Escape}');
     await waitFor(() => { expect(screen.queryByRole('dialog')).not.toBeInTheDocument(); });
-    expect(opener).toHaveFocus();
+    // The dialog hands the focus back a frame after it has gone.
+    await waitFor(() => { expect(opener).toHaveFocus(); });
   });
 });
 
