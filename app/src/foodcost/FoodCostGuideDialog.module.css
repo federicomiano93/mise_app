@@ -1,0 +1,97 @@
+/* The food cost guide inside the app's dialog: short sections, one table. The body scrolls on its own so the Close button is never
+   pushed out of reach. */
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  max-height: calc(var(--vh100) * 0.6);
+  overflow-y: auto;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.section + .section {
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+
+.heading {
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.example {
+  color: var(--ink-2);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.table th,
+.table td {
+  padding: var(--s2);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.table th {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.table .num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.small {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.colours {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.colour {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+/* The list's own light: a dot AND the words, never colour alone. */
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-pill);
+  background: var(--line-2);
+}
+
+.dot[data-status="green"] {
+  background: var(--ok);
+}
+
+.dot[data-status="amber"] {
+  background: var(--warn);
+}
+
+.dot[data-status="red"] {
+  background: var(--danger);
+}
