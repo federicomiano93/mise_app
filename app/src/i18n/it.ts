@@ -308,6 +308,8 @@ export const it: Messages = {
   'fc.settings.saveQ': 'Vuoi salvare il costo orario del lavoro?',
   'fc.settings.saved': 'Costo orario del lavoro salvato.',
   'fc.settings.couldNotSave': 'Il costo orario del lavoro non è stato salvato — può cambiarlo solo un titolare o un responsabile.',
+  'fc.targets.couldNotSave': 'Gli obiettivi di food cost non sono stati salvati — può cambiarli solo un titolare o un responsabile.',
+  'fc.targets.cardsNotFollowing': { one: '{n} scheda ha tenuto il suo obiettivo — controlla la connessione e riprova.', other: '{n} schede hanno tenuto il loro obiettivo — controlla la connessione e riprova.' },
   'fc.settings.rateOutOfRange': 'Il costo orario deve essere maggiore di 0 e al massimo 10.000. Lascialo vuoto per toglierlo.',
   'fc.saveTheseChanges': 'Vuoi salvare queste modifiche?',
   'fc.discardChanges': 'Vuoi scartare le modifiche?',

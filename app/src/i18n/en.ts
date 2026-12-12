@@ -351,6 +351,8 @@ export const en = {
   'fc.settings.saveQ': 'Save the hourly labour cost?',
   'fc.settings.saved': 'Hourly labour cost saved.',
   'fc.settings.couldNotSave': 'The hourly labour cost was not saved — only an owner or a manager can change it.',
+  'fc.targets.couldNotSave': 'The food cost targets were not saved — only an owner or a manager can change them.',
+  'fc.targets.cardsNotFollowing': { one: '{n} card kept its own target — check the connection and try again.', other: '{n} cards kept their own target — check the connection and try again.' },
   'fc.settings.rateOutOfRange': 'The hourly cost must be more than 0 and at most 10,000. Leave it empty to remove it.',
   'fc.saveTheseChanges': 'Save these changes?',
   'fc.discardChanges': 'Discard changes?',
