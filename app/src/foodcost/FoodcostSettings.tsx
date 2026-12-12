@@ -16,7 +16,12 @@ import { useConfirm } from '../ui/useConfirm';
 import { useFoodcost, useFoodcostStore } from './FoodcostContext';
 import { FOODCOST_PATH } from './foodcostPath';
 import { cameFromList, useLeave } from './foodcostNav';
+import { FoodCostGuideButton } from './FoodCostGuideButton';
 import { SETTINGS_OPENER, useHandBack } from './handBack';
+import { OwnTargetQuestion } from './OwnTargetQuestion';
+import type { OwnTargetAnswer } from './OwnTargetQuestion';
+import { CAKES_TARGET, NONE_TARGET, cardsWithOwnTarget, sameTargets, targetAllowed, targetRows, withEdits } from './targetsModel';
+import { useCardCategories } from './useCardCategories';
 import styles from './FoodcostSettings.module.css';
 
 // What a box holds → the rate it stands for: null for an empty box (clears the rate), NaN for
@@ -29,22 +34,22 @@ function readRate(raw: string): number | null {
   return /^(\d+\.?\d*|\.\d+)$/.test(text) ? Number(text) : Number.NaN;
 }
 
-// The Food cost settings: what an hour of work costs this venue.
+// The Food cost settings: the food cost target of each category, and what an hour of work costs this venue.
 //
 // ⚠️ ONLY WHOEVER RUNS THE PLACE REACHES THIS SCREEN, and the rules say the same whatever it draws
 // (P2): the rate is a wage figure, and an employee shown Food cost does not see it. An employee who
 // types the address is sent to the list, and nothing of it is drawn for them.
 //
-// ⚠️ THE FORM WAITS FOR THE RATE. Opened by its address, the rate may not have arrived: a box
-// copied now would be empty, and a Save would clear the rate over the real one
-// (`settingsLoaded` in the store; the Pastries' editor-copies-too-early trap).
+// ⚠️ THE FORM WAITS FOR THE RATE AND THE TARGETS. Opened by its address, they may not have arrived: a box
+// copied now would be empty, and a Save would clear them over the real ones
+// (`settingsLoaded` and `targetsLoaded` in the store; the Pastries' editor-copies-too-early trap).
 export function FoodcostSettings() {
   const { t } = useT();
   const { canManage } = useSession();
-  const { settingsLoaded } = useFoodcost();
+  const { settingsLoaded, targetsLoaded } = useFoodcost();
 
   if (!canManage) return <Navigate to={FOODCOST_PATH} replace state={KEEP_FOCUS} />;
-  if (!settingsLoaded) {
+  if (!settingsLoaded || !targetsLoaded) {
     return (
       <section className={styles.settings} aria-busy="true">
         <p className={styles.loading}>{t('session.loading')}</p>
@@ -55,11 +60,14 @@ export function FoodcostSettings() {
 }
 
 // ⚠️ EVERYTHING HAPPENS ON A WORKING COPY (P20): nothing is saved until Save is pressed and
-// confirmed, and leaving with a changed number asks first. The stored rate is read once, when the
-// form opens: a colleague's change never rewrites a box somebody is typing in.
+// confirmed, and leaving with a changed number asks first. The stored rate and targets are read once, when the
+// form opens: a colleague's change never rewrites a box somebody is typing in. The text typed is kept PER KEY, so a row that
+// appears later (the Ricettario's words arriving late) shows its stored number and nothing typed elsewhere is lost.
 function SettingsForm() {
   const { t } = useT();
   const store = useFoodcostStore();
+  const { products } = useFoodcost();
+  const categories = useCardCategories();
   const money = useMoney();
   const say = useStatusMessage();
   const handBack = useHandBack();
@@ -76,8 +84,23 @@ function SettingsForm() {
   const input = useRef<HTMLInputElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
-  // ⚠️ DIRTY IS «THE NUMBER DIFFERS FROM THE STORED ONE», also kept in a ref: the router's blocker
+  const [storedTargets] = useState(() => store.getSnapshot().targets);
+  const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
+  const [badKeys, setBadKeys] = useState<readonly string[]>([]);
+  const boxes = useRef(new Map<string, HTMLInputElement>());
+  const rows = targetRows(products, categories, storedTargets);
+  const shownKeys = rows.map(row => row.key);
+  const storedText = (key: string): string => (Object.hasOwn(storedTargets, key) ? String(storedTargets[key]) : '');
+  const [ownQuestion, setOwnQuestion] = useState<{ count: number; answer: (answer: OwnTargetAnswer) => void } | null>(null);
+  // A question still open when the form goes away answers «cancel» (nothing is saved).
+  const openAnswer = useRef<((answer: OwnTargetAnswer) => void) | null>(null);
+  useEffect(() => () => { openAnswer.current?.('cancel'); }, []);
+
+  // ⚠️ DIRTY IS «A NUMBER DIFFERS FROM THE STORED ONE» (the rate or any target), also kept in a ref: the router's blocker
   // reads it at the moment of a navigation, and a state value read there could be one render behind.
+  const differs = (rateText: string, texts: Readonly<Record<string, string>>): boolean =>
+    readRate(rateText) !== stored
+    || Object.entries(texts).some(([key, value]) => readRate(value) !== (storedTargets[key] ?? null));
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
   const setDirtyBoth = (value: boolean) => {
@@ -165,8 +188,32 @@ function SettingsForm() {
     leave();
   }
 
+  function askOwn(count: number): Promise<OwnTargetAnswer> {
+    return new Promise(resolve => {
+      const answer = (value: OwnTargetAnswer) => {
+        openAnswer.current = null;
+        setOwnQuestion(null);
+        resolve(value);
+      };
+      openAnswer.current = answer;
+      setOwnQuestion({ count, answer });
+    });
+  }
+
   async function save() {
     if (asking.current || askingLeave.current) return;
+    // ⚠️ A TARGET THE RULES (AND THE COST MODEL) WOULD REFUSE STOPS THE SAVE BEFORE ANY QUESTION: an empty box is a real answer
+    // («no target»), a number outside (0, 100] is not. The first wrong box takes the focus (the browser scrolls it into view).
+    const wrong = shownKeys.filter(key => {
+      const value = readRate(typed[key] ?? storedText(key));
+      return value !== null && !targetAllowed(value);
+    });
+    if (wrong.length > 0) {
+      setBadKeys(wrong);
+      boxes.current.get(wrong[0] ?? '')?.focus();
+      say(t('fc.targets.invalid'));
+      return;
+    }
     const rate = readRate(text);
     // ⚠️ ASKED BEFORE «Save?», NOT AFTER. A 0 used to clear the stored rate in silence (it reads as
     // «no rate»), and a rate over the rules' ceiling said «saved» and was then refused. An EMPTY box
@@ -177,21 +224,40 @@ function SettingsForm() {
       say(t('fc.settings.rateOutOfRange'));
       return;
     }
+    // Only what the person changed is written, so a Save never touches a number the form did not show them change.
+    const edits: Record<string, number | null> = {};
+    for (const key of shownKeys) {
+      if (Object.hasOwn(typed, key)) edits[key] = readRate(typed[key] ?? '');
+    }
+    const next = withEdits(storedTargets, edits, shownKeys);
+    const targetsChanged = !sameTargets(next, storedTargets);
+    const rateChanged = rate !== stored;
+    let followers: string[] = [];
     asking.current = true;
     try {
-      const ok = await confirm({
-        title: t('fc.settings.saveQ'),
-        message: t('fc.saveTheseChanges'),
-        okLabel: t('ui.save'),
-        cancelLabel: t('common.cancel'),
-      });
-      if (!ok || !mounted.current) return;
+      // ⚠️ ONE QUESTION, NEVER TWO: when cards carry a target of their own under a category that now has one, the three-button question
+      // replaces the plain «Save?» (each of its answers but Cancel saves).
+      const own = targetsChanged ? cardsWithOwnTarget(products, categories, next) : [];
+      if (own.length > 0) {
+        const answer = await askOwn(own.length);
+        if (answer === 'cancel' || !mounted.current) return;
+        if (answer === 'follow') followers = own.map(product => product.id);
+      } else {
+        const ok = await confirm({
+          title: t('fc.settings.saveQ'),
+          message: t('fc.saveTheseChanges'),
+          okLabel: t('ui.save'),
+          cancelLabel: t('common.cancel'),
+        });
+        if (!ok || !mounted.current) return;
+      }
     } finally {
       asking.current = false;
     }
     // Saved: nothing is unsaved any more, so leaving asks nothing.
     setDirtyBoth(false);
-    store.saveLabourRate(rate);
+    if (rateChanged) store.saveLabourRate(rate);
+    if (targetsChanged) store.saveTargets(next, followers);
     say(t('fc.settings.saved'));
     leave();
   }
@@ -213,6 +279,50 @@ function SettingsForm() {
       />
 
       <div className={styles.body}>
+        <section className={styles.card} aria-labelledby={`${ids}-targets`}>
+          <div className={styles.cardHead}>
+            <h3 id={`${ids}-targets`} className={styles.cardTitle}>{t('fc.foodCostTarget')}</h3>
+            <FoodCostGuideButton />
+          </div>
+          <ul className={styles.targets}>
+            {rows.map(row => {
+              const name = row.key === CAKES_TARGET ? t('fc.cat.cakes')
+                : row.key === NONE_TARGET ? t(categories.words.length === 0 ? 'fc.targets.allProducts' : 'fc.cat.none')
+                  : row.name ?? '';
+              const cards = t('fc.cat.cards', { n: row.cards });
+              const small = row.key === CAKES_TARGET ? t('fc.targets.fromCakes', { cards }) : cards;
+              const bad = badKeys.includes(row.key);
+              return (
+                <li key={row.key} className={styles.target}>
+                  <span className={styles.targetName}>
+                    {name}
+                    <span className={styles.targetCards}>{small}</span>
+                  </span>
+                  <input
+                    ref={node => {
+                      if (node === null) boxes.current.delete(row.key); else boxes.current.set(row.key, node);
+                    }}
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    placeholder="0"
+                    aria-label={t('fc.targets.boxAs', { name })}
+                    aria-invalid={bad ? true : undefined}
+                    value={typed[row.key] ?? storedText(row.key)}
+                    className={`${styles.targetBox} ${bad ? styles.isError : ''}`}
+                    onChange={event => {
+                      const next = { ...typed, [row.key]: event.target.value };
+                      setTyped(next);
+                      setBadKeys(keys => keys.filter(key => key !== row.key));
+                      setDirtyBoth(differs(text, next));
+                    }}
+                  />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
         <section className={styles.card} aria-labelledby={`${ids}-costs`}>
           <h3 id={`${ids}-costs`} className={styles.cardTitle}>{t('fc.settings.costsTitle')}</h3>
           <label htmlFor={inputId} className={styles.label}>
@@ -232,7 +342,7 @@ function SettingsForm() {
             onChange={event => {
               setText(event.target.value);
               setInvalid(false);
-              setDirtyBoth(readRate(event.target.value) !== stored);
+              setDirtyBoth(differs(event.target.value, typed));
             }}
           />
           <p id={noteId} className={styles.note}>{t('fc.settings.labourRateNote')}</p>
@@ -240,6 +350,9 @@ function SettingsForm() {
       </div>
 
       {confirmDialog}
+      {ownQuestion === null ? null : (
+        <OwnTargetQuestion count={ownQuestion.count} onAnswer={ownQuestion.answer} />
+      )}
     </section>
   );
 }

@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const OUT_OF_RANGE = 'The hourly cost must be more than 0 and at most 10,000. Leave it empty to remove it.';
-const SAVED = 'Hourly labour cost saved.';
+const SAVED = 'Food cost settings saved.';
 
 function source(settings: Record<string, unknown> | null = { labourCostPerHour: 12.5 }) {
   return sourceWith([product('Green')], { settings });
@@ -78,7 +78,7 @@ describe('saving', () => {
     await user.click(saveBar());
 
     const dialog = within(await question());
-    expect(dialog.getByText('Save the hourly labour cost?')).toBeInTheDocument();
+    expect(dialog.getByText('Save the Food cost settings?')).toBeInTheDocument();
     expect(dialog.getByText('Save these changes?')).toBeInTheDocument();
     expect(fake.saved).toEqual([]);
     await user.click(dialog.getByRole('button', { name: 'Save' }));
@@ -250,6 +250,6 @@ describe('the settings in Italian', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Impostazioni del Food cost' })).toBeInTheDocument();
     await view.user.type(input, '1');
     await view.user.click(screen.getByRole('button', { name: 'Salva' }));
-    expect(within(await question()).getByText('Vuoi salvare il costo orario del lavoro?')).toBeInTheDocument();
+    expect(within(await question()).getByText('Vuoi salvare le impostazioni del Food cost?')).toBeInTheDocument();
   });
 });
