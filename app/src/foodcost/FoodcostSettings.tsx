@@ -315,7 +315,7 @@ function SettingsForm() {
                     type="text"
                     inputMode="decimal"
                     autoComplete="off"
-                    placeholder="0"
+                    placeholder="—"
                     aria-label={t('fc.targets.boxAs', { name })}
                     aria-invalid={bad ? true : undefined}
                     aria-describedby={bad ? errorId : undefined}

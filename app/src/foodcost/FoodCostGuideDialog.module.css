@@ -7,6 +7,8 @@
   gap: var(--s4);
   max-height: calc(var(--vh100) * 0.6);
   overflow-y: auto;
+  /* A phone draws its scrollbar over the text. */
+  padding-right: var(--s3);
 }
 
 .section {
@@ -37,11 +39,11 @@
 
 .table th,
 .table td {
-  padding: var(--s2);
+  padding: var(--s2) var(--s1);
   border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .table th {
@@ -53,6 +55,11 @@
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* The column titles may take two lines, so the product names keep their room on a small phone. */
+.table thead .num {
+  white-space: normal;
 }
 
 .small {

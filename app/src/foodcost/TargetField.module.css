@@ -30,6 +30,7 @@
 
 /* The way back to the category's number: a link-style button, it keeps its 48px touch height. */
 .back {
+  font-family: inherit;
   max-width: 100%;
   min-height: var(--hit);
   padding: 0;
