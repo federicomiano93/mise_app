@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { Search } from 'lucide-react';
+import { BLOCKER_TEXT } from '@mise/shared/foodcost-model';
 import type { SaleUnit } from '@mise/shared/foodcost-model';
 import { fcMoney } from '@mise/shared/fc-number';
 import type { MessageKey } from '../i18n/en';
@@ -14,9 +15,11 @@ import { FOODCOST_PATH } from './foodcostPath';
 import { cameFromList, useLeave } from './foodcostNav';
 import { PRICES_OPENER, SHEET_TITLE, priceOpener, useHandBack } from './handBack';
 import {
-  activeCats, filterByName, filterSearch, finishedPriceRows, parseFilter, sortPriceRows, toggleCat,
+  LIGHTS, activeCats, filterByName, filterLight, filterSearch, finishedPriceRows, lightCounts, parseFilter, sortOverviewRows,
+  targetText, toggleCat,
 } from './pricesModel';
-import type { PriceRow } from './pricesModel';
+import type { Light, PriceRow, PricesFilter, SortMode } from './pricesModel';
+import { percentText, statusWord } from './productRowModel';
 import { useCardCategories } from './useCardCategories';
 import styles from './FoodcostPrices.module.css';
 
@@ -27,15 +30,30 @@ const UNIT_TEXT = {
   pack: 'fc.perPack',
 } as const satisfies Record<SaleUnit, MessageKey>;
 
+const LIGHT_TEXT = {
+  red: 'fc.prices.statusRed',
+  amber: 'fc.prices.statusAmber',
+  green: 'fc.prices.statusGreen',
+  todo: 'fc.prices.statusTodo',
+} as const satisfies Record<Light, MessageKey>;
+
+const SORT_TEXT = {
+  worst: 'fc.prices.sortWorst',
+  name: 'fc.prices.sortName',
+} as const satisfies Record<SortMode, MessageKey>;
+
+const SORTS: readonly SortMode[] = ['worst', 'name'];
+
 const groupKey = (id: string | null): string => id ?? NO_CATEGORY_KEY;
 
 type Props = { onOpenProduct: (id: string) => void };
 
-// «Suggested prices» (28 Nov 2026): every finished product with ONLY the price to sell it at, grouped as the list is, so the ideal
-// prices can be read together. Reads what the store already holds and writes nothing.
+// «Overview» (13 Dec 2026; it was «Suggested prices», 28 Nov 2026): every finished product with its food cost against its target, its
+// selling price, the suggested price and the margin, grouped as the list is, to be filtered by search, category and status. Reads what the
+// store already holds and writes nothing.
 //
-// ⚠️ THE FILTERS LIVE IN THE ADDRESS (`?cat=…&q=…`, written with replace), so Back from a product finds them and a reload keeps
-// them. The typed text is also held here, so a keystroke never waits for the router.
+// ⚠️ THE FILTERS LIVE IN THE ADDRESS (`?cat=…&q=…&light=…&sort=…`, written with replace), so Back from a product finds them and a reload
+// keeps them. The typed text is also held here, so a keystroke never waits for the router.
 export function FoodcostPrices({ onOpenProduct }: Props) {
   const { t, locale } = useT();
   const navigate = useNavigate();
@@ -63,14 +81,15 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
 
   const filter = parseFilter(search);
   const [text, setText] = useState(filter.q);
-  const write = (next: { q: string; cats: readonly string[] }) => {
+  const write = (next: PricesFilter) => {
     // ⚠️ KEEP_FOCUS: the page moves the focus to its heading at every new location unless the state says the app is arranging itself,
     // which would take the focus out of the search box at each key. The rest of the state (FROM_LIST) is carried on for Back.
     const carried = typeof state === 'object' && state !== null ? state : {};
     void navigate(pathname + filterSearch(next), { replace: true, state: { ...carried, ...KEEP_FOCUS } });
   };
 
-  const all = useMemo(() => sortPriceRows(finishedPriceRows(products, tables), locale), [products, tables, locale]);
+  // The order is made once, over every product; the filters below keep it.
+  const all = useMemo(() => sortOverviewRows(finishedPriceRows(products, tables), filter.sort, locale), [products, tables, locale, filter.sort]);
   const isGrouped = grouped(categories);
   // Every group that has a finished product, whatever the filters say: the chips do not come and go as the person types.
   const present = useMemo(
@@ -79,19 +98,45 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
   );
   const presentKeys = present.map(group => group.key);
   const cats = activeCats(filter.cats, presentKeys);
+  const { light, sort } = filter;
+  const next = (change: Partial<PricesFilter>): PricesFilter => ({ q: text, cats, light, sort, ...change });
 
   const shown = useMemo(() => filterByName(all, text), [all, text]);
   const catsKey = cats.join('\u0000');
-  const groups = useMemo(() => {
-    if (!isGrouped) return null;
+  // What the search and the category chips leave: the status counts are taken from here, so they never follow the status itself.
+  const scoped = useMemo(() => {
+    if (!isGrouped) return [{ key: '', id: null as string | null, name: null as string | null, items: shown }];
     const wanted = catsKey === '' ? null : new Set(catsKey.split('\u0000'));
-    return groupRows(shown, categories).filter(group => wanted === null || wanted.has(groupKey(group.id)));
+    return groupRows(shown, categories)
+      .filter(group => wanted === null || wanted.has(groupKey(group.id)))
+      .map(group => ({ key: groupKey(group.id), id: group.id, name: group.name, items: group.items }));
   }, [shown, categories, isGrouped, catsKey]);
-  const count = groups === null ? shown.length : groups.reduce((sum, group) => sum + group.items.length, 0);
+  const counts = useMemo(() => lightCounts(scoped.flatMap(group => group.items)), [scoped]);
+  const total = LIGHTS.reduce((sum, key) => sum + counts[key], 0);
+  const groups = useMemo(
+    () => scoped.map(group => ({ ...group, items: filterLight(group.items, light) })).filter(group => group.items.length > 0),
+    [scoped, light],
+  );
+  const count = groups.reduce((sum, group) => sum + group.items.length, 0);
   const labelOf = (id: string | null, name: string | null): string => (id === CAKES_GROUP_ID ? t('fc.cat.cakes') : name ?? t('fc.cat.none'));
 
   const rowOf = (row: PriceRow) => (
     <PriceItem key={row.product.id} row={row} onOpen={() => { onOpenProduct(row.product.id); }} />
+  );
+  const table = (key: string, name: string | null, items: readonly PriceRow[]) => (
+    <div key={key} className={styles.group}>
+      {name === null ? null : <h3 className={styles.groupName}>{name}</h3>}
+      <div className={styles.card}>
+        <div className={styles.head} aria-hidden="true">
+          <span>{t('fc.prices.colName')}</span>
+          <span className={styles.headNum}>{t('fc.prices.colFoodCost')}</span>
+          <span className={styles.headNum}>{t('fc.prices.colPrice')}</span>
+          <span className={styles.headNum}>{t('fc.prices.colSuggested')}</span>
+          <span className={styles.headNum}>{t('fc.prices.colMargin')}</span>
+        </div>
+        <ul className={styles.rows}>{items.map(rowOf)}</ul>
+      </div>
+    </div>
   );
 
   return (
@@ -119,7 +164,7 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
                 value={text}
                 onChange={event => {
                   setText(event.target.value);
-                  write({ q: event.target.value, cats });
+                  write(next({ q: event.target.value }));
                 }}
               />
             </div>
@@ -130,7 +175,7 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
                   type="button"
                   className={styles.chip}
                   aria-pressed={cats.length === 0}
-                  onClick={() => { write({ q: text, cats: [] }); }}
+                  onClick={() => { write(next({ cats: [] })); }}
                 >
                   {t('fc.prices.all')}
                 </button>
@@ -140,7 +185,7 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
                     type="button"
                     className={styles.chip}
                     aria-pressed={cats.includes(group.key)}
-                    onClick={() => { write({ q: text, cats: toggleCat(cats, group.key, presentKeys) }); }}
+                    onClick={() => { write(next({ cats: toggleCat(cats, group.key, presentKeys) })); }}
                   >
                     {labelOf(group.id, group.name)}
                   </button>
@@ -148,20 +193,47 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
               </div>
             ) : null}
 
-            <p role="status" aria-live="polite" className={styles.count}>{t('fc.prices.count', { n: count })}</p>
+            <div role="group" aria-label={t('fc.prices.status')} className={styles.chips}>
+              <button type="button" className={styles.chip} aria-pressed={light === null} onClick={() => { write(next({ light: null })); }}>
+                {t('fc.prices.statusAll')} <span className={styles.chipCount}>{total}</span>
+              </button>
+              {LIGHTS.map(key => (
+                <button
+                  key={key}
+                  type="button"
+                  className={styles.chip}
+                  aria-pressed={light === key}
+                  onClick={() => { write(next({ light: light === key ? null : key })); }}
+                >
+                  {key === 'todo' ? null : <span className={styles.dot} data-status={key} aria-hidden="true" />}
+                  {t(LIGHT_TEXT[key])} <span className={styles.chipCount}>{counts[key]}</span>
+                </button>
+              ))}
+            </div>
+
+            <div className={styles.sortLine}>
+              <p role="status" aria-live="polite" className={styles.count}>{t('fc.prices.count', { n: count })}</p>
+              <div role="group" aria-label={t('fc.prices.sort')} className={styles.sort}>
+                <span className={styles.sortLabel} aria-hidden="true">{t('fc.prices.sort')}:</span>
+                {SORTS.map(mode => (
+                  <button
+                    key={mode}
+                    type="button"
+                    className={styles.chip}
+                    aria-pressed={sort === mode}
+                    onClick={() => { write(next({ sort: mode })); }}
+                  >
+                    {t(SORT_TEXT[mode])}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             {count === 0 ? (
               <p className={styles.none}>{t('fc.prices.none')}</p>
-            ) : groups === null ? (
-              <ul className={styles.rows}>{shown.map(rowOf)}</ul>
             ) : (
               <div className={styles.groups}>
-                {groups.map(group => (
-                  <div key={groupKey(group.id)} className={styles.group}>
-                    <h3 className={styles.groupName}>{labelOf(group.id, group.name)}</h3>
-                    <ul className={styles.rows}>{group.items.map(rowOf)}</ul>
-                  </div>
-                ))}
+                {groups.map(group => table(group.key, isGrouped ? labelOf(group.id, group.name) : null, group.items))}
               </div>
             )}
           </>
@@ -171,15 +243,23 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
   );
 }
 
+// One product: a single button (the whole row opens it). Under 700px the name and the food cost share the first line and the three
+// figures sit under them, each with its label; from 700px the same spans are the cells of a grid under the header, their labels kept for
+// a screen reader only. ⚠️ THE LIGHT IS A DOT AND A WORD, NEVER COLOUR ALONE: the dot is hidden and the word is read.
 function PriceItem({ row, onOpen }: { row: PriceRow; onOpen: () => void }) {
   const { t } = useT();
   const money = useMoney();
   const handBack = useHandBack();
-  const { product } = row;
+  const { product, result } = row;
   // Back from this product's card hands the focus back to this button.
   const opener = useCallback((node: HTMLButtonElement | null) => {
     handBack.register(priceOpener(product.id), node);
   }, [handBack, product.id]);
+
+  const costed = result.foodCostPct !== null;
+  const firstBlocker = result.blockers[0];
+  const missing = firstBlocker === undefined ? t('fc.notCostedYet') : t(BLOCKER_TEXT[firstBlocker]);
+  const label = (key: MessageKey) => <span className={styles.label}>{t(key)}</span>;
 
   return (
     <li className={styles.item}>
@@ -194,18 +274,51 @@ function PriceItem({ row, onOpen }: { row: PriceRow; onOpen: () => void }) {
               <span className={styles.srOnly}>{t('fc.suggestedPricePartial')}</span>
             </>
           ) : null}
+          {costed ? null : <>{' '}<span className={styles.todo}>{missing}</span></>}
         </span>
-        {row.price === null ? (
-          <span className={styles.figure}>
-            <span className={styles.dash}>—</span>
-            <span className={styles.unit}>{t(row.missing === 'cost' ? 'fc.prices.noCost' : 'fc.prices.noTarget')}</span>
+        {' '}
+        <span className={styles.pct}>
+          <span className={styles.srOnly}>{t('fc.prices.colFoodCost')}</span>{' '}
+          {costed ? (
+            <>
+              <span className={styles.dot} data-status={result.status ?? 'none'} aria-hidden="true" />
+              <span className={styles.pctText}>{percentText(result.foodCostPct ?? 0, money)} / {targetText(row.target, money)}</span>{' '}
+              <span className={styles.srOnly}>{statusWord(t, result.status)}</span>
+            </>
+          ) : (
+            <>
+              <span className={styles.dot} data-status="none" aria-hidden="true" />
+              <span className={styles.dash}>—</span>
+            </>
+          )}
+        </span>
+        {' '}
+        <span className={styles.figs}>
+          <span className={styles.cell}>
+            {label('fc.prices.colPrice')}{' '}
+            <span className={product.sellingPrice === null ? styles.dash : styles.num}>{product.sellingPrice === null ? '—' : fcMoney(product.sellingPrice, money)}</span>
           </span>
-        ) : (
-          <span className={styles.figure}>
-            <span className={styles.num}>{fcMoney(row.price, money)}</span>
-            <span className={styles.unit}>{row.unit === null ? '' : t(UNIT_TEXT[row.unit])}</span>
+          {' '}
+          <span className={styles.cell}>
+            {label('fc.prices.colSuggested')}{' '}
+            {row.price === null ? (
+              <>
+                <span className={styles.dash}>—</span>{' '}
+                <span className={styles.unit}>{t(row.missing === 'cost' ? 'fc.prices.noCost' : 'fc.prices.noTarget')}</span>
+              </>
+            ) : (
+              <>
+                <span className={styles.num}>{fcMoney(row.price, money)}</span>{' '}
+                <span className={styles.unit}>{row.unit === null ? '' : t(UNIT_TEXT[row.unit])}</span>
+              </>
+            )}
           </span>
-        )}
+          {' '}
+          <span className={styles.cell}>
+            {label('fc.prices.colMargin')}{' '}
+            <span className={result.margin === null ? styles.dash : styles.num}>{result.margin === null ? '—' : fcMoney(result.margin, money)}</span>
+          </span>
+        </span>
       </button>
     </li>
   );

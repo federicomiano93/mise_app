@@ -141,7 +141,7 @@ describe('a card deleted from the editor, opened from the list', () => {
     expect(await screen.findByText('Product deleted.', undefined, LOAD)).toBeInTheDocument();
     expect(food.products.has('hand-made-1')).toBe(false);
     await waitFor(() => { expect(screen.getByRole('main').scrollTop).toBe(180); });
-    await waitFor(() => { expect(screen.getByRole('button', { name: 'Suggested prices' })).toHaveFocus(); });
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Overview' })).toHaveFocus(); });
   });
 });
 

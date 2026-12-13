@@ -128,7 +128,7 @@ describe('the way into a product', () => {
     expect(rowOf(/^Red/)).toHaveFocus();
   });
 
-  it('steps back to «Suggested prices» when the row that opened the card is gone', async () => {
+  it('steps back to «Overview» when the row that opened the card is gone', async () => {
     const fake = sourceWith(PRODUCTS);
     const { user } = await loaded('/food-cost', fake);
     await user.click(rowOf(/^Red/));
@@ -136,7 +136,7 @@ describe('the way into a product', () => {
     await screen.findByRole('heading', { level: 2, name: 'Red' }, LOAD);
     await act(async () => { fake.products.delete('Red'); fake.push(); });
     await screen.findByText('Product deleted.', undefined, LOAD);
-    await vi.waitFor(() => { expect(screen.getByRole('button', { name: 'Suggested prices' })).toHaveFocus(); });
+    await vi.waitFor(() => { expect(screen.getByRole('button', { name: 'Overview' })).toHaveFocus(); });
   });
 
   it('replaces what is open, instead of piling it up, when another product is picked beside the list', async () => {
@@ -195,7 +195,7 @@ describe('the list in Italian', () => {
     expect(row).toHaveTextContent(/0,30\s€ di margine/);
     expect(row).toHaveTextContent('40,00%');
     expect(screen.getByRole('button', { name: /^Prodotto senza nome/ })).toHaveTextContent('Aggiungi almeno una ricetta o un ingrediente a questo prodotto');
-    expect(screen.getByRole('button', { name: 'Prezzi consigliati' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Panoramica' })).toBeInTheDocument();
   });
 
   it('writes the food cost in the venue layout: the comma of an Italian venue', async () => {
