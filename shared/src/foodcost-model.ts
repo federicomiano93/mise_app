@@ -154,10 +154,19 @@ export interface SemiLine {
 export type ProductComponent = RecipeLine | IngredientLine | SemiLine;
 
 // One packaging item, in pieces PER UNIT SOLD.
+//
+// ⚠️ A LINE WITH A `markup` IS A RESALE LINE (13 Dec 2026): something bought and sold as it is (a jar of cream in the box of a
+// panettone), costed and priced on its own — its cost is in the unit cost, its price (cost × markup) is added to the product's
+// price. Without one it is ordinary packaging, exactly as before. `markup` is a multiplier, 1 to 20; a value outside that is
+// dropped by normalizePackaging, so a line never half-means resale.
 export interface PackagingLine {
   ingredientId: string;
   qtyPcs: number;
+  markup?: number;
 }
+
+export const RESALE_MARKUP_MIN = 1;
+export const RESALE_MARKUP_MAX = 20;
 
 // A product as the rest of the feature may assume it: what normalizeProduct returns. Missing values stay
 // missing — null, not 0.
@@ -273,12 +282,19 @@ export interface PackagingRow {
   qty: number;
   cost: number | null;
   reason: 'missing-ingredient' | 'no-piece-price' | null;
+  // Only on a resale line (it carries a markup); absent on packaging, so a card without resale reads as it always did.
+  resale?: true;
 }
 
+// `cost` is EVERYTHING per unit sold, resale included (the unit cost, the margin and the food cost % stay true totals).
+// `resaleCost` is the part of it that is resale (priced lines only) and `resaleNet` what that part sells for, net (Σ cost × markup).
+// ⚠️ BOTH ARE ABSENT WHEN THE CARD HAS NO RESALE LINE, so a card without one answers byte for byte as before (the parity specs compare it).
 export interface PackagingTotals {
   cost: number;
   partial: boolean;
   rows: PackagingRow[];
+  resaleCost?: number;
+  resaleNet?: number;
 }
 
 export type SaleUnit = 'piece' | 'kg' | 'pack';
@@ -407,7 +423,11 @@ function normalizePackaging(raw: unknown): PackagingLine | null {
   const ingredientId = item.ingredientId != null ? String(item.ingredientId).trim() : '';
   if (!ingredientId) return null;
   const qtyPcs = Number(item.qtyPcs);
-  return { ingredientId, qtyPcs: Number.isFinite(qtyPcs) && qtyPcs >= 0 ? qtyPcs : 0 };
+  const line: PackagingLine = { ingredientId, qtyPcs: Number.isFinite(qtyPcs) && qtyPcs >= 0 ? qtyPcs : 0 };
+  // The key is LEFT OUT, never written as null, when the markup is not a real one: a document without it normalises as it always did.
+  const markup = item.markup;
+  if (typeof markup === 'number' && Number.isFinite(markup) && markup >= RESALE_MARKUP_MIN && markup <= RESALE_MARKUP_MAX) line.markup = markup;
+  return line;
 }
 
 // A product from arbitrary (Firestore) input. Missing values stay missing — null, not 0 — because "no VAT
@@ -738,6 +758,24 @@ export function packagingLineCost(item: unknown, ingredient: unknown): Packaging
   return { rate: perKg, rateUnit: perKg === null ? null : 'kg', cost: null, reason: 'no-piece-price' };
 }
 
+// What ONE RESALE line costs, per unit sold. Priced each, it is packagingLineCost's answer; bought by weight, a piece whose weight is
+// known is costable too (ingredientLineCost's own piece logic, not a second sum) — a jar of cream is bought by the kilo and sold by
+// the jar. Packaging keeps today's rule, only what is bought by the piece.
+export function resaleLineCost(item: unknown, ingredient: unknown): PackagingLineCost {
+  const each = packagingLineCost(item, ingredient);
+  if (each.cost !== null) return each;
+  const qty = Number(item && (item as Loose).qtyPcs) || 0;
+  const byWeight = ingredientLineCost({ unit: 'pcs', qty }, ingredient);
+  if (byWeight.cost === null) return each;
+  return { rate: ingredientPricePerKg(ingredient), rateUnit: 'kg', cost: byWeight.cost, reason: null };
+}
+
+// The resale part of a card's cost and what it sells for, net — zeros when it has none. The suggested price asks here.
+export function resaleFigures(product: unknown, tables: CostTables = {}): { resaleCost: number; resaleNet: number } {
+  const totals = packagingPerUnit(product, tables);
+  return { resaleCost: totals.resaleCost ?? 0, resaleNet: totals.resaleNet ?? 0 };
+}
+
 // What the packaging of ONE UNIT SOLD costs — one piece, one pack or one kilo.
 //
 //   { cost, partial, rows }
@@ -749,27 +787,37 @@ export function packagingPerUnit(product: unknown, tables: CostTables = {}): Pac
   const p = normalizeProduct(product) || { packaging: [] };
   let cost = 0;
   let partial = false;
+  let anyResale = false;
+  let resaleCost = 0;
+  let resaleNet = 0;
   const rows: PackagingRow[] = [];
 
   p.packaging.forEach(item => {
+    const markup = item.markup;
+    if (markup !== undefined) anyResale = true;
+    const tag = markup !== undefined ? { resale: true as const } : {};
     const ingredient = lookup(tables.ingredients, item.ingredientId) as Loose | null;
     if (!ingredient) {
       partial = true;
-      rows.push({ kind: 'packaging', id: item.ingredientId, name: '', qty: item.qtyPcs, cost: null, reason: 'missing-ingredient' });
+      rows.push({ kind: 'packaging', id: item.ingredientId, name: '', qty: item.qtyPcs, cost: null, reason: 'missing-ingredient', ...tag });
       return;
     }
-    const line = packagingLineCost(item, ingredient);
+    const line = markup !== undefined ? resaleLineCost(item, ingredient) : packagingLineCost(item, ingredient);
     if (line.cost === null) {
       partial = true;
       // One reason for «no price» and «priced by weight»: the rows name what to give it, a price per piece.
-      rows.push({ kind: 'packaging', id: item.ingredientId, name: ingredientDisplayName(ingredient), qty: item.qtyPcs, cost: null, reason: 'no-piece-price' });
+      rows.push({ kind: 'packaging', id: item.ingredientId, name: ingredientDisplayName(ingredient), qty: item.qtyPcs, cost: null, reason: 'no-piece-price', ...tag });
       return;
     }
     cost += line.cost;
-    rows.push({ kind: 'packaging', id: item.ingredientId, name: ingredientDisplayName(ingredient), qty: item.qtyPcs, cost: line.cost, reason: null });
+    if (markup !== undefined) { resaleCost += line.cost; resaleNet += line.cost * markup; }
+    rows.push({ kind: 'packaging', id: item.ingredientId, name: ingredientDisplayName(ingredient), qty: item.qtyPcs, cost: line.cost, reason: null, ...tag });
   });
 
-  return { cost: roundTo(cost, 4), partial, rows };
+  return {
+    cost: roundTo(cost, 4), partial, rows,
+    ...(anyResale ? { resaleCost: roundTo(resaleCost, 4), resaleNet: roundTo(resaleNet, 4) } : {}),
+  };
 }
 
 // Accept a Map or a plain object for the two lookup tables.
@@ -1388,7 +1436,7 @@ export function costProduct(product: unknown, tables: CostTables = {}): CostResu
     // What one piece (or one kilo, or one pack) actually leaves behind. The percentage is the comparable
     // number; this is the one that pays the rent.
     margin: roundTo(netUnitPrice - unitCost, 4),
-    status: statusFor(foodCostPct, effectiveTarget(p, tables)),
+    status: statusFor(foodCostPct, measuredTarget(p, tables, unitCost, packaging)),
     ...labourAnswer(p, batch, tables, unitCost, netUnitPrice),
   };
 }
@@ -1403,12 +1451,30 @@ export function costProduct(product: unknown, tables: CostTables = {}): CostResu
 // ⚠️ ROUNDED UP TO THE CENT, NEVER TO THE NEAREST. Rounding down by half a cent would put the real food
 // cost a hair ABOVE the target the price was asked for — a price suggested to hit a target must hit it.
 // ⚠️ A VAT RATE OF 0 IS A REAL ANSWER (zeroOrMore), exactly as in netPrice().
-export function suggestedGrossPrice({ unitCost, vatRate, targetPct }: { unitCost?: unknown; vatRate?: unknown; targetPct?: unknown } = {}): number | null {
+//
+// ⚠️ RESALE (13 Dec 2026): `resaleCost` and `resaleNet` (packagingPerUnit's, via resaleFigures) are the part of the cost that is bought
+// and sold as it is, and what it sells for net. The target covers the REST of the cost only; the resale item is added at its own price:
+// net = (cost − resaleCost) / target + resaleNet. Absent, or zero, the answer is today's, to the digit.
+type SuggestedInput = { unitCost?: unknown; vatRate?: unknown; targetPct?: unknown; resaleCost?: unknown; resaleNet?: unknown };
+
+const amountOrZero = (value: unknown): number => positiveNumber(value) ?? 0;
+
+// The net price that hits the target, NOT rounded: the one place the resale sum is made. null when the cost or the target is missing.
+function unroundedSuggestedNet({ unitCost, targetPct, resaleCost, resaleNet }: SuggestedInput): number | null {
   const cost = positiveNumber(unitCost);
-  const rate = zeroOrMore(vatRate);
   const target = positiveNumber(targetPct);
-  if (cost === null || rate === null || target === null || target > 100) return null;
-  const gross = cost / (target / 100) * (1 + rate / 100);
+  if (cost === null || target === null || target > 100) return null;
+  const resale = amountOrZero(resaleCost);
+  const resalePrice = amountOrZero(resaleNet);
+  if (resale === 0 && resalePrice === 0) return cost / (target / 100);
+  return roundTo(Math.max(cost - resale, 0), 6) / (target / 100) + resalePrice;
+}
+
+export function suggestedGrossPrice(input: SuggestedInput = {}): number | null {
+  const rate = zeroOrMore(input.vatRate);
+  const net = unroundedSuggestedNet(input);
+  if (rate === null || net === null) return null;
+  const gross = net * (1 + rate / 100);
   // The epsilon keeps a price that is already a whole number of cents from being pushed up by
   // floating-point dust (2.4000000000000004 must stay 2.40).
   return Math.ceil(roundTo(gross * 100, 6) - 1e-9) / 100;
@@ -1420,11 +1486,27 @@ export function suggestedGrossPrice({ unitCost, vatRate, targetPct }: { unitCost
 //
 // ⚠️ ROUNDED UP TO THE CENT ON ITS OWN, like suggestedGrossPrice — never worked back from the gross price,
 // whose own rounding could leave the net a hair under the target.
-export function suggestedNetPrice({ unitCost, targetPct }: { unitCost?: unknown; targetPct?: unknown } = {}): number | null {
-  const cost = positiveNumber(unitCost);
-  const target = positiveNumber(targetPct);
-  if (cost === null || target === null || target > 100) return null;
-  return Math.ceil(roundTo(cost / (target / 100) * 100, 6) - 1e-9) / 100;
+export function suggestedNetPrice(input: Pick<SuggestedInput, 'unitCost' | 'targetPct' | 'resaleCost' | 'resaleNet'> = {}): number | null {
+  const net = unroundedSuggestedNet(input);
+  if (net === null) return null;
+  return Math.ceil(roundTo(net * 100, 6) - 1e-9) / 100;
+}
+
+// The target a card's food cost % is MEASURED against (13 Dec 2026). Its own target, or its category's (effectiveTarget), when it has no
+// resale line; with one, a BLENDED target — the food cost % the suggested price itself comes to — so that a card sold at exactly the
+// suggested price is green. ⚠️ ROUNDED UP to two decimals, like the % it is compared with is rounded to two: unrounded, a card at the
+// suggested price could read 0.01 over and turn amber. effectiveTarget keeps meaning the card's own number (the box and its read row).
+// `packaging` is the card's packagingPerUnit when the caller already has it.
+export function measuredTarget(
+  product: Product | null | undefined, tables: CostTables | null, unitCost: number | null, packaging?: PackagingTotals,
+): number | null {
+  const own = effectiveTarget(product, tables);
+  if (own === null || unitCost === null || !product) return own;
+  const totals = packaging ?? packagingPerUnit(product, tables ?? {});
+  if (!(amountOrZero(totals.resaleCost) > 0)) return own;
+  const net = unroundedSuggestedNet({ unitCost, targetPct: own, resaleCost: totals.resaleCost, resaleNet: totals.resaleNet });
+  if (net === null || !(net > 0)) return own;
+  return Math.ceil(roundTo(unitCost / net * 100 * 100, 6) - 1e-9) / 100;
 }
 
 // ── The preview of one product (Federico, 7 Nov 2026) ───────────────────────
@@ -1445,8 +1527,11 @@ export interface ProductPreview {
   unit: SaleUnit | null;
   sellingPrice: number | null;
   materialsUnitCost: number | null;
+  // Ordinary packaging only: the resale part has its own figure below, so the two add up to what the card carries.
   packagingUnitCost: number | null;
   hasPackaging: boolean;
+  resaleUnitCost: number | null;
+  hasResale: boolean;
   labourUnitCost: number | null;
   totalUnitCost: number | null;
   foodCostPct: number | null;
@@ -1469,19 +1554,26 @@ export function productPreview(product: unknown, tables: CostTables = {}, t: Pri
   const unitCost = cost.unitCost;
   const share = p && unitCost !== null ? perUnitOf(p, cost.batch, cost.batch.cost) : null;
   const labourUnitCost = cost.labourUnitCost;
-  const targetPct = effectiveTarget(p, tables);
+  // The target shown beside the food cost %: the one it is measured against (a card with resale lines has a blended one).
+  const targetPct = measuredTarget(p, tables, unitCost, cost.packaging);
+  const ownTarget = effectiveTarget(p, tables);
   const missing: Blocker[] = [...result.blockers];
   // ⚠️ AN UNPRICED BOX ADDS NOTHING to packagingPerUnit's sum, so its figure would read «0,00 €» — «the
-  // packaging is free». Unknown is unknown: no figure, and the line to fix is named.
-  const packagingKnown = !cost.packaging.partial;
-  if (p && !packagingKnown) missing.push('no-packaging-price');
+  // packaging is free». Unknown is unknown: no figure, and the line to fix is named. The same for a resale item.
+  const packagingKnown = !cost.packaging.rows.some(row => row.resale !== true && row.cost === null);
+  const resaleKnown = !cost.packaging.rows.some(row => row.resale === true && row.cost === null);
+  if (p && (!packagingKnown || !resaleKnown)) missing.push('no-packaging-price');
   if (p && targetPct === null) missing.push('no-target');
+  const resaleCost = cost.packaging.resaleCost ?? 0;
+  const resale = { resaleCost, resaleNet: cost.packaging.resaleNet ?? 0 };
   return {
     unit: unitCost !== null ? cost.unit : (p && p.sellingMode ? saleUnitOf(p) : null),
     sellingPrice: p ? p.sellingPrice : null,
     materialsUnitCost: share === null ? null : roundTo(share, 4),
-    packagingUnitCost: unitCost === null || !packagingKnown ? null : cost.packaging.cost,
-    hasPackaging: !!p && p.packaging.length > 0,
+    packagingUnitCost: unitCost === null || !packagingKnown ? null : roundTo(cost.packaging.cost - resaleCost, 4),
+    hasPackaging: !!p && p.packaging.some(line => line.markup === undefined),
+    resaleUnitCost: unitCost === null || !resaleKnown ? null : resaleCost,
+    hasResale: !!p && p.packaging.some(line => line.markup !== undefined),
     labourUnitCost,
     // Materials and packaging, plus the work where there is a figure for it.
     totalUnitCost: labourUnitCost !== null ? cost.totalUnitCost : unitCost,
@@ -1489,8 +1581,8 @@ export function productPreview(product: unknown, tables: CostTables = {}, t: Pri
     targetPct,
     status: result.status,
     margin: result.margin,
-    idealGross: suggestedGrossPrice({ unitCost, vatRate: p ? p.vatRate : null, targetPct }),
-    idealNet: suggestedNetPrice({ unitCost, targetPct }),
+    idealGross: suggestedGrossPrice({ unitCost, vatRate: p ? p.vatRate : null, targetPct: ownTarget, ...resale }),
+    idealNet: suggestedNetPrice({ unitCost, targetPct: ownTarget, ...resale }),
     partial: cost.partial || result.partial,
     // What has no price, for the «Which?» list under the partial warning.
     unpriced: unpricedParts(p, tables, t),
@@ -1616,7 +1708,7 @@ export function unpricedParts(product: unknown, tables: CostTables = {}, t: Pric
   p.packaging.forEach(item => {
     const ingredient = lookup(tables.ingredients, item.ingredientId);
     if (!ingredient) { add(t('fc.thisItemNoLonger'), '', 'gone'); return; }
-    const line = packagingLineCost(item, ingredient);
+    const line = item.markup === undefined ? packagingLineCost(item, ingredient) : resaleLineCost(item, ingredient);
     if (line.cost !== null) return;
     add(ingredientDisplayName(ingredient), '', line.reason === 'no-price' ? 'packaging-no-price' : 'no-piece-price');
   });
@@ -1721,7 +1813,8 @@ function compositionKey(product: Product): string {
     ...product.components.map(c => (c.kind === 'ingredient'
       ? `i:${c.ingredientId}:${c.qty}:${c.unit}`
       : c.kind === 'semi' ? `s:${c.productId}:${c.qtyKg}` : `r:${c.recipeId}:${c.qtyKg}`)),
-    ...product.packaging.map(p => `p:${p.ingredientId}:${p.qtyPcs}`),
+    // A resale line adds its markup; a line without one keeps the key it always had.
+    ...product.packaging.map(p => `p:${p.ingredientId}:${p.qtyPcs}${p.markup === undefined ? '' : `:x${p.markup}`}`),
     // Mise 2: the two weights decide what the batch weighs, so what a kilo costs.
     `w:${product.rawGrams ?? ''}:${product.cookedGrams ?? ''}`,
   ];
@@ -1798,6 +1891,8 @@ function frozenPricesFor(product: Partial<Product>, tables: CostTables): Record<
     const ingredient = lookup(tables.ingredients, item.ingredientId) as Loose | null;
     const each = ingredient && ingredient.priceUnit === 'pcs' ? positiveNumber(ingredient.pricePerUnit) : null;
     if (each !== null) out[item.ingredientId] = each;
+    // A resale item bought by weight is costed through its piece weight, so what it is bought at is frozen as well.
+    else if (item.markup !== undefined) freezeIngredient(item.ingredientId);
   });
 
   return out;

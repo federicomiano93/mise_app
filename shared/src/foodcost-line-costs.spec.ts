@@ -71,8 +71,13 @@ const product = (components: Doc[], over: Doc = {}): Doc => ({
 const unpricedOf = (m: typeof ported, raw: unknown, tables: ported.CostTables): ported.UnpricedPart[] => (m === ported
   ? ported.unpricedParts(raw, tables, t)
   : (legacyJs.unpricedParts as unknown as (raw: unknown, tables: ported.CostTables) => ported.UnpricedPart[])(raw, tables));
+// The two resale keys are the port's own (13 Dec 2026): taken off here, so a card with no markup still compares on every other key.
+const withoutResaleKeys = (preview: ported.ProductPreview): ported.ProductPreview => {
+  const { resaleUnitCost: _cost, hasResale: _has, ...rest } = preview;
+  return rest as ported.ProductPreview;
+};
 const previewOf = (m: typeof ported, raw: unknown, tables: ported.CostTables): ported.ProductPreview => (m === ported
-  ? ported.productPreview(raw, tables, t)
+  ? withoutResaleKeys(ported.productPreview(raw, tables, t))
   : (legacyJs.productPreview as unknown as (raw: unknown, tables: ported.CostTables) => ported.ProductPreview)(raw, tables));
 const reasonText = (m: typeof ported, reason: unknown): string => (m === ported
   ? ported.unpricedReasonText(reason, t)
