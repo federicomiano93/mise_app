@@ -15,6 +15,13 @@
   padding: var(--s3);
 }
 
+/* The bar's own side padding from the same width (ui/FormBar.module.css): the content starts under the bar's arrow. */
+@media (min-width: 700px) {
+  .body {
+    padding: var(--s4) var(--s6);
+  }
+}
+
 .loading,
 .empty {
   padding: var(--s4);
@@ -230,14 +237,16 @@
 .day {
   grid-area: day;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2);
+  column-gap: var(--s2);
   color: var(--ink-2);
   font-size: var(--fs-sm);
 }
 
 .credit {
   padding: 0 var(--s2);
+  white-space: nowrap;
   border: 1px solid var(--line-2);
   border-radius: var(--r-pill);
   font-size: var(--fs-xs);

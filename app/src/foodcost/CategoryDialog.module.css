@@ -20,6 +20,11 @@
 
 .row:first-child {
   border-top: 0;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+
+.row:last-child {
+  border-radius: 0 0 var(--r-md) var(--r-md);
 }
 
 /* The chosen row is told by its tint as well as by the radio. */
