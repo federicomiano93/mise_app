@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlanEntry } from '@mise/shared/invoice-import-plan';
 import { en } from '../../i18n/en';
@@ -108,5 +108,16 @@ describe('the reason a doubted reading waits for a look (13 Dec 2026)', () => {
     const row = doubted('price-doubt', 'new');
     draw({ planned: row, row, waiting: false }, 'en');
     expect(screen.getByText('Unusual price for this product: check it.')).toBeInTheDocument();
+  });
+
+  it('holding a new row says it is not created; holding a stored one says it is left', () => {
+    const options = () => within(screen.getByRole('combobox', { name: 'Questo prezzo?' })).getAllByRole('option').map(option => option.textContent);
+    const fresh = doubted('weight-doubt', 'new');
+    draw({ planned: fresh, row: fresh, waiting: false }, 'it');
+    expect(options()).toEqual(['Non crearlo per ora', 'Usa questo prezzo']);
+    cleanup();
+    const stored = doubted('weight-doubt');
+    draw({ planned: stored, row: { ...stored, held: true } as PlanEntry['row'], waiting: false }, 'it');
+    expect(options()).toEqual(['Lascia per ora', 'Usa questo prezzo']);
   });
 });

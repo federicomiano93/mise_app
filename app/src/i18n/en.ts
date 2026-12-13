@@ -2872,6 +2872,7 @@ export const en = {
   'sup.imp.ing.priceChange': '{from} → {to} ({change})',
   'sup.imp.ing.confirm.label': 'This price?',
   'sup.imp.ing.confirm.hold': 'Leave it for now',
+  'sup.imp.ing.confirm.holdNew': 'Do not create it for now',
   'sup.imp.ing.confirm.use': 'Use this price',
   'sup.imp.ing.rename.label': 'Name on the invoice',
   'sup.imp.ing.rename.keep': 'Keep the old name',

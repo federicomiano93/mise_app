@@ -2648,6 +2648,7 @@ export const it: Messages = {
   'sup.imp.ing.priceChange': '{from} → {to} ({change})',
   'sup.imp.ing.confirm.label': 'Questo prezzo?',
   'sup.imp.ing.confirm.hold': 'Lascia per ora',
+  'sup.imp.ing.confirm.holdNew': 'Non crearlo per ora',
   'sup.imp.ing.confirm.use': 'Usa questo prezzo',
   'sup.imp.ing.rename.label': 'Nome in fattura',
   'sup.imp.ing.rename.keep': 'Tieni il nome vecchio',

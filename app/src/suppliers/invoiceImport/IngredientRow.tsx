@@ -120,7 +120,8 @@ export function IngredientRow({
           (a question answered «Same as X» can get a reason too). */}
       {row.checkReason && (row.held || needsConfirmation(row)) ? (
         <Choice label={t('sup.imp.ing.confirm.label')} value={confirmed ? USE : HOLD} onChange={value => { onConfirm(value === USE); }}>
-          <option value={HOLD}>{t('sup.imp.ing.confirm.hold')}</option>
+          {/* On a NEW row the hold means it is not created at all: said plainly, next to a «Create» chosen above. */}
+          <option value={HOLD}>{t(row.status === 'new' ? 'sup.imp.ing.confirm.holdNew' : 'sup.imp.ing.confirm.hold')}</option>
           <option value={USE}>{t('sup.imp.ing.confirm.use')}</option>
         </Choice>
       ) : null}
