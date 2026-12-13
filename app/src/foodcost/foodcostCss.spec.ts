@@ -156,6 +156,29 @@ describe('the suggested prices sheet', () => {
     expect(declaration(rule(own, '.tag'), 'color')).toBe('var(--warn-ink)');
     expect(declaration(rule(own, '.group'), 'break-inside')).toBe('avoid');
   });
+
+  // jsdom has no layout: what keeps the Overview readable on a phone and aligned on a tablet is read from the text.
+  it('lines the header up with the rows (the same tracks, in rem — em would differ with the font size)', () => {
+    const own = withoutComments(pricesCss);
+    const wide = /@media \(min-width: 700px\) \{\s*\.head,\s*\.row \{([^}]*)\}/.exec(own)?.[1] ?? '';
+    expect(declaration(wide, 'grid-template-columns')).toMatch(/^minmax\(0, 1fr\)( \d+(\.\d+)?rem){4}$/);
+  });
+
+  it('keeps each group of chips on ONE line that scrolls inside itself under 700px, the chips not shrinking', () => {
+    const own = withoutComments(pricesCss);
+    const narrow = /@media \(max-width: 699px\) \{([\s\S]*?)\n\}/.exec(own)?.[1] ?? '';
+    expect(declaration(rule(narrow, '.chips'), 'overflow-x')).toBe('auto');
+    expect(declaration(rule(narrow, '.chips'), 'flex-wrap')).toBe('nowrap');
+    expect(declaration(rule(narrow, '.chips'), 'padding')).toBe('var(--s2)');
+    expect(declaration(rule(narrow, '.chips .chip'), 'flex')).toBe('none');
+    expect(declaration(rule(own, '.chips'), 'flex-wrap')).toBe('wrap');
+  });
+
+  it('puts the food cost on its own line under the name on a very narrow phone', () => {
+    const own = withoutComments(pricesCss);
+    const tiny = /@media \(max-width: 340px\) \{([\s\S]*?)\n\}/.exec(own)?.[1] ?? '';
+    expect(declaration(rule(tiny, '.row'), 'grid-template-columns')).toBe('minmax(0, 1fr)');
+  });
 });
 
 describe('the labour cost box', () => {

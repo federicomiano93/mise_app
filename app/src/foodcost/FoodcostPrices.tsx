@@ -63,6 +63,8 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
   const { products, productsLoaded, recipesLoaded, ingredientsLoaded, tables } = useFoodcost();
   const categories = useCardCategories();
   const title = useRef<HTMLHeadingElement>(null);
+  const catChips = useRef<HTMLDivElement>(null);
+  const statusChips = useRef<HTMLDivElement>(null);
   const ready = productsLoaded && recipesLoaded && ingredientsLoaded;
 
   const onLeaving = useCallback(() => { handBack.expect(PRICES_OPENER); }, [handBack]);
@@ -78,6 +80,16 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
     handBack.register(SHEET_TITLE, title.current);
     return () => { handBack.register(SHEET_TITLE, null); };
   }, [handBack]);
+
+  // Under 700px each group of chips is one line that scrolls sideways: a chip that is on when the page opens (a filter in the address, Back
+  // from a product) is brought into view. Only on arrival: the person sees the chip they press.
+  useEffect(() => {
+    if (!ready) return;
+    for (const box of [catChips.current, statusChips.current]) {
+      const chip = box?.querySelector<HTMLElement>('[aria-pressed="true"]:not(:first-child)');
+      if (box && chip) box.scrollLeft = Math.max(0, chip.offsetLeft - (box.clientWidth - chip.offsetWidth) / 2);
+    }
+  }, [ready]);
 
   const filter = parseFilter(search);
   const [text, setText] = useState(filter.q);
@@ -170,7 +182,7 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
             </div>
 
             {present.length > 0 ? (
-              <div role="group" aria-label={t('fc.prices.categories')} className={styles.chips}>
+              <div ref={catChips} role="group" aria-label={t('fc.prices.categories')} className={styles.chips}>
                 <button
                   type="button"
                   className={styles.chip}
@@ -193,7 +205,7 @@ export function FoodcostPrices({ onOpenProduct }: Props) {
               </div>
             ) : null}
 
-            <div role="group" aria-label={t('fc.prices.status')} className={styles.chips}>
+            <div ref={statusChips} role="group" aria-label={t('fc.prices.status')} className={styles.chips}>
               <button type="button" className={styles.chip} aria-pressed={light === null} onClick={() => { write(next({ light: null })); }}>
                 {t('fc.prices.statusAll')} <span className={styles.chipCount}>{total}</span>
               </button>
@@ -266,12 +278,20 @@ function PriceItem({ row, onOpen }: { row: PriceRow; onOpen: () => void }) {
       <button ref={opener} type="button" className={styles.row} onClick={onOpen}>
         <span className={styles.name}>
           {product.name === '' ? t('fc.untitledProduct') : product.name}
-          {/* Only beside a price: «the right price is higher than this» says nothing about a row that shows none. */}
-          {row.partial && row.price !== null ? (
+          {/* «The right price is higher than this» only beside a price; a costed row with none still says it is incomplete, in words that fit. A
+              card that cannot be costed says what is missing instead. */}
+          {row.partial && (row.price !== null || costed) ? (
             <>
               {' '}
               <span className={styles.tag}>{t('fc.prices.partial')}</span>
-              <span className={styles.srOnly}>{t('fc.suggestedPricePartial')}</span>
+              <span className={styles.srOnly}>{t(row.price !== null ? 'fc.suggestedPricePartial' : 'fc.prices.partialNoPrice')}</span>
+            </>
+          ) : null}
+          {/* The % beside it is measured against a blended target: say why. */}
+          {row.resale ? (
+            <>
+              {' '}
+              <span className={`${styles.tag} ${styles.tagNeutral}`}>{t('fc.prices.withResale')}</span>
             </>
           ) : null}
           {costed ? null : <>{' '}<span className={styles.todo}>{missing}</span></>}

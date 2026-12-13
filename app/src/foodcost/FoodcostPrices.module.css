@@ -1,4 +1,4 @@
-/* «Suggested prices»: the whole width of the section, on a phone and on the tablet. One card, the bar on top and the sheet under it;
+/* The «Overview»: the whole width of the section, on a phone and on the tablet. One card, the bar on top and the sheet under it;
    nothing in it clips (no `overflow`), so the bar sticks to the top of the scrolling area. */
 
 .prices {
@@ -57,11 +57,30 @@
   color: var(--ink-3);
 }
 
-/* The category chips: they wrap rather than scroll sideways, so none is cut off at the edge of a 296px phone. */
+/* The chips: from 700px they wrap. Under it each group is ONE line that scrolls sideways inside itself (the page never does), so two
+   groups of chips do not push every product below the fold. */
 .chips {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
+}
+
+@media (max-width: 699px) {
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    /* Room for the focus ring (3px + 2px offset), which an overflow box would clip; the negative margin keeps the chips where they were. */
+    padding: var(--s2);
+    margin: calc(-1 * var(--s2));
+    scroll-padding: var(--s2);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chips .chip {
+    flex: none;
+    white-space: nowrap;
+  }
 }
 
 .chip {
@@ -229,6 +248,12 @@
   vertical-align: middle;
 }
 
+/* «with resale»: the food cost is measured against a blended target. Neutral, not a warning. */
+.tagNeutral {
+  background: var(--sunken);
+  color: var(--ink-2);
+}
+
 /* What is still missing on a product that cannot be costed: the to-do colour, as the list's line. */
 .todo {
   display: block;
@@ -310,11 +335,23 @@
   overflow-wrap: anywhere;
 }
 
+/* A very narrow phone: the food cost has its own line under the name, so a long name is not squeezed by «31,50% / 27,84%». */
+@media (max-width: 340px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pct {
+    justify-content: flex-start;
+  }
+}
+
 /* From 700px: the same spans are the cells of one aligned grid under a header row; the labels stay for a screen reader only. */
 @media (min-width: 700px) {
   .head,
   .row {
-    grid-template-columns: minmax(0, 1fr) 8.5em 5.5em 6.5em 5.5em;
+    /* rem, not em: the header and the rows have different font sizes, and tracks in em would not line up. */
+    grid-template-columns: minmax(0, 1fr) 8.5rem 5.5rem 6.5rem 5.5rem;
     align-items: center;
     gap: var(--s3);
   }

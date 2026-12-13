@@ -187,10 +187,12 @@ describe('a card with a resale item (13 Dec 2026)', () => {
     // The jar's £3.35 is sold at its own price, so the share the 25% has to cover is smaller: 3.55 / 9.175 → 38.70% (rounded up).
     const sold = priceRow(made('j', { packaging: [{ ingredientId: 'jar', qtyPcs: 1, markup: 2.5 }], sellingPrice: 11.01 }), tables);
     expect(sold.target).toBe(38.7);
+    expect(sold.resale).toBe(true);
     expect(sold.result.status).toBe('green');
     expect(lightOf(sold)).toBe('green');
     // Not the card's own 25%: a card with no resale line keeps it.
     expect(priceRow(made('p'), tables).target).toBe(25);
+    expect(priceRow(made('p'), tables).resale).toBe(false);
   });
 
   it('leaves a card with the same lines and no markup as it was', () => {

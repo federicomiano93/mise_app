@@ -23,16 +23,19 @@ export interface PriceRow {
   readonly result: CostResult;
   // The target the food cost % is measured against (a card with a resale item has a blended one); null when there is none.
   readonly target: number | null;
+  // The card has a resale item, so `target` is the BLENDED one (measuredTarget), not the number the person set.
+  readonly resale: boolean;
 }
 
 // ⚠️ THE SAME SUM AS SuggestedPrice.tsx: the cost per unit first, then the price from the VAT rate and the food cost target.
 export function priceRow(product: Product, tables: CostTables): PriceRow {
   const result = costProduct(product, tables);
   const target = measuredTarget(product, tables, result.unitCost, result.packaging);
+  const resale = (result.packaging.resaleCost ?? 0) > 0;
   const cost = productionCost(product, tables);
-  if (cost.unitCost === null) return { product, price: null, unit: null, missing: 'cost', partial: cost.partial, result, target };
+  if (cost.unitCost === null) return { product, price: null, unit: null, missing: 'cost', partial: cost.partial, result, target, resale };
   const price = suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: effectiveTarget(product, tables), ...resaleFigures(product, tables) });
-  return { product, price, unit: cost.unit, missing: price === null ? 'target' : null, partial: cost.partial, result, target };
+  return { product, price, unit: cost.unit, missing: price === null ? 'target' : null, partial: cost.partial, result, target, resale };
 }
 
 // Every FINISHED product (a cake's card counts, a semi-finished card never does), priced.

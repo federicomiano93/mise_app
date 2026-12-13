@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
-import { editorSource } from '../testing/foodcostEditorFixtures';
-import { bareProduct, LOAD, product, renderFoodcost, split } from '../testing/renderFoodcost';
+import { editorSource, SALT } from '../testing/foodcostEditorFixtures';
+import { bareProduct, FLOUR, FLOUR_PRICES, LOAD, product, renderFoodcost, split } from '../testing/renderFoodcost';
 
 // «Overview» (13 Dec 2026; «Suggested prices» from 28 Nov 2026): every finished product with its food cost against its target, its prices
 // and its margin, grouped as the list is, filtered by search, category and status from the address, ordered worst first, and a product
@@ -137,6 +137,30 @@ describe('the rows', () => {
     const free = row(/^Free/);
     expect(free).toHaveAccessibleName(/^Free Food cost 20\.00% \/ — No target set Price £1\.20 /);
     expect(free.querySelector('[data-status]')).toHaveAttribute('data-status', 'none');
+  });
+
+  it('says «incomplete» on a costed row that is partly priced even when it has no suggested price, in words that fit', async () => {
+    await open('/food-cost/prices', source([...PRODUCTS, product('Hollow', { model: 4, foodCostTarget: null, components: [FLOUR_LINE, SALT_LINE] })]));
+    const hollow = row(/^Hollow/);
+    expect(within(hollow).getByText('incomplete')).toBeInTheDocument();
+    expect(hollow).toHaveAccessibleName(/Part of this product is not priced yet\./);
+    expect(hollow).not.toHaveAccessibleName(/right price is higher/);
+    expect(within(hollow).getByText('no VAT or target')).toBeInTheDocument();
+  });
+
+  it('says «with resale» beside a card whose % is measured against a blended target, and on no other', async () => {
+    const jar = product('Cream cake', {
+      model: 4, categoryId: 'c-dolci', sellingPrice: 11.01, packaging: [{ ingredientId: 'jar', qtyPcs: 1, markup: 2.5 }],
+    });
+    await open('/food-cost/prices', editorSource([...PRODUCTS, jar], {
+      categories: DOCS, recipes: [], recipeCategories: WORDS,
+      ingredients: [FLOUR, SALT, { id: 'jar', name: 'Jar', active: true }],
+      prices: { ...FLOUR_PRICES, jar: { priceUnit: 'pcs', pricePerUnit: 3.35 } },
+    }));
+    const cake = row(/^Cream cake/);
+    expect(within(cake).getByText('with resale')).toBeInTheDocument();
+    expect(cake).toHaveAccessibleName(/^Cream cake with resale Food cost 38\.69% \/ 38\.70% On target /);
+    expect(within(row(/^Focaccia/)).queryByText('with resale')).not.toBeInTheDocument();
   });
 
   it('has a header row of labels that a screen reader skips (the cells carry their own labels)', async () => {
@@ -324,6 +348,24 @@ describe('the status filter', () => {
     await open('/food-cost/prices?cat=pane&q=a');
     expect(allNames()).toEqual(['Ciabatta', 'Focaccia', 'Half', 'Bagel']);
     expect(light('All 4', true)).toBeInTheDocument();
+  });
+});
+
+describe('the chips on a phone', () => {
+  // jsdom has no layout: the offsets are answered by hand. A chip at 400px in a box 200px wide is centred: 400 − (200 − 80) / 2 = 340.
+  it('brings a chip that is on when the page opens into view, inside its own line', async () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockImplementation(function offsetLeft(this: HTMLElement) { return this.getAttribute('aria-pressed') === 'true' ? 400 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80);
+    await open('/food-cost/prices?cat=pane&light=green');
+    expect(within(sheet()).getByRole('group', { name: 'Categories' }).scrollLeft).toBe(340);
+    expect(within(sheet()).getByRole('group', { name: 'Status' }).scrollLeft).toBe(340);
+    vi.restoreAllMocks();
+  });
+
+  it('leaves a line that starts with «All» where it is', async () => {
+    await open();
+    expect(within(sheet()).getByRole('group', { name: 'Status' }).scrollLeft).toBe(0);
   });
 });
 
