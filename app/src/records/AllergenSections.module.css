@@ -11,6 +11,18 @@
   min-width: 0;
 }
 
+.photo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+/* «Fill from a photo»: icon and words on one flex row (the Button's own), the whole width on the narrowest phone. */
+.photoDoor {
+  padding: 0 var(--s4);
+}
+
 .fold {
   min-width: 0;
   padding: var(--s4);

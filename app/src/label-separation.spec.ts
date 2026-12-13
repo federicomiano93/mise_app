@@ -40,6 +40,7 @@ const LABEL_FILES: readonly string[] = [
   './allergenBook/bookEntry.ts', // the allergen book's one label file: each product's ingredient line, Contains / May contain, and the paper's own words in the country's language
   './recipes/LabelCard.tsx', // the label as words: the ingredients, Contains, May contain and the nutrition table
   './recipes/useIssueText.ts', // the sentences of the text check (the image label and the hand-written line): the allergen's name in the country's words
+  './records/PackPhotoSheet.tsx', // «Fill from a photo» on that card: shows the nutrient names it read, in the venue's country's words
   './records/AllergenSections.tsx', // the ingredient card's allergen rows, their group headings and the nutrient names, where an allergen is DECLARED
 ];
 

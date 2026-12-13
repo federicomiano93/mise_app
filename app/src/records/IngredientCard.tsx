@@ -36,6 +36,7 @@ import {
 import type { CardKind, ChoiceState, ItemLike, RefusedField, TypeOptions, Working } from './ingredientCardModel';
 import { AllergenSections } from './AllergenSections';
 import type { AllergenControls, NutrientBoxes } from './AllergenSections';
+import type { PackPhotoReader } from './PackPhotoSheet';
 import { allergenDirty, allergenPayload, allergenWorkingFrom, nutritionRefusal } from './allergenCardModel';
 import type { AllergenWorking, NutritionRefusal } from './allergenCardModel';
 import { KIND_WORDS } from './kindWords';
@@ -131,6 +132,9 @@ type Props = {
   money?: Money;
   // The last price-history entries of an ingredient, from the server; rejects on failure.
   readHistory?: (id: string) => Promise<readonly Readonly<Record<string, unknown>>[]>;
+  // «Fill from a photo» of a packet (step 3e-8): given by the suppliers section's own card only — never by the cards opened from
+  // Orders, Recipes or the invoice import. Drawn besides when the venue's switch is on (read live inside).
+  packPhoto?: PackPhotoReader;
 };
 
 // How long Save waits for the recipe count before it asks anyway, with the «may be used» words: the count is a server read,
@@ -162,7 +166,7 @@ type Refused = RefusedField | PriceBox | LegacyBox | 'priceWeight' | 'legacyPack
 // ⚠️ THE FOOD WORDS (the categories, the package words, the carton word) COME FROM THE VENUE'S COUNTRY, never from `t()`.
 export function IngredientCard({
   item, presetName, host, kind, kindLocked = false, preset, suppliers, categories, packs, orderUnits = [], language, titleRef, onSave, onLeave, onDelete, deleting = false, countRecipes, onMerge, mergeDoorRef, renderNewSupplier, watchRefusedSupplier,
-  mayPrice = false, country, money = FALLBACK_MONEY, readHistory,
+  mayPrice = false, country, money = FALLBACK_MONEY, readHistory, packPhoto,
 }: Props) {
   const { t, locale } = useT();
   const { location } = useSession();
@@ -1084,6 +1088,7 @@ export function IngredientCard({
             refusedNutrient={refusedNutrient}
             nutrientBoxes={nutrientBoxes}
             controls={allergenControls}
+            packPhoto={packPhoto}
           />
         ) : null}
 
