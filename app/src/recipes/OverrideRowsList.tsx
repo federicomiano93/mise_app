@@ -94,23 +94,6 @@ export function OverrideRowsList({ rows, label, onType, onRemove, onStep, onDrop
     return undefined;
   };
 
-  // ⚠️ A FOCUS ASKED FOR IS KEPT. The list hands the focus of anything that enters it to the first row (and from there to its dots): a text box
-  // focused from script (what a screen reader does) as the first focus into the list ended on the dots. What a child was given is put back
-  // a frame later, when the list has moved it somewhere else inside itself.
-  const asked = useRef<HTMLElement | null>(null);
-  const onFocusAsked = (event: FocusEvent<HTMLDivElement>) => {
-    const target = event.target as HTMLElement;
-    if (![...nodes.current.values()].includes(target)) return;
-    asked.current = target;
-    requestAnimationFrame(() => {
-      const node = asked.current;
-      asked.current = null;
-      if (node === null || !node.isConnected || document.activeElement === node) return;
-      const now = document.activeElement;
-      if (now !== null && event.currentTarget.contains(now)) node.focus();
-    });
-  };
-
   const fromGrip = useRef(false);
   const onPointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
     fromGrip.current = [...nodes.current].some(([id, node]) => id.endsWith(':grip') && node.contains(event.target as Node));
@@ -151,16 +134,33 @@ export function OverrideRowsList({ rows, label, onType, onRemove, onStep, onDrop
   };
 
   // A focus that lands on a ROW (Tab back into the list, a click, the focus restored after a drop) is handed to that row's dots.
-  const onFocusRow = (event: FocusEvent<HTMLDivElement>) => {
+  //
+  // ⚠️ UNLESS SOMETHING INSIDE A ROW ASKED FOR IT. React Aria's list answers the first focus that enters it by focusing its first row: a text box
+  // focused from script, which is what a screen reader does, ended on the dots of row 1. What was asked for is remembered for a moment (the list
+  // moves the focus in its handler and again when it redraws) and the focus goes back there. ⚠️ Never stop the event instead: the questions above
+  // the dialog listen for it on the document, and without it they give the focus back to the page and Escape goes nowhere.
+  const asked = useRef<HTMLElement | null>(null);
+  const forget = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const onFocusIn = (event: FocusEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    if (target.getAttribute('role') !== 'row') return;
+    if (target.getAttribute('role') !== 'row') {
+      if (![...nodes.current.values()].includes(target)) return;
+      asked.current = target;
+      clearTimeout(forget.current);
+      forget.current = setTimeout(() => { asked.current = null; }, 100);
+      return;
+    }
+    if (asked.current !== null && asked.current.isConnected) {
+      asked.current.focus();
+      return;
+    }
     const key = rows.find(row => String(row.key) === target.getAttribute('data-key'))?.key;
     if (key !== undefined) nodes.current.get(`${key}:grip`)?.focus();
   };
 
   return (
     <I18nProvider locale={lang}>
-      <div onKeyDownCapture={onKeyCapture} onFocusCapture={event => { onFocusAsked(event); onFocusRow(event); }} onPointerDownCapture={onPointerDownCapture} onDragStartCapture={onDragStartCapture}>
+      <div onKeyDownCapture={onKeyCapture} onFocusCapture={onFocusIn} onPointerDownCapture={onPointerDownCapture} onDragStartCapture={onDragStartCapture}>
         <GridList
           aria-label={label}
           className={styles.list}
