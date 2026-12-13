@@ -3,6 +3,7 @@ import type { CostTables, Product } from '@mise/shared/foodcost-model';
 import {
   activeCats, filterSearch, finishedPriceRows, parseFilter, priceRow, sortPriceRows, toggleCat,
 } from './pricesModel';
+import { cardFigures } from './cardFigures';
 
 // One kilo of flour at £2 in a batch of ten pieces: a piece costs £0.20.
 const TABLES = {
@@ -85,5 +86,24 @@ describe('the filter in the address', () => {
     expect(toggleCat(['a', 'b'], 'a', ['a', 'b'])).toEqual(['b']);
     expect(toggleCat(['a'], 'a', ['a', 'b'])).toEqual([]);
     expect(toggleCat(['gone'], 'a', ['a', 'b'])).toEqual(['a']);
+  });
+});
+
+describe('a card with a resale item (13 Dec 2026)', () => {
+  // A jar at £3.35 each, resold at ×2.5. The piece costs £0.20 + £3.35; the rest earns its 25%, the jar its own price.
+  const tables = {
+    ingredients: { ...(TABLES.ingredients as object), jar: { id: 'jar', name: 'Jar', priceUnit: 'pcs', pricePerUnit: 3.35 } },
+  } as unknown as CostTables;
+  const jar = made('j', { packaging: [{ ingredientId: 'jar', qtyPcs: 1, markup: 2.5 }] });
+
+  it('adds the resale price to the suggested one, in the sheet and on the recipe page', () => {
+    // net = 0.20 / 0.25 + 3.35 × 2.5 = 0.8 + 8.375 = 9.175 → gross 11.01 (VAT 20%, rounded up).
+    expect(priceRow(jar, tables)).toMatchObject({ price: 11.01, unit: 'piece', missing: null });
+    expect(cardFigures(jar, tables)).toMatchObject({ kind: 'finished', suggested: 11.01 });
+  });
+
+  it('leaves a card with the same lines and no markup as it was', () => {
+    const plain = made('p', { packaging: [{ ingredientId: 'jar', qtyPcs: 1 }] });
+    expect(priceRow(plain, tables).price).toBe(Math.ceil(((0.2 + 3.35) / 0.25) * 1.2 * 100 - 1e-9) / 100);
   });
 });

@@ -28,7 +28,7 @@ import { ProductActions } from './ProductActions';
 import { SuggestedPrice } from './SuggestedPrice';
 import { workingFrom } from './productEditorModel';
 import { ProductSummary } from './ProductSummary';
-import { ReadLabour, ReadMadeOf, ReadPackaging, ReadPrice, ReadProduct, ReadCooking } from './ReadSections';
+import { ReadLabour, ReadMadeOf, ReadPackaging, ReadPrice, ReadProduct, ReadCooking, ReadResale, hasResale } from './ReadSections';
 import { useCardCategories } from './useCardCategories';
 import { useProductExit } from './useProductExit';
 import shell from './ProductEditor.module.css';
@@ -268,6 +268,11 @@ export function ProductRead({ id, product: stored, gone, titleRef, onEdit, editW
         {semiCard ? null : (
           <CardSection title={t('fc.packaging')} help={t('fc.help.pack')}>
             <ReadPackaging product={product} working={working} tables={snap.tables} loaded={loaded} />
+          </CardSection>
+        )}
+        {semiCard || !hasResale(product) ? null : (
+          <CardSection title={t('fc.resale')} help={t('fc.help.resale')}>
+            <ReadResale product={product} working={working} tables={snap.tables} loaded={loaded} />
           </CardSection>
         )}
         <CardSection title={t('fc.labour')} help={t('fc.help.workRead')}>

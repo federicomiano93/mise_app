@@ -199,6 +199,7 @@ export function PreviewPanel({
               label={t('fc.preview.packaging')}
               value={preview.hasPackaging ? shown(preview.packagingUnitCost) : t('fc.preview.noPackaging')}
             />
+            {preview.hasResale ? <Row label={t('fc.preview.resale')} value={shown(preview.resaleUnitCost)} /> : null}
             {hasLabour ? <Row label={t('fc.preview.labour')} value={shown(preview.labourUnitCost)} /> : null}
             {extras === null || extras.netPrice === null ? null : <Row label={t('fc.preview.netPrice')} value={fcMoney(extras.netPrice, money)} />}
             {extras === null ? null : (

@@ -42,6 +42,8 @@ async function confirmSave(user: Awaited<ReturnType<typeof read>>['user']) {
 }
 
 const SECTIONS = ['Product', 'Made of', 'Baking', 'Packaging', 'Work', 'Price'];
+// The form has the Resale section after the packaging (13 Dec 2026); the read view draws it only when the card has such a line.
+const FORM_SECTIONS = ['Product', 'Made of', 'Baking', 'Packaging', 'Resale', 'Work', 'Price'];
 
 describe('which view a product opens in', () => {
   it('a product with something costed opens to READ: the summary, the sections right under it with no «Full card» frame, the pencil', async () => {
@@ -172,7 +174,7 @@ describe('the sections', () => {
     expect(screen.getByRole('button', { name: 'Cost breakdown' })).toHaveAttribute('aria-expanded', 'false');
     await user.click(pencil());
     await screen.findByRole('combobox', { name: 'Name' });
-    expect(cardTitles()).toEqual(SECTIONS);
+    expect(cardTitles()).toEqual(FORM_SECTIONS);
     expect(screen.getByRole('button', { name: 'Cost breakdown' })).toHaveAttribute('aria-expanded', 'false');
     // The form's inputs come in the order they are filled: name, how it is sold, then the price before the VAT before the target.
     const order = [nameBox(), screen.getByRole('combobox', { name: 'How it is sold' }),

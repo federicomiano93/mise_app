@@ -306,7 +306,11 @@ the only other one is `client-accounts` (managers, or the account itself — aud
 - `products/{id}` · `products/{id}/snapshots/{autoId}`. A `vatRate` of 0 is a real answer.
   `model: 2`; `components[]` may hold `{kind:'ingredient', ingredientId, qty, unit:'g'|'kg'|'pcs'}`
   beside the legacy `{recipeId, qtyKg}`; `sellingMode` adds `'pack'` with `packSize`/`packUnit`;
-  packaging `qty` is per unit sold, not per batch; `labourMinutes` (per batch) + `labourPeople`
+  packaging `qty` is per unit sold, not per batch; ⚠️ a `packaging[]` line `{ingredientId, qtyPcs, markup?}` WITH a `markup` (number, 1 to 20,
+  Mise 2 only, 13 Dec 2026) is a RESALE line (a jar bought and sold as it is), costed in the unit cost with its sale price added to the
+  suggested one; without it, ordinary packaging. The rules do not look inside the list (only `is list` and `size() <= 100`), so no rules
+  change; normalizeProduct drops a markup outside 1–20 (the key is left out, never null), and a phone still on an older version drops
+  the key from a card it saves — the jar then reads as packaging; `labourMinutes` (per batch) + `labourPeople`
   (missing = 1). Products are saved whole, so the rules refuse a write whose `model` is lower than
   the stored one — an out-of-date phone gets «could not save» instead of deleting lines. Labour is
   not frozen into snapshots. `noWeightLoss` (bool, Nov 2026, written only when `true`): a finished

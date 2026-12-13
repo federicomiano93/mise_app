@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { effectiveTarget, productionCost, suggestedGrossPrice } from '@mise/shared/foodcost-model';
+import { effectiveTarget, productionCost, resaleFigures, suggestedGrossPrice } from '@mise/shared/foodcost-model';
 import type { CostTables, Product, SaleUnit } from '@mise/shared/foodcost-model';
 import { fcMoney, fcNumber } from '@mise/shared/fc-number';
 import type { MessageKey } from '../i18n/en';
@@ -41,7 +41,7 @@ export function SuggestedPrice({ product, tables, sellingPrice, onUse }: Props) 
   const target = effectiveTarget(product, tables);
   const price = cost.unitCost === null
     ? null
-    : suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: target });
+    : suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: target, ...resaleFigures(product, tables) });
   const inUse = price !== null && sellingPrice !== null && Math.abs(sellingPrice - price) < 0.005;
   return (
     // Focusable (not in the tab order) and live: the button below goes away the moment it is used,

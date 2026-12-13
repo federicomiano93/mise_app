@@ -1,7 +1,7 @@
 // pricesModel.ts — the «Suggested prices» sheet, the pure half: which products it lists, the price each one gets, the order, and the
 // filters that live in the address (`/food-cost/prices?cat=<group>&cat=<group>&q=<text>`). Plain data in, plain data out.
 
-import { effectiveTarget, nameMatches, productionCost, suggestedGrossPrice } from '@mise/shared/foodcost-model';
+import { effectiveTarget, nameMatches, productionCost, resaleFigures, suggestedGrossPrice } from '@mise/shared/foodcost-model';
 import type { CostTables, Product, SaleUnit } from '@mise/shared/foodcost-model';
 import { kindOf } from './categoriesModel';
 
@@ -21,7 +21,7 @@ export interface PriceRow {
 export function priceRow(product: Product, tables: CostTables): PriceRow {
   const cost = productionCost(product, tables);
   if (cost.unitCost === null) return { product, price: null, unit: null, missing: 'cost', partial: cost.partial };
-  const price = suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: effectiveTarget(product, tables) });
+  const price = suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: effectiveTarget(product, tables), ...resaleFigures(product, tables) });
   return { product, price, unit: cost.unit, missing: price === null ? 'target' : null, partial: cost.partial };
 }
 

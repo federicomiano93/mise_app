@@ -5,10 +5,11 @@ import { KILO_LINE_UNITS } from '@mise/shared/line-quantity';
 import type { KiloLineUnit } from '@mise/shared/line-quantity';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n/useT';
+import { NumberBox } from './NumberBox';
 import type { LineName, SemiLineView } from './lineNotes';
 import styles from './LineRow.module.css';
 
-export type LineKind = 'recipe' | 'ingredient' | 'packaging' | 'semi';
+export type LineKind = 'recipe' | 'ingredient' | 'packaging' | 'semi' | 'resale';
 
 type Props = {
   // The line's own id: what keeps this row standing while its quantity is typed.
@@ -35,6 +36,12 @@ type Props = {
   onUnit: (unit: LineUnit) => void;
   onRecipeUnit: (unit: KiloLineUnit) => void;
   onRemove: () => void;
+  // A resale line only (13 Dec 2026): the text of its «Markup ×» box, whether Save refused it, where its box is registered (so Save can
+  // jump to it) and what typing in it does.
+  markup?: string;
+  markupInvalid?: boolean;
+  registerMarkup?: (key: string, node: HTMLInputElement | null) => void;
+  onMarkup?: (text: string) => void;
 };
 
 const QTY_LABEL = {
@@ -42,6 +49,7 @@ const QTY_LABEL = {
   ingredient: 'fc.aria.quantity',
   packaging: 'fc.aria.pieces',
   semi: 'fc.aria.quantity',
+  resale: 'fc.aria.pieces',
 } as const satisfies Record<LineKind, MessageKey>;
 
 const REMOVE_LABEL = {
@@ -49,6 +57,7 @@ const REMOVE_LABEL = {
   ingredient: 'fc.removeIngredient',
   packaging: 'fc.removePackagingItem',
   semi: 'fc.removeSemi',
+  resale: 'fc.removeResale',
 } as const satisfies Record<LineKind, MessageKey>;
 
 // One line of «Made of» or of the packaging: its name (a button that opens the chooser again, to
@@ -56,9 +65,14 @@ const REMOVE_LABEL = {
 //
 // ⚠️ A QUANTITY TYPED IN IT NEVER REBUILDS THE ROW: the row is keyed by its own id, so the box under
 // the finger is the same box after every digit.
-export function LineRow({ rowKey, kind, name, supplier = '', cost, note, semi, qty, unit, units, registerQty, onPick, onQty, onUnit, onRecipeUnit, onRemove }: Props) {
+export function LineRow({
+  rowKey, kind, name, supplier = '', cost, note, semi, qty, unit, units, registerQty, onPick, onQty, onUnit, onRecipeUnit, onRemove,
+  markup = '', markupInvalid = false, registerMarkup, onMarkup,
+}: Props) {
   const { t } = useT();
   const supplierId = useId();
+  const markupId = useId();
+  const markupErrorId = useId();
   // POST-SWITCH (step 4 of the Food cost plan, 11 Nov 2026): only an ingredient line names its supplier. The kind is checked here
   // too, so a caller handing a name to a recipe or packaging line still draws none.
   const supplierShown = kind === 'ingredient' && supplier !== '' ? supplier : '';
@@ -143,6 +157,24 @@ export function LineRow({ rowKey, kind, name, supplier = '', cost, note, semi, q
       </div>
       {kind === 'semi' ? (semi === undefined || semi.note === '' ? null : <p className={styles.note}>{semi.note}</p>)
         : note === '' ? null : <p className={styles.note}>{note}</p>}
+      {/* A resale line says what it sells for: its cost times this. Required, so Save stops here when it is empty or out of range. */}
+      {kind === 'resale' ? (
+        <div className={styles.markup}>
+          <label htmlFor={markupId} className={styles.markupLabel}>{t('fc.markup')}</label>
+          <div className={styles.markupBox}>
+            <NumberBox
+              id={markupId}
+              value={markup}
+              placeholder={t('fc.markupPlaceholder')}
+              invalid={markupInvalid}
+              describedBy={markupInvalid ? markupErrorId : undefined}
+              inputRef={node => { registerMarkup?.(rowKey, node); }}
+              onChange={text => { onMarkup?.(text); }}
+            />
+          </div>
+          {markupInvalid ? <p id={markupErrorId} className={styles.markupError}>{t('fc.checkMarkup')}</p> : null}
+        </div>
+      ) : null}
     </li>
   );
 }

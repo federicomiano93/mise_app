@@ -3,7 +3,8 @@ import { PRODUCT_MODEL, normalizeProduct } from '@mise/shared/foodcost-model';
 import type { Product } from '@mise/shared/foodcost-model';
 import { draftFromRecipe } from '@mise/shared/foodcost-model';
 import {
-  clearNumber, emptyWorking, firstBadWeight, followsTotal, isShown, marginPointFor, rawBoxText, readNumber, readQty, recipeLineKg, recipeLossHint,
+  clearNumber, emptyWorking, firstBadMarkup, firstBadWeight, followsTotal, isResaleLine, isShown, marginPointFor, markupAllowed, rawBoxText, readMarkup,
+  readNumber, readQty, recipeLineKg, recipeLossHint,
   recipeWeighing, settleRaw, toProduct, vatRateOf, waitsForTables, weightText, workingFrom, workingFromDraft,
 } from './productEditorModel';
 
@@ -323,5 +324,43 @@ describe('the margin point of a card that changes kind', () => {
 
   it('a semi-finished card saved as it is takes none', () => {
     expect(marginPointFor(semi, semi, tables, NOW)).toBeNull();
+  });
+});
+
+describe('resale lines in the working copy (13 Dec 2026)', () => {
+  const stored = normalizeProduct({
+    id: 'p1', name: 'Panettone', sellingMode: 'piece', piecesPerBatch: 1, sellingPrice: 49, vatRate: 10, foodCostTarget: 25,
+    components: [{ kind: 'ingredient', ingredientId: 'i1', qty: 1000, unit: 'g' }],
+    packaging: [{ ingredientId: 'box', qtyPcs: 1 }, { ingredientId: 'jar', qtyPcs: 1, markup: 2.5 }],
+  }) as Product;
+
+  it('opens a resale line with its markup as text, and a packaging line with none', () => {
+    const working = workingFrom(stored, 'GB');
+    expect(working.packaging.map(line => line.markup)).toEqual([undefined, '2.5']);
+    expect(working.packaging.map(isResaleLine)).toEqual([false, true]);
+  });
+
+  it('round-trips: opening and saving nothing writes the same lines, the markup a number', () => {
+    expect(toProduct(workingFrom(stored, 'GB'), 'p1').packaging).toEqual([
+      { ingredientId: 'box', qtyPcs: 1 }, { ingredientId: 'jar', qtyPcs: 1, markup: 2.5 },
+    ]);
+    expect('markup' in (toProduct(workingFrom(stored, 'GB'), 'p1').packaging[0] as object)).toBe(false);
+  });
+
+  it('reads a comma as a point, and an empty or out-of-range box as no markup the save would accept', () => {
+    expect(readMarkup('2,5')).toBe(2.5);
+    expect(readMarkup('')).toBeNaN();
+    expect(readMarkup('x')).toBeNaN();
+    for (const [text, ok] of [['1', true], ['20', true], ['0.99', false], ['20.1', false], ['', false], ['abc', false]] as const) {
+      expect(markupAllowed(readMarkup(text)), text).toBe(ok);
+    }
+  });
+
+  it('names the first resale line whose markup is empty or out of range; a semi-finished card has none to name', () => {
+    const working = workingFrom(stored, 'GB');
+    expect(firstBadMarkup(working)).toBeNull();
+    const emptied = { ...working, packaging: working.packaging.map(line => (line.markup === undefined ? line : { ...line, markup: '' })) };
+    expect(firstBadMarkup(emptied)).toBe(working.packaging[1]?.key);
+    expect(firstBadMarkup({ ...emptied, kind: 'semi' })).toBeNull();
   });
 });

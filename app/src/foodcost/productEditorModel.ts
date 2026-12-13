@@ -1,5 +1,6 @@
 import {
-  PRODUCT_MODEL, costProduct, isLegacyProduct, normalizeProduct, productSnapshot, snapshotWorthTaking, vatSelection, weighingAllowed,
+  PRODUCT_MODEL, RESALE_MARKUP_MAX, RESALE_MARKUP_MIN, costProduct, isLegacyProduct, normalizeProduct, productSnapshot, snapshotWorthTaking,
+  vatSelection, weighingAllowed,
 } from '@mise/shared/foodcost-model';
 import type {
   CostTables, LineUnit, PackUnit, Product, ProductComponent, ProductDraft, ProductKind, SellingMode,
@@ -40,10 +41,31 @@ export function hasRecipeLine(working: { components: readonly WorkingComponent[]
 // The unit every recipe line opens on.
 export const RECIPE_LINE_OPENS_IN: KiloLineUnit = 'g';
 
+// ⚠️ A RESALE LINE IS A PACKAGING LINE WITH A `markup` TEXT (13 Dec 2026), in the same list, as it is in the saved document: the key's
+// presence is what tells them apart, and an EMPTY markup box is '' (a resale line the person has not finished), never absent.
 export interface WorkingPackaging {
   key: string;
   ingredientId: string;
   qty: string;
+  markup?: string;
+}
+
+export const isResaleLine = (line: { markup?: string | number | undefined }): boolean => line.markup !== undefined;
+
+// A «Markup ×» box → its number: NaN for an empty box or something that is not a number (Save refuses those), never null.
+export function readMarkup(text: string): number {
+  return readNumber(text) ?? Number.NaN;
+}
+
+// The markup the database-side normaliser keeps: 1 to 20.
+export const markupAllowed = (value: number): boolean => Number.isFinite(value) && value >= RESALE_MARKUP_MIN && value <= RESALE_MARKUP_MAX;
+
+// The key of the first resale line whose markup is empty or out of range, or null. A card switched to semi-finished has no resale
+// section, so none of its lines can stop its Save.
+export function firstBadMarkup(working: Working): string | null {
+  if (working.kind === 'semi') return null;
+  const bad = working.packaging.find(line => line.markup !== undefined && !markupAllowed(readMarkup(line.markup)));
+  return bad ? bad.key : null;
 }
 
 export interface Working {
@@ -151,7 +173,10 @@ export function workingFrom(product: Product, country: unknown): Working {
       if (line.kind === 'semi') return { key: newLineKey(), kind: 'semi', productId: line.productId, qty: qtyText(line.qtyKg) };
       return openRecipeLine(line.recipeId, line.qtyKg);
     }),
-    packaging: product.packaging.map(line => ({ key: newLineKey(), ingredientId: line.ingredientId, qty: qtyText(line.qtyPcs) })),
+    packaging: product.packaging.map(line => ({
+      key: newLineKey(), ingredientId: line.ingredientId, qty: qtyText(line.qtyPcs),
+      ...(line.markup === undefined ? {} : { markup: String(line.markup) }),
+    })),
     sellingMode: product.sellingMode ?? '',
     piecesPerBatch: text(product.piecesPerBatch),
     packSize: text(product.packSize),
@@ -306,7 +331,10 @@ export function toProduct(working: Working, id: string, name: string = working.n
     id,
     name,
     components,
-    packaging: working.packaging.map(line => ({ ingredientId: line.ingredientId, qtyPcs: readQty(line.qty) })),
+    packaging: working.packaging.map(line => ({
+      ingredientId: line.ingredientId, qtyPcs: readQty(line.qty),
+      ...(line.markup === undefined ? {} : { markup: readMarkup(line.markup) }),
+    })),
     sellingMode: working.sellingMode === '' ? null : working.sellingMode,
     piecesPerBatch: readNumber(working.piecesPerBatch),
     packSize: readNumber(working.packSize),
