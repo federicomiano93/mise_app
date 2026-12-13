@@ -143,6 +143,11 @@ export function packPromptText() {
     '  If the table has no such column, set nutritionPer to "other".',
     '- Give kj, kcal, fat, saturates, carbs, sugars, protein and salt as plain',
     '  numbers, in grams (kJ and kcal for energy), with a dot as the decimal mark.',
+    '- A printed comma is a decimal mark ("0,5" is 0.5). Energy is a whole number:',
+    '  "1.550 kJ" is 1550, never 1.55.',
+    '- If only sodium is printed and not salt, salt is null. Never convert it.',
+    '- Read the "as sold" column. If the pack prints only an "as prepared"',
+    '  column, set nutritionPer to "other".',
     '- A value that is not printed is null. Do NOT work it out from another value:',
     '  never compute kJ from kcal or the other way round, never add values up.',
     '- A trace written like "<0,1" is null. Give 0 only when the pack prints 0.',
@@ -198,7 +203,8 @@ export function nutritionFromToolInput(input) {
     values[key] = ok ? v : null;
     if (ok) any = true;
   }
-  return any ? { per, values } : null;
+  // ⚠️ A table that is «other» is kept even with every value null, so the app can say «not per 100 g».
+  return any || per === 'other' ? { per, values } : null;
 }
 
 // ── The whole sequence ───────────────────────────────────────────────────────
@@ -274,8 +280,10 @@ export async function readPackText({ uid, locationId, images, store, ask, now })
   const { text, notes } = textFromToolInput(result.input);
   const nutrition = nutritionFromToolInput(result.input);
   if (!text && !nutrition) return { ok: false, reason: 'nothing-readable', usage: usageOf(message) };
-  // ⚠️ `text` IS '' AND NOT null WHEN ONLY THE TABLE WAS READ: the rollback copy
-  // (js/orders/photo-capture.js) takes `ok: true` and writes `answer.text` into its box,
-  // and a null or a missing one must never reach it.
+  // ⚠️ `text` IS '' AND NOT null OR MISSING WHEN ONLY THE TABLE WAS READ: the rollback
+  // copy (js/orders/photo-capture.js, js/ingredient-record-form.js) takes `ok: true` and
+  // reads `answer.text`; an empty text makes it return silently, the box untouched and
+  // nothing said — so a table-only read is, for that client, a read that did nothing
+  // (and was paid for). Accepted: it is the rollback copy.
   return { ok: true, text: text || '', notes, nutrition, remaining: person.remaining, usage: usageOf(message) };
 }

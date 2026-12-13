@@ -55,8 +55,24 @@ export type NutritionPer = 'g' | 'ml' | 'other';
 
 export interface PackNutrition {
   readonly per: NutritionPer;
+  // The figures do not add up (`nutritionDoubts`): the table is offered UNTICKED, with one warning. The numbers are never corrected.
+  readonly doubtful: boolean;
   // null = not printed / not read. 0 is a real value.
   readonly values: Readonly<Record<NutrientKey, number | null>>;
+}
+
+// ⚠️ A PLAUSIBILITY CHECK, NEVER A CORRECTION: a misread figure looks exactly like a right one, so what cannot be true says so and
+// the person checks the packet. Energy: kJ ≈ 4.18 × kcal (outside 3.8–4.6 when both are over 20); the saturates are part of the
+// fat and the sugars part of the carbohydrate (0.1 g of rounding allowed); the four weights cannot pass 100 g by more than 5.
+export function nutritionDoubts(values: Readonly<Record<NutrientKey, number | null>>): boolean {
+  const { kj, kcal, fat, saturates, carbs, sugars, protein, salt } = values;
+  if (kj !== null && kcal !== null && kj > 20 && kcal > 20) {
+    const ratio = kj / kcal;
+    if (ratio < 3.8 || ratio > 4.6) return true;
+  }
+  if (fat !== null && saturates !== null && saturates > fat + 0.1) return true;
+  if (carbs !== null && sugars !== null && sugars > carbs + 0.1) return true;
+  return (fat ?? 0) + (carbs ?? 0) + (protein ?? 0) + (salt ?? 0) > 105;
 }
 
 export interface PackReading {
@@ -88,9 +104,9 @@ export function readPackAnswer(answer: unknown): PackAnswer {
     const raw = n as { per?: unknown; values?: unknown };
     // ⚠️ normalizeNutrition is the app's own sanity: a figure that is not a number, or is negative, becomes null; 0 stays 0.
     const values = normalizeNutrition(raw.values);
-    if (NUTRIENT_KEYS.some(key => values[key] !== null)) {
-      nutrition = { per: raw.per === '100g' ? 'g' : raw.per === '100ml' ? 'ml' : 'other', values };
-    }
+    const per: NutritionPer = raw.per === '100g' ? 'g' : raw.per === '100ml' ? 'ml' : 'other';
+    // A table that is «other» is kept even with nothing read, so the card can say «not per 100 g».
+    if (per === 'other' || NUTRIENT_KEYS.some(key => values[key] !== null)) nutrition = { per, values, doubtful: nutritionDoubts(values) };
   }
   if (text === '' && nutrition === null) return { kind: 'nothing', key: packAnswerKey('nothing-readable') };
   return { kind: 'read', reading: { text, truncated, nutrition } };

@@ -123,7 +123,7 @@ describe('the venue’s switch in Settings', () => {
     const { user, pack, sw, store } = await openSettings();
     await user.click(sw());
     const dialog = await screen.findByRole('alertdialog', { name: 'Switch it on?' });
-    expect(within(dialog).getByText(/Each photo costs a few pence of the reading service — about 200 packets/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Each photo costs a few pence of the reading service\. You can switch it off whenever you like/)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(pack.setPackPhoto).not.toHaveBeenCalled();
     expect(store.refreshLocation).not.toHaveBeenCalled();
@@ -237,12 +237,13 @@ describe('the sheet', () => {
     await view.user.upload(sheet.getByLabelText('Take a photo'), file('a.jpg'));
     await view.user.upload(sheet.getByLabelText('From gallery'), [file('b.jpg'), file('c.jpg')]);
     await waitFor(() => { expect(sheet.getAllByRole('img')).toHaveLength(3); });
-    expect(sheet.getAllByRole('button', { name: 'Remove this photo' })).toHaveLength(3);
+    expect(sheet.getByRole('img', { name: 'Photo 3' })).toBeInTheDocument();
+    expect(sheet.getAllByRole('button', { name: /^Remove photo \d$/ })).toHaveLength(3);
     await view.user.upload(sheet.getByLabelText('From gallery'), [file('d.jpg'), file('e.jpg'), file('f.jpg')]);
     await waitFor(() => { expect(sheet.getAllByRole('img')).toHaveLength(5); });
     expect(sheet.getByText('Up to 5 photos at a time.')).toBeInTheDocument();
     expect(sheet.getByLabelText('Take a photo')).toBeDisabled();
-    await view.user.click(sheet.getAllByRole('button', { name: 'Remove this photo' })[0]!);
+    await view.user.click(sheet.getAllByRole('button', { name: /^Remove photo \d$/ })[0]!);
     expect(sheet.getAllByRole('img')).toHaveLength(4);
     expect(sheet.getByLabelText('Take a photo')).toBeEnabled();
   });
@@ -336,7 +337,7 @@ describe('what was read, and what «Use on the card» writes', () => {
     // The proposal ran AT ONCE (no 450 ms wait): milk is ticked, the check is not.
     expect(region.getByRole('checkbox', { name: 'Milk has', hidden: true })).toBeChecked();
     expect(region.getByRole('checkbox', { name: 'I have checked the supplier’s specification', hidden: true })).not.toBeChecked();
-    expect(region.getByText('Filled in from the photo. Check it, then Save.').closest('[role="status"]')).not.toBeNull();
+    expect((await region.findByText('Filled in from the photo. Check it, then Save.')).closest('[role="status"]')).not.toBeNull();
     // Nothing is saved until the card's Save, and when it is, no stamp goes with it.
     expect(view.source.writes.some(write => write.op === 'ingredient-save')).toBe(false);
     await view.user.click(region.getByRole('button', { name: 'Save' }));
@@ -348,21 +349,59 @@ describe('what was read, and what «Use on the card» writes', () => {
     expect(write.data).toMatchObject({ packIngredients: 'Farina di GRANO tenero, latte, sale.', nutrition: { kcal: 360, sugars: 0 } });
   });
 
-  it('a figure not read leaves its box as it was; 0 is a real value', async () => {
+  it('⚠️ the table REPLACES the whole table: a figure not read EMPTIES its box, 0 is a real value, and the head says how many are empty', async () => {
     const view = await open('/suppliers/ingredient/i-plain');
     await view.user.click(view.region.getByRole('button', { name: /^Nutrition/ }));
     await view.user.type(view.region.getByRole('textbox', { name: 'Protein (g)' }), '7');
     const sheet = await openSheet(view);
     await takeAndRead(view, sheet);
     await waitFor(() => { expect(view.pack.calls).toHaveLength(1); });
-    await answer(view.pack.calls[0], { ok: true, text: '', notes: {}, nutrition: { per: '100g', values: { ...FULL, protein: null, fat: 0 } } });
+    await answer(view.pack.calls[0], { ok: true, text: '', notes: {}, nutrition: { per: '100g', values: { ...FULL, protein: null, fat: 0, saturates: 0 } } });
     await sheet.findByRole('checkbox', { name: 'Nutrition per 100 g' });
     // The card already holds a figure (the 7): that half opens unticked, and the person chooses to use it anyway.
     await view.user.click(sheet.getByRole('checkbox', { name: 'Nutrition per 100 g' }));
     await view.user.click(sheet.getByRole('button', { name: 'Use on the card' }));
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: FILL.en })).not.toBeInTheDocument(); });
-    expect(nutBox(view.region, 'Protein (g)')).toHaveValue('7');
+    expect(nutBox(view.region, 'Protein (g)')).toHaveValue('');
     expect(nutBox(view.region, 'Fat (g)')).toHaveValue('0');
+    expect(view.region.getByRole('button', { name: /^Nutrition/ })).toHaveAccessibleName('Nutrition 1 of 8 empty');
+  });
+
+  it('⚠️ a list that only asks questions still drops a stored check, opens the fold, and Save stores no stamp', async () => {
+    const view = await open('/suppliers/ingredient/i-verified');
+    expect(view.region.getByRole('checkbox', { name: 'I have checked the supplier’s specification', hidden: true })).toBeChecked();
+    const sheet = await openSheet(view);
+    await takeAndRead(view, sheet);
+    await waitFor(() => { expect(view.pack.calls).toHaveLength(1); });
+    await answer(view.pack.calls[0], { ok: true, text: 'Zucchero, lecitina, aromi naturali, frutta a guscio.', notes: {}, nutrition: null });
+    await view.user.click(await sheet.findByRole('button', { name: 'Use on the card' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: FILL.en })).not.toBeInTheDocument(); });
+    // The fold is open: the questions are seen.
+    expect(view.region.getByRole('button', { name: /^Ingredient list/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(pack(view.region)).toBeVisible();
+    expect(view.region.getByRole('checkbox', { name: 'I have checked the supplier’s specification', hidden: true })).not.toBeChecked();
+    await view.user.click(view.region.getByRole('button', { name: 'Save' }));
+    await view.user.click(within(await screen.findByRole('alertdialog', { name: 'Save ingredient?' })).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(view.source.writes.some(write => write.op === 'ingredient-save')).toBe(true); });
+    const write = view.source.writes.find(one => one.op === 'ingredient-save');
+    if (write?.op !== 'ingredient-save') throw new Error('nothing was saved');
+    expect(write.data.allergensCheckedAt ?? '').toBe('');
+  });
+
+  it('⚠️ a word the pack names that somebody had unticked is NAMED on the card, not lost in silence', async () => {
+    const view = await open('/suppliers/ingredient/i-plain');
+    await view.user.click(view.region.getByRole('button', { name: /^Allergens/ }));
+    // A person ticks Milk and unticks it again: the box is theirs for good.
+    await view.user.click(view.region.getByRole('checkbox', { name: 'Milk has' }));
+    await view.user.click(view.region.getByRole('checkbox', { name: 'Milk has' }));
+    const sheet = await openSheet(view);
+    await takeAndRead(view, sheet);
+    await waitFor(() => { expect(view.pack.calls).toHaveLength(1); });
+    await answer(view.pack.calls[0], { ok: true, text: 'Latte intero, farina', notes: {}, nutrition: null });
+    await view.user.click(await sheet.findByRole('button', { name: 'Use on the card' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: FILL.en })).not.toBeInTheDocument(); });
+    expect(view.region.getByRole('checkbox', { name: 'Milk has' })).not.toBeChecked();
+    expect(view.region.getByText('The pack also names: Milk')).toBeInTheDocument();
   });
 
   it('⚠️ replacing the pack text drops a stored check exactly as typing a different text does', async () => {
@@ -464,6 +503,97 @@ describe('what was read, and what «Use on the card» writes', () => {
   });
 });
 
+describe('what the sheet says about the table', () => {
+  async function readWith(nutrition: unknown, text = '', options: Options = {}) {
+    const view = await open('/suppliers/ingredient/i-plain', options);
+    const lang = options.lang ?? 'en';
+    const sheet = await openSheet(view, lang);
+    await takeAndRead(view, sheet, lang);
+    await waitFor(() => { expect(view.pack.calls).toHaveLength(1); });
+    await answer(view.pack.calls[0], { ok: true, text, notes: {}, nutrition });
+    return { view, sheet };
+  }
+
+  it('per 100 ml says the card is per 100 g', async () => {
+    const { sheet } = await readWith({ per: '100ml', values: FULL });
+    expect(await sheet.findByText('The card is per 100 g: the values may change.')).toBeInTheDocument();
+  });
+
+  it('⚠️ a table that does not add up opens UNTICKED with one warning, and no number is corrected', async () => {
+    const { sheet } = await readWith({ per: '100g', values: { ...FULL, kj: 360, kcal: 1500 } });
+    expect(await sheet.findByRole('checkbox', { name: 'Nutrition per 100 g' })).not.toBeChecked();
+    expect(sheet.getByText('These values do not add up: check them on the packet.')).toBeInTheDocument();
+    expect(sheet.getByText('Energy (kJ)').parentElement).toHaveTextContent('360');
+  });
+
+  it('a table that is «not per 100 g» with nothing read still says so', async () => {
+    const { sheet } = await readWith({ per: 'other', values: {} });
+    expect(await sheet.findByText('The table is not per 100 g or 100 ml, so it is not offered.')).toBeInTheDocument();
+    expect(sheet.getByRole('button', { name: 'Use on the card' })).toBeDisabled();
+  });
+
+  it('⚠️ the figures are written in the venue’s number layout (30,9 in Italy)', async () => {
+    const { sheet } = await readWith({ per: '100g', values: { ...FULL, fat: 30.9, saturates: 5.5 } }, '', { location: IT_ON, lang: 'it' });
+    expect((await sheet.findByText('Grassi (g)')).parentElement).toHaveTextContent('30,9');
+  });
+});
+
+describe('the focus and the scrim', () => {
+  const scrim = () => document.querySelector('[class*="overlay"]') as HTMLElement;
+
+  it('after a failed read the focus is back on «Read»; after an empty answer too', async () => {
+    const view = await open('/suppliers/ingredient/i-plain');
+    const sheet = await openSheet(view);
+    await takeAndRead(view, sheet);
+    await waitFor(() => { expect(view.pack.calls).toHaveLength(1); });
+    await act(async () => { view.pack.calls[0]?.reject(Object.assign(new Error('x'), { code: 'functions/internal' })); });
+    await waitFor(() => { expect(sheet.getByRole('button', { name: 'Read' })).toHaveFocus(); });
+    await view.user.click(sheet.getByRole('button', { name: 'Read' }));
+    await waitFor(() => { expect(view.pack.calls).toHaveLength(2); });
+    await answer(view.pack.calls[1], { ok: false, reason: 'nothing-readable' });
+    await waitFor(() => { expect(sheet.getByRole('button', { name: 'Read' })).toHaveFocus(); });
+  });
+
+  it('removing a photo sends the focus to the next one’s remove button, else to the gallery picker', async () => {
+    const view = await open('/suppliers/ingredient/i-plain');
+    const sheet = await openSheet(view);
+    await view.user.upload(sheet.getByLabelText('From gallery'), [file('a.jpg'), file('b.jpg')]);
+    await waitFor(() => { expect(sheet.getAllByRole('img')).toHaveLength(2); });
+    await view.user.click(sheet.getByRole('button', { name: 'Remove photo 1' }));
+    await waitFor(() => { expect(sheet.getByRole('button', { name: 'Remove photo 1' })).toHaveFocus(); });
+    await view.user.click(sheet.getByRole('button', { name: 'Remove photo 1' }));
+    await waitFor(() => { expect(sheet.getByLabelText('From gallery')).toHaveFocus(); });
+  });
+
+  it('⚠️ a tap on the scrim closes an idle sheet, but not while reading nor over an unused answer; the × always does', async () => {
+    const view = await open('/suppliers/ingredient/i-plain');
+    let sheet = await openSheet(view);
+    await view.user.click(scrim());
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: FILL.en })).not.toBeInTheDocument(); });
+    sheet = await openSheet(view);
+    await takeAndRead(view, sheet);
+    await waitFor(() => { expect(view.pack.calls).toHaveLength(1); });
+    await view.user.click(scrim());
+    expect(screen.getByRole('dialog', { name: FILL.en })).toBeInTheDocument();
+    await answer(view.pack.calls[0], BOTH);
+    await sheet.findByRole('button', { name: 'Use on the card' });
+    await view.user.click(scrim());
+    expect(screen.getByRole('dialog', { name: FILL.en })).toBeInTheDocument();
+    await view.user.click(sheet.getByRole('button', { name: 'Close' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: FILL.en })).not.toBeInTheDocument(); });
+  });
+
+  it('a switch thrown off closes the sheet, and it does not come back when the switch does', async () => {
+    const view = await open('/suppliers/ingredient/i-plain');
+    await openSheet(view);
+    act(() => { view.store.set({ location: { country: 'GB', packPhoto: false } }); });
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: FILL.en })).not.toBeInTheDocument(); });
+    act(() => { view.store.set({ location: GB_ON }); });
+    await waitFor(() => { expect(doorOf(view.region)).toBeInTheDocument(); });
+    expect(screen.queryByRole('dialog', { name: FILL.en })).not.toBeInTheDocument();
+  });
+});
+
 describe('leaving mid-read', () => {
   it('closing asks nothing and loses nothing; the busy mark stays until the call ends; a late answer does nothing', async () => {
     const view = await open('/suppliers/ingredient/i-plain');
@@ -502,6 +632,7 @@ describe('one full flow, in Italian', () => {
     expect(region.getByRole('textbox', { name: 'Grassi (g)', hidden: true })).toHaveValue('1,2');
     expect(region.getByRole('checkbox', { name: `Latte ${italian['sup.alg.has']}`, hidden: true })).toBeChecked();
     expect(region.getByRole('checkbox', { name: italian['sup.alg.iHaveChecked'], hidden: true })).not.toBeChecked();
-    expect(region.getByText(italian['sup.pack.used'])).toBeInTheDocument();
+    expect(await region.findByText(italian['sup.pack.used'])).toBeInTheDocument();
+    expect(await region.findByText(italian['sup.pack.used'])).toBeInTheDocument();
   });
 });

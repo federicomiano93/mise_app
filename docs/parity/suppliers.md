@@ -1584,12 +1584,27 @@ Fill an ingredient's pack list, allergens and nutrition from a photo of the pack
   with «The card already has one» when the card holds something (no «Replace?» question: the person chooses). Per 100 ml: heading says so, never
   ticked by itself. `other`: not offered, one line says why. A half the venue hides (allergens/nutrition off) is not offered; both off: no button.
 - **«Use on the card»** puts the text in the pack box and runs the same `propose()` typing ends in at once (pre-ticks boxes; a stored check lapses
-  exactly as for typing), and writes each figure read into its box in the venue's number layout (a figure not read leaves its box). ⚠️ It never
+  exactly as for typing), and writes the figures into their boxes in the venue's number layout (a figure not read empties its box: see below). ⚠️ It never
   ticks «I have checked» and never touches the stamp (`packPhotoKeys.spec.ts` reads the code). Truncated at 4000 is said in the sheet.
 - **Where the button is:** the section's own ingredient card only (`IngredientCardScreen`), above the folds, never from Orders, Recipes or the
   import. Drawn when `locations/{lid}.packPhoto === true` (read live), the card is food, and allergens or nutrition is on.
 - **The switch** (C118): third row of Settings › ingredient card, `canManageVenue` only; asks with the cost on the way ON, never on the way OFF; the
   venue is read again in every case (a call the phone gave up on may still have changed it).
 - Phrases: `shared/src/pack-photo-model.ts` (19 codes, `sup.pack.err.*`); only «offline» mentions the connection.
+- **After the first review (13 Dec 2026):**
+  - ⚠️ A photographed text that DIFFERS from the card's always drops «I have checked» and voids the stamp (`lapseForPhotoText`), whether or not a box
+    moved (a list that only asks questions moved none); the pack fold opens so the questions are seen. A word the pack names that a person had
+    unticked (reconcileTicks leaves it) is named on the card: «The pack also names: Milk» (`namedButNotTicked`, food words by country).
+  - ⚠️ Choosing the table REPLACES the whole table: a figure not read EMPTIES its box; the nutrition head says how many are empty.
+  - Prompt: only sodium printed → salt null; a printed comma is a decimal mark, «1.550 kJ» is 1550; «as sold» column only, a pack with only «as prepared» → `other`.
+    `{per:'other'}` is kept even with nothing read (server and `readPackAnswer`), so «not per 100 g» can be said.
+  - `nutritionDoubts` (shared): kJ/kcal ratio outside 3.8–4.6 (both over 20), saturates over fat, sugars over carbohydrate (0.1 g), fat+carbs+protein+salt over 105
+    → the table opens UNTICKED with «These values do not add up». Numbers are never corrected. Per 100 ml adds «The card is per 100 g: the values may change.»
+  - Focus: back on «Read» after a failed or empty read; after a removal to the next remove button, else the gallery picker. A tap on the scrim (and Escape) closes
+    only an idle sheet, not while reading nor over an unused answer; the × always does. Figures in the sheet use the venue's number layout; thumbnails are «Photo n»;
+    the «Filled in» line is set 300 ms after the sheet closes (announced); the sheet closes when the switch goes off; `session/busy.ts` names the sheet.
+  - Cost sentence: «a few pence» / «pochi centesimi». ⚠️ No figure could be supported from the repo (no price note exists for the readers) and the model's price is not
+    written anywhere in it, so «about a cent» and «200 packets» were dropped.
+  - Old client, table-only answer: `text: ''` makes the rollback copy return silently with nothing written (a read that did nothing); accepted.
 - **Specs:** `SuppliersSection.packPhoto.spec`, `packPhotoKeys.spec`, `packPhotoSource.spec`, `pack-photo-model.spec` (shared), `tests/pack-photo-model.test.mjs`.
 - **Not verified:** the real reader (never called: paid); a real photo on the tablet; the sheet's look at 296/360/1024 (specs only).

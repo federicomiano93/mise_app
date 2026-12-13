@@ -14,7 +14,7 @@ import { useMoney } from '../session/useMoney';
 import { useSession } from '../session/SessionContext';
 import { Button } from '../ui/Button';
 import {
-  allergenStatus, nutritionMissing, proposeFromPack, proposedNote, tickByHand, withChecked, withNutrient, withPackText, withSheet,
+  allergenStatus, lapseForPhotoText, namedButNotTicked, nutritionMissing, proposeFromPack, proposedNote, tickByHand, withChecked, withNutrient, withPackText, withSheet,
 } from './allergenCardModel';
 import type { AllergenWorking, Column } from './allergenCardModel';
 import type { ItemLike } from './ingredientCardModel';
@@ -50,6 +50,8 @@ import styles from './AllergenSections.module.css';
 // 2026). The other help text waits for the shared «?» (T14).
 
 export const PAUSE_MS = 450;
+// How long after the photo sheet closes its «Filled in» sentence is set, so it is announced.
+export const USED_DELAY_MS = 300;
 // After a finger lifts with no click following (a scroll, a release off the box), a held proposal runs after this long.
 export const RELEASE_FALLBACK_MS = 700;
 
@@ -189,6 +191,9 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
   const [nutOpen, setNutOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [photoUsed, setPhotoUsed] = useState(false);
+  // The allergens the photographed text names and the card does not carry (a box somebody unticked is theirs).
+  const [photoNamed, setPhotoNamed] = useState<readonly AllergenCode[]>([]);
+  const usedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The venue's switch as of the latest draw: a proposal still waiting when the venue hides allergens must do nothing.
   const allergensRef = useRef(allergens);
   allergensRef.current = allergens;
@@ -279,6 +284,7 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
     stopTimer();
     endPress();
     if (afterPress.current !== null) clearTimeout(afterPress.current);
+    if (usedTimer.current !== null) clearTimeout(usedTimer.current);
   }, []);
 
   // ⚠️⚠️ «USE ON THE CARD» WRITES THE WORKING COPY ONLY, like typing — and NEVER the stamp or the «I have checked» box. The text goes
@@ -286,22 +292,33 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
   // and a stored check lapses exactly as it does for typing); a nutrient not read leaves its box as it was; 0 is a real value.
   // Nothing is saved until the card's Save.
   function applyPhoto(choice: PackPhotoChoice) {
+    const before = latest.current.packText;
     let next = latest.current;
     if (choice.text !== null) next = withPackText(next, choice.text);
     if (choice.values !== null) {
+      // ⚠️ THE TABLE REPLACES THE WHOLE TABLE: a figure the photo did not read EMPTIES its box. An old figure left beside new ones
+      // would be a table of two packets. The nutrition head says how many are still empty, as for any incomplete table.
       for (const key of NUTRIENT_KEYS) {
         const value = choice.values[key];
-        if (value !== null) next = withNutrient(next, key, localNumber(String(value), money, false));
+        next = withNutrient(next, key, value === null ? '' : localNumber(String(value), money, false));
       }
+      setNutOpen(true);
     }
     emit(next);
     if (choice.text !== null) {
       stopTimer();
       deferred.current = false;
       propose();
+      // ⚠️ A NEW LIST, A NEW CHECK: see lapseForPhotoText. And the fold is opened, so the questions and the «nothing recognised» line
+      // are seen, with the allergens the pack names and the card does not carry.
+      emit(lapseForPhotoText(latest.current, before));
+      setPhotoNamed(allergensRef.current ? namedButNotTicked(latest.current, choice.text) : []);
+      setPackOpen(true);
     }
-    setPhotoUsed(true);
     setPhotoOpen(false);
+    // ⚠️ SAID A MOMENT AFTER THE SHEET HAS CLOSED: a sentence set while the dialog still holds the page's «inert» is not announced.
+    if (usedTimer.current !== null) clearTimeout(usedTimer.current);
+    usedTimer.current = setTimeout(() => { usedTimer.current = null; setPhotoUsed(true); }, USED_DELAY_MS);
   }
 
   function propose() {
@@ -326,6 +343,10 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
       if (latest.current.packText !== lastRead.current) propose();
     },
   }));
+
+  // The door is read live: a switch thrown off on another phone closes the sheet (and it does not come back with the switch).
+  const photoDoor = packPhoto !== undefined && packPhotoOn(location) && (allergens || nutrition);
+  useEffect(() => { if (!photoDoor) setPhotoOpen(false); }, [photoDoor]);
 
   const status = allergenStatus(working, opened, now);
   const note = proposedNote(working);
@@ -379,6 +400,7 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
   function findings() {
     const lines: string[] = [];
     if (reading.text.trim() !== '' && !reading.read.recognisedAnything) lines.push(t('sup.alg.pack.recognisedNothing'));
+    if (photoNamed.length > 0) lines.push(t('sup.pack.alsoNames', { names: photoNamed.map(code => allergenName(code, lang)).filter(Boolean).join(', ') }));
     for (const question of reading.read.questions) {
       const word = reading.text.slice(question.from, question.to);
       const options = question.could.map(code => allergenName(code, lang)).filter(Boolean).join(' / ');
@@ -406,7 +428,6 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
       : t(note.kind === 'proposed' ? 'sup.alg.proposedTicks' : 'sup.alg.proposedAfterCheck', { n: note.n });
 
   if (!allergens && !nutrition) return null;
-  const photoDoor = packPhoto !== undefined && packPhotoOn(location);
 
   return (
     <div className={styles.sections} onPointerDownCapture={pressStarted}
@@ -415,7 +436,12 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
           before it speaks. */}
       {photoDoor ? (
         <div className={styles.photo}>
-          <Button variant="secondary" className={styles.photoDoor} onPress={() => { setPhotoUsed(false); setPhotoOpen(true); }}>
+          <Button variant="secondary" className={styles.photoDoor} onPress={() => {
+            if (usedTimer.current !== null) clearTimeout(usedTimer.current);
+            usedTimer.current = null;
+            setPhotoUsed(false);
+            setPhotoOpen(true);
+          }}>
             <Camera aria-hidden="true" />
             <span>{t('sup.pack.fill')}</span>
           </Button>
@@ -452,6 +478,7 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
               value={working.packText}
               onChange={event => {
                 emit(withPackText(latest.current, event.target.value));
+                setPhotoNamed([]);
                 stopTimer();
                 deferred.current = false;
                 timer.current = setTimeout(onPause, PAUSE_MS);

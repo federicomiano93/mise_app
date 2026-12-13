@@ -6,7 +6,7 @@
 
 import { describe, expect, test } from 'vitest';
 import {
-  MAX_PACK_TEXT, PACK_PHOTO_KEYS, packAnswerKey, packErrorKey, readPackAnswer,
+  MAX_PACK_TEXT, PACK_PHOTO_KEYS, nutritionDoubts, packAnswerKey, packErrorKey, readPackAnswer,
 } from './pack-photo-model';
 
 const CODES = [
@@ -67,6 +67,9 @@ describe('what an answer means', () => {
     expect(odd.kind === 'read' && odd.reading.nutrition?.per).toBe('other');
     const empty = readPackAnswer({ ok: true, text: 'x', nutrition: { per: '100g', values: {} } });
     expect(empty.kind === 'read' && empty.reading.nutrition).toBeNull();
+    // ...but «other» is kept even with nothing read, so the card can say «not per 100 g».
+    const other = readPackAnswer({ ok: true, text: '', nutrition: { per: 'other', values: {} } });
+    expect(other.kind === 'read' && other.reading.nutrition?.per).toBe('other');
   });
 
   test('a text over the cap is cut and said so', () => {
@@ -84,5 +87,31 @@ describe('what an answer means', () => {
   test('the module never names the verification stamp', async () => {
     const src = (await import('./pack-photo-model.ts?raw')).default as string;
     expect(src.replace(/^\s*\/\/.*$/gm, '')).not.toMatch(/allergensCheckedAt/);
+  });
+});
+
+describe('nutritionDoubts', () => {
+  const ok = { ...FULL };
+  test('a table that adds up is not doubtful', () => { expect(nutritionDoubts(ok)).toBe(false); });
+  test('energy: kJ over kcal outside 3.8–4.6, only when both are over 20', () => {
+    expect(nutritionDoubts({ ...ok, kj: 360, kcal: 1500 })).toBe(true);
+    expect(nutritionDoubts({ ...ok, kj: 1500, kcal: 360 * 3 })).toBe(true);
+    expect(nutritionDoubts({ ...ok, kj: 15, kcal: 3 })).toBe(false);
+    expect(nutritionDoubts({ ...ok, kj: 1550, kcal: null })).toBe(false);
+  });
+  test('saturates over fat, sugars over carbohydrate (0.1 g of rounding allowed)', () => {
+    expect(nutritionDoubts({ ...ok, fat: 1, saturates: 1.1 })).toBe(false);
+    expect(nutritionDoubts({ ...ok, fat: 1, saturates: 1.2 })).toBe(true);
+    expect(nutritionDoubts({ ...ok, carbs: 10, sugars: 10.1 })).toBe(false);
+    expect(nutritionDoubts({ ...ok, carbs: 10, sugars: 10.2 })).toBe(true);
+  });
+  test('fat + carbohydrate + protein + salt over 105', () => {
+    expect(nutritionDoubts({ ...ok, fat: 40, carbs: 40, protein: 25, salt: 0, saturates: 1, sugars: 1 })).toBe(false);
+    expect(nutritionDoubts({ ...ok, fat: 40, carbs: 40, protein: 26, salt: 0, saturates: 1, sugars: 1 })).toBe(true);
+  });
+  test('an answer carries the verdict and never corrects a number', () => {
+    const out = readPackAnswer({ ok: true, text: '', nutrition: { per: '100g', values: { ...FULL, kj: 360, kcal: 1500 } } });
+    expect(out.kind === 'read' && out.reading.nutrition?.doubtful).toBe(true);
+    expect(out.kind === 'read' && out.reading.nutrition?.values.kj).toBe(360);
   });
 });

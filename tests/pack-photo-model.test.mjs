@@ -132,6 +132,12 @@ test('⚠️ the prompt makes the nutrition a transcription, never an estimate',
   assert.match(p, /"<0,1"[^\n]*null/, 'a «<» trace is null');
   assert.match(p, /0 only when the pack prints 0/i);
   assert.match(p, /null/);
+  assert.match(p, /only sodium is printed[^\n]*\n?[^\n]*|sodium/i, 'sodium is never turned into salt');
+  assert.match(p, /salt is null/);
+  assert.match(p, /comma is a decimal mark/i);
+  assert.match(p, /"1\.550 kJ" is 1550/);
+  assert.match(p, /as sold/i);
+  assert.match(p, /as prepared[\s\S]*"other"/);
 });
 
 // ── 3. What is done with the answer ──────────────────────────────────────────
@@ -334,6 +340,8 @@ test('no table, or a table with nothing usable, is null; an unknown «per» is �
   assert.equal(nutritionFromToolInput({ ...FULL, nutritionFound: 'true' }), null);
   assert.equal(nutritionFromToolInput(null), null);
   assert.equal(nutritionFromToolInput({ nutritionFound: true, nutritionPer: '100g' }), null);
+  assert.equal(nutritionFromToolInput({ nutritionFound: true, nutritionPer: 'other' }).per, 'other',
+    'a table that is not per 100 g is kept even with nothing read, so the app can say so');
   assert.equal(nutritionFromToolInput({ ...FULL, nutritionPer: 'per portion' }).per, 'other');
   assert.equal(nutritionFromToolInput({ ...FULL, nutritionPer: '100ml' }).per, '100ml');
 });
@@ -348,7 +356,7 @@ test('both halves come back, and the log line says only whether a table was foun
 });
 
 test('⚠️ only the table: ok is true and text is the empty string, never null or missing', async () => {
-  // The rollback copy writes `answer.text` into its box on ok: true.
+  // The rollback copy reads `answer.text` on ok: true and returns silently on an empty one.
   const out = await readPackText(base({
     store: fakeStore(),
     ask: async () => toolReply({ ...FULL, found: false, text: '' }),

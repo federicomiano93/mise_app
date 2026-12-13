@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Camera, Image as ImageIcon, Trash2 } from 'lucide-react';
 import { MAX_PHOTOS, base64Of, mediaTypeOf, payloadProblem } from '@mise/shared/photo-model';
+import { localNumber } from '@mise/shared/currency';
 import { NUTRIENTS } from '@mise/shared/allergen-model';
 import type { NutrientKey } from '@mise/shared/allergen-model';
 import { nutrientName, outputLanguage } from '@mise/shared/market';
@@ -12,6 +13,7 @@ import { useT } from '../i18n/useT';
 import { PhotoImageError, shrinkPhoto } from '../recipes/photoImage';
 import { markBusy } from '../session/busy';
 import { useSession } from '../session/SessionContext';
+import { useMoney } from '../session/useMoney';
 import { Button } from '../ui/Button';
 import { FormBar } from '../ui/FormBar';
 import { SheetDialog } from '../ui/SheetDialog';
@@ -71,6 +73,7 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
   // ⚠️ THE NUTRIENT NAMES ARE FOOD WORDS: the venue's country, never the interface language (a LABEL file, label-separation.spec.ts).
   const { location } = useSession();
   const lang = outputLanguage(location);
+  const money = useMoney();
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const resultHead = useRef<HTMLHeadingElement>(null);
@@ -87,6 +90,11 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
   const pending = useRef(0);
   const [ring, setRing] = useState<'camera' | 'gallery' | null>(null);
   const readButton = useRef<HTMLButtonElement>(null);
+  const galleryInput = useRef<HTMLInputElement>(null);
+  const removeButtons = useRef(new Map<number, HTMLButtonElement>());
+  // Where the focus goes once the render after a removal / a failed read is there (the button that had it was disabled or is gone).
+  const focusAfterRemove = useRef<{ next: number | null } | null>(null);
+  const focusRead = useRef(false);
   const pickerFocused = useRef(false);
 
   const mounted = useRef(true);
@@ -99,6 +107,20 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
   useEffect(() => { title.current?.focus(); }, []);
   // The answer replaces what had the focus (the Read button): it goes to the answer's heading.
   useEffect(() => { if (result !== null) resultHead.current?.focus(); }, [result]);
+
+  // ⚠️ THE FOCUS NEVER FALLS TO THE PAGE: after a removal it goes to the next photo's remove button, else to the gallery picker; after a
+  // read that gave nothing (failed or empty) it goes back to «Read», which was disabled while the call was in the air.
+  useEffect(() => {
+    const moved = focusAfterRemove.current;
+    if (moved === null) return;
+    focusAfterRemove.current = null;
+    (moved.next === null ? galleryInput.current : removeButtons.current.get(moved.next) ?? galleryInput.current)?.focus();
+  }, [photos]);
+  useEffect(() => {
+    if (busy || !focusRead.current) return;
+    focusRead.current = false;
+    readButton.current?.focus();
+  }, [busy]);
 
   const full = photos.length >= MAX_PHOTOS;
   const cannotAdd = busy || full;
@@ -183,12 +205,14 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
     setBusy(false);
 
     if (failed) {
+      focusRead.current = true;
       setStatus({ key: asKey(packErrorKey(failure)), kind: 'bad' });
       return;
     }
     const parsed = readPackAnswer(answer);
     if (parsed.kind === 'nothing') {
       // ⚠️ NOT A FAILURE: the call worked; there was nothing to find.
+      focusRead.current = true;
       setStatus({ key: asKey(parsed.key), kind: 'bad' });
       return;
     }
@@ -197,12 +221,13 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
     const offerList = allergens && reading.text !== '';
     const offerNutrition = nutrition && reading.nutrition !== null;
     if (!offerList && !offerNutrition) {
+      focusRead.current = true;
       setStatus({ key: 'sup.pack.err.nothingFound', kind: 'bad' });
       return;
     }
     // Ticked by default only where the card has nothing of its own; a table per 100 ml is never ticked by itself.
     setPickList(offerList && !hasText);
-    setPickNutrition(offerNutrition && reading.nutrition?.per === 'g' && !hasNutrition);
+    setPickNutrition(offerNutrition && reading.nutrition?.per === 'g' && !hasNutrition && !reading.nutrition.doubtful);
     setStatus(null);
     setResult(reading);
   }
@@ -229,23 +254,33 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
     });
   }
 
+  // ⚠️ A TAP ON THE SCRIM (and Escape) CLOSES ONLY WHEN NOTHING WOULD BE LOST: not while a paid read is in the air, not while an answer
+  // nobody has used is on screen. The × always does.
   return (
-    <SheetDialog label={t('sup.pack.title')} dismissable onClose={onClose}>
+    <SheetDialog label={t('sup.pack.title')} dismissable={!busy && result === null} onClose={onClose}>
       <FormBar backLabel={t('sup.pack.close')} backIcon="close" onBack={onClose} title={t('sup.pack.title')} titleId={titleId} titleRef={title} />
       <div className={styles.body} aria-busy={busy ? true : undefined}>
         {result === null ? (
           <>
             {photos.length > 0 ? (
               <ul className={styles.thumbs}>
-                {photos.map(photo => (
+                {photos.map((photo, index) => (
                   <li key={photo.id} className={styles.thumb}>
-                    <img src={photo.dataUrl} alt={t('sup.pack.thumbAlt')} className={styles.image} />
+                    <img src={photo.dataUrl} alt={t('sup.pack.thumbAlt', { n: index + 1 })} className={styles.image} />
                     <Button
                       variant="bare"
                       className={styles.remove}
-                      aria-label={t('sup.pack.remove')}
+                      ref={node => {
+                        if (node) removeButtons.current.set(photo.id, node);
+                        else removeButtons.current.delete(photo.id);
+                      }}
+                      aria-label={t('sup.pack.remove', { n: index + 1 })}
                       isDisabled={busy}
-                      onPress={() => { countRef.current -= 1; setPhotos(held => held.filter(candidate => candidate.id !== photo.id)); }}
+                      onPress={() => {
+                        focusAfterRemove.current = { next: photos[index + 1]?.id ?? null };
+                        countRef.current -= 1;
+                        setPhotos(held => held.filter(candidate => candidate.id !== photo.id));
+                      }}
                     >
                       <Trash2 aria-hidden="true" />
                     </Button>
@@ -277,6 +312,7 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
                 <ImageIcon aria-hidden="true" />
                 <span aria-hidden="true">{t('sup.pack.gallery')}</span>
                 <input
+                  ref={galleryInput}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
                   multiple
@@ -322,6 +358,8 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
                   <p id={`${titleId}-nut`} className={styles.pickName}>{t('sup.pack.nutHeading100g')}</p>
                 )}
                 {offerNutrition && hasNutrition ? <p className={styles.has}>{t('sup.pack.cardHas')}</p> : null}
+                {offerNutrition && nutritionRead.per === 'ml' ? <p className={styles.has}>{t('sup.pack.perMlNote')}</p> : null}
+                {offerNutrition && nutritionRead.doubtful ? <p className={styles.warn}>{t('sup.pack.doubtful')}</p> : null}
                 {offerNutrition ? (
                   <dl className={styles.values}>
                     {NUTRIENTS.map(nutrient => {
@@ -329,7 +367,7 @@ export function PackPhotoSheet({ read, allergens, nutrition, hasText, hasNutriti
                       return (
                         <div key={nutrient.key} className={styles.value}>
                           <dt>{`${nutrientName(nutrient, lang)} (${nutrient.unit})`}</dt>
-                          <dd>{value === null ? '—' : String(value)}</dd>
+                          <dd>{value === null ? '—' : localNumber(String(value), money, false)}</dd>
                         </div>
                       );
                     })}
