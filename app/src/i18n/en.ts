@@ -2878,6 +2878,8 @@ export const en = {
   'sup.imp.ing.rename.save': 'Save the new name',
   'sup.imp.check.weightUnreadable': 'The pack weight saved in Mise cannot be read: the price per kilo or litre below uses the weight on the invoice. Check it.',
   'sup.imp.check.weightRescaled': 'Price worked out with the pack saved in Mise ({stored}) instead of the one on the invoice ({file}). Check it.',
+  'sup.imp.check.weightDoubt': 'The weight was read from the description with some doubt: check it.',
+  'sup.imp.check.priceDoubt': 'Unusual price for this product: check it.',
   'sup.imp.check.olderInvoiceNew': 'It will be created with the price of the invoice of {date}: the most recent one needs checking.',
   'sup.imp.check.priceJump': 'The price moves by more than {limit}% and was worked out from the invoice description, not read directly. Check it.',
   'sup.imp.check.olderInvoice': 'Price from the invoice of {date}: the most recent one needs checking.',

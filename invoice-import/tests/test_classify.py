@@ -211,6 +211,78 @@ class ClassifyTest(unittest.TestCase):
         self.assertFalse(is_unattributed_discount("FARINA", 5, -3.0))
         self.assertFalse(is_unattributed_discount("FARINA", None, 3.0))
 
+    # Mirrored by hand in shared/src/invoice-zip/classify.spec.ts (13 Dec 2026). Every line is INVENTED. Here the lines that are
+    # not food at all come back as «packaging», as they always did; the app calls them «altro».
+    def test_bills_that_are_not_goods_are_costs_at_the_start_of_the_line(self):
+        for text in ("CONTRIBUTO CONAI CARTA", "COMPONENTE UI9 ESEMPIO", "CANONE MENSILE ESEMPIO", "QUOTA FISSA POTENZA",
+                     "ACCISE ENERGIA", "DEPOSITO CAUZIONALE FUSTI", "MANODOPERA INTERVENTO", "DIRITTO DI CHIAMATA", "SERVIZIO IDRICO",
+                     "BUONI PASTO ESEMPIO", "RICARICA SIM ESEMPIO"):
+            self.assertEqual(classify(text, 1, 1.0), ("excluded", "spese/trasporto"), text)
+        self.assertEqual(classify("SHOPPER MEDIA CONTRIBUTO CONAI ASSOLTO", 1, 1.0)[0], "packaging")
+        self.assertNotEqual(classify("SERVIZIO PIATTI", 1, 1.0)[0], "excluded")
+        self.assertNotEqual(classify("RICARICA SIFONE", 1, 1.0)[0], "excluded")
+
+    def test_packaging_words_win_over_a_food_word(self):
+        for text in ("PORTA COLOMBA MIS 20,5X30X15 G.ESEMPIO", "SCATOLA TORTA PANNA 30X30X12", "PIROTTINI CIOCCOLATO", "PIROTT. ESEMPIO BASSO", "CONT.ALLUM.R60G", "LACCETTI ESEMPIO",
+                     "NASTRO ESEMPIO", "TOVAGLIOLI ESEMPIO", "CANNUCCE ESEMPIO", "2 VASSOI ORO", "CESTE ESEMPIO", "FORCHETTE ESEMPIO",
+                     "PIATTI CARTA ESEMPIO", "500 SCATOLE ESEMPIO"):
+            self.assertEqual(classify(text, 1, 1.0)[0], "packaging", text)
+        for text in ("TONNO SCATOLA", "LASAGNE VASSOIO", "CESTINI DI FROLLA", "COLOMBA KG 1", "BISCOTTI IN SCATOLA 500G",
+                     "PIATTI PRONTI ESEMPIO", "BIRRA NASTRO AZZURRO CL 33X24"):
+            self.assertNotEqual(classify(text, 1, 1.0)[0], "packaging", text)
+        self.assertEqual(classify("BISCOTTI IN SCATOLA 500G", 1, 1.0)[0], "ingrediente")
+
+    def test_cleaning_goods_before_food_words(self):
+        for text in ("GUANTI BLACK NITRO M", "SPUGNE ABRASIVE", "DEODORANTE ESEMPIO", "SHAMPOO ESEMPIO", "DETERGENTE ESEMPIO",
+                     "PULY ESEMPIO", "PUL. ESEMPIO", "GRIGLIA ESEMPIO"):
+            self.assertEqual(classify(text, 1, 1.0)[0], "packaging", text)
+        for text in ("PAN DI SPUGNA KG 1", "CALAMARI PUL. KG 1", "POLLO GRIGLIA", "GEL ESEMPIO"):
+            self.assertEqual(classify(text, 1, 1.0)[0], "ingrediente", text)
+
+    def test_more_food_words_and_drinks_that_look_like_food(self):
+        self.assertEqual(classify("PASTA DI PERCIASACCHI 500G", 1, 1.0)[0], "ingrediente")
+        self.assertEqual(classify("SPALLA COTTA SGRASSATA KG 4", 1, 1.0)[0], "ingrediente")
+        self.assertEqual(classify("SGRASSATORE SPRAY ML 750", 1, 1.0)[0], "packaging")
+        self.assertEqual(classify("SUCCO MIRTILLO ESEMPIO CL 20X24", 1, 1.0)[0], "rivendita")
+        self.assertEqual(classify("COCA-COLA ESEMPIO", 1, 1.0)[0], "rivendita")
+        self.assertEqual(classify("FRAGOLE AL SUCCO", 1, 1.0)[0], "ingrediente")
+
+    # Mirrored by hand in shared/src/invoice-zip/classify.spec.ts (13 Dec 2026).
+    def test_a_box_size_is_not_a_weight(self):
+        self.assertIsNone(parse_pack("PORTA COLOMBA MIS 20,5X30X15 G.ESEMPIO"))
+        self.assertIsNone(parse_pack("SCATOLA TORTA PANNA 30X30X12"))
+        self.assertIsNone(parse_pack("SCATOLA 33X33X5"))
+        self.assertEqual(parse_pack("BURRO 6X4X100G"), PackInfo(100, "g", 4))
+        self.assertEqual(parse_pack("ACQUA NATURALE LT 1,5X6"), PackInfo(1.5, "l", 6))
+        self.assertEqual(parse_pack("ZUCCHERO BUSTINA 1x4g"), PackInfo(4, "g", None))
+        self.assertEqual(parse_pack("SCATOLA 30X30X12 500G"), PackInfo(500, "g", None))
+
+    def test_no_food_word_no_weight_but_a_box_size_is_packaging(self):
+        self.assertEqual(classify("PORTA TORTA ESEMPIO 30X30X5", 1, 1.0)[0], "packaging")
+        self.assertEqual(classify("BURRO 6X4X100G", 1, 1.0)[0], "ingrediente")
+
+    def test_cl_with_a_dot_is_a_size(self):
+        self.assertEqual(parse_pack("BIRRA ESEMPIO CL.75"), PackInfo(750, "ml", None))
+        self.assertEqual(parse_pack("BIRRA ESEMPIO CL 33"), PackInfo(330, "ml", None))
+        self.assertIsNone(parse_pack("ESEMPIO CL.5"))
+
+    def test_a_box_size_is_taken_out_only_when_no_real_unit_follows_it(self):
+        for text in ("BURRO 6X4X100G PANETTI", "BURRO 6X4X100 G", "WURSTEL 4X25X100G CONF.", "TONNO ESEMPIO 3X80X24 GR"):
+            self.assertIsNotNone(parse_pack(text), text)
+            self.assertEqual(classify(text, 1, 1.0)[0], "ingrediente", text)
+        self.assertEqual(parse_pack("TONNO ESEMPIO 3X80X24 GR"), PackInfo(24, "g", 80))
+        self.assertIsNone(parse_pack("SCATOLA 30 X 30 X 12 G.ESEMPIO"))
+        self.assertEqual(classify("SCATOLA 30 X 30 X 12 G.ESEMPIO", 1, 1.0)[0], "packaging")
+
+    def test_shape_words_give_way_to_a_real_weight_and_a_food_word(self):
+        for text in ("SCATOLA CIOCCOLATINI KG 1", "VASSOIO CORNETTI MISTI KG 2", "CESTA FRAGOLE KG 2", "SCATOLETTE ESEMPIO 3X80G",
+                     "SPUGNA AL CACAO KG 1", "GRIGLIATE ESEMPIO KG 2", "CIALDE ESEMPIO 2,5X10", "DISCHI PIZZA 30X40X2"):
+            self.assertEqual(classify(text, 1, 1.0)[0], "ingrediente", text)
+        self.assertEqual(classify("SCATOLA TORTA PANNA 30X30X12", 1, 1.0)[0], "packaging")
+        self.assertEqual(classify("BASE ESEMPIO 30X30X5", 1, 1.0)[0], "packaging")
+        self.assertEqual(classify("SPUGNA ESEMPIO", 1, 1.0)[0], "packaging")
+        self.assertEqual(classify("BIRRA NASTRO AZZURRO ESEMPIO CL 33X24", 1, 1.0)[0], "rivendita")
+
 
 class KeyAndNameTest(unittest.TestCase):
     def test_normalised_name(self):
@@ -237,6 +309,15 @@ class KeyAndNameTest(unittest.TestCase):
         self.assertEqual(pack_word("OLIO LATTA LT 5"), "latta")
         self.assertEqual(pack_word("LATTE INTERO"), "")
         self.assertEqual(pack_word("FARINA"), "")
+
+    # Mirrored by hand in shared/src/invoice-zip/lot-text.spec.ts (13 Dec 2026).
+    def test_lot_and_expiry_text_without_braces_is_not_part_of_a_name(self):
+        text = "SALSA ESEMPIO LOTTO A123 SCAD. 01/27"
+        self.assertEqual(clean_name(text), "Salsa esempio")
+        self.assertEqual(normalise_name(text), "salsa esempio")
+        self.assertEqual(normalise_name(text), normalise_name("SALSA ESEMPIO LOTTO B999 SCAD. 05/28"))
+        self.assertEqual(normalise_name("FORMAGGIO L.S ESEMPIO 100"), "formaggio l s esempio 100")
+        self.assertEqual(normalise_name("LOTTO UNICO"), "lotto unico")
 
 
 if __name__ == "__main__":

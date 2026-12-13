@@ -17,7 +17,7 @@
 // (an invoice line says nothing about what a product contains), and this refuses one anyway.
 
 import {
-  planIngredients, resolveRow, packLabelOf, MAX_DOCS_PER_BATCH,
+  planIngredients, resolveRow, packLabelOf, MAX_DOCS_PER_BATCH, CHECK_REASONS,
 } from './invoice-import-model';
 import type {
   Candidate, ExistingIngredient, FileIngredient, IngredientRow, PlanContext, PlanPoint, SupplierPlanEntry,
@@ -264,9 +264,12 @@ const WRITES: readonly string[] = ['new', 'update-price', 'history-only'];
 const WAITING: readonly string[] = ['maybe-duplicate', 'choose'];
 
 // ⚠️ A MATCHED ROW THAT CARRIES A `checkReason` (the price comes from a reading a person must look at) WRITES NOTHING
-// UNTIL THE PERSON CONFIRMS IT. A NEW row keeps its own «create / do not import» answer instead.
+// UNTIL THE PERSON CONFIRMS IT. A NEW row keeps its own «create / do not import» answer instead, EXCEPT (MISE 2, 13 Dec 2026) when
+// the reason is a doubted weight or price: nothing stored vouches for a new item, so it is held too, and «Use this price» creates it.
+const DOUBT_REASONS: readonly string[] = [CHECK_REASONS.WEIGHT_DOUBT, CHECK_REASONS.PRICE_DOUBT];
 export const needsConfirmation = (row?: Row | null): boolean =>
-  Boolean(row && row.checkReason) && ['update-price', 'history-only'].includes(row?.status as string);
+  Boolean(row && row.checkReason) && (['update-price', 'history-only'].includes(row?.status as string)
+    || (row?.status === 'new' && DOUBT_REASONS.includes(row.checkReason as string)));
 
 // ⚠️ A RENAME IS ITS OWN CHOICE, NEVER PART OF A PRICE CONFIRMATION. The model proposes it as `row.invoiceRename`
 // ({ stored, file }); it is written only when the person picked «Save the new name» for exactly THAT old → new pair.

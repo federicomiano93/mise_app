@@ -71,6 +71,8 @@ export function IngredientRow({
     if (row.checkReason === CHECK_REASONS.PRICE_JUMP) {
       return t('sup.imp.check.priceJump', { limit: Math.round(AVERAGED_PRICE_JUMP_LIMIT * 100) });
     }
+    if (row.checkReason === CHECK_REASONS.WEIGHT_DOUBT) return t('sup.imp.check.weightDoubt');
+    if (row.checkReason === CHECK_REASONS.PRICE_DOUBT) return t('sup.imp.check.priceDoubt');
     if (row.checkReason === CHECK_REASONS.OLDER_INVOICE) {
       // ⚠️ THE ROW'S CURRENT STATUS DECIDES (review R7): a NEW row answered «do not import» is no longer created.
       return t(row.status === 'new' ? 'sup.imp.check.olderInvoiceNew' : 'sup.imp.check.olderInvoice', { date: shortDate(row.checkDate, locale) });

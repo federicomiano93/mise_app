@@ -93,3 +93,20 @@ describe('a row whose invoice name changed', () => {
     expect(screen.getByText('Da controllare')).toBeInTheDocument();
   });
 });
+
+describe('the reason a doubted reading waits for a look (13 Dec 2026)', () => {
+  const doubted = (checkReason: string, status = 'update-price') => planned({ status, ingredientId: 'a', candidates: [], checkReason });
+
+  it('says a weight read from the description is uncertain', () => {
+    const row = doubted('weight-doubt');
+    draw({ planned: row, row, waiting: false }, 'it');
+    expect(screen.getByText('Peso letto dalla descrizione in modo incerto: controllalo.')).toBeInTheDocument();
+    expect(screen.getByText('Da controllare')).toBeInTheDocument();
+  });
+
+  it('says an unusual price is to check, in English too, on a new row', () => {
+    const row = doubted('price-doubt', 'new');
+    draw({ planned: row, row, waiting: false }, 'en');
+    expect(screen.getByText('Unusual price for this product: check it.')).toBeInTheDocument();
+  });
+});

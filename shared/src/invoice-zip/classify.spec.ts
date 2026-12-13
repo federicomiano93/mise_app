@@ -388,4 +388,97 @@ describe('Mise 2 only: non-food, soft drinks and the bare «1/2» of a drink', (
     expect(ported.parsePack('CREMA BRAND CL 200X24')).toStrictEqual(legacy.parsePack('CREMA BRAND CL 200X24'));
     expect(ported.parsePack('CREMA BRAND CL 200X24')).toStrictEqual(ported.packInfo(2000, 'ml', 24));
   });
+
+  // ── 13 Dec 2026: what a real year of invoices showed the reader got wrong. Every line below is INVENTED. ──
+  test('bills that are not goods are excluded as costs, at the start of the line only', () => {
+    for (const text of ['CONTRIBUTO CONAI CARTA', 'COMPONENTE UI9 ESEMPIO', 'CANONE MENSILE ESEMPIO', 'QUOTA FISSA POTENZA',
+      'ACCISE ENERGIA', 'DEPOSITO CAUZIONALE FUSTI', 'MANODOPERA INTERVENTO', 'DIRITTO DI CHIAMATA', 'SERVIZIO IDRICO', 'BUONI PASTO ESEMPIO',
+      'RICARICA SIM ESEMPIO']) {
+      expect(kind(text), text).toStrictEqual(['excluded', 'costs']);
+    }
+    expect(kind('SHOPPER MEDIA CONTRIBUTO CONAI ASSOLTO')[0]).toBe('altro');
+    expect(kind('SERVIZIO PIATTI')[0]).not.toBe('excluded');
+    expect(kind('RICARICA SIFONE')[0]).not.toBe('excluded');
+  });
+
+  test('packaging words win over a food word; the shape words count only at the start of the line', () => {
+    for (const text of ['PORTA COLOMBA MIS 20,5X30X15 G.ESEMPIO', 'SCATOLA TORTA PANNA 30X30X12', 'PIROTTINI CIOCCOLATO', 'PIROTT. ESEMPIO BASSO', 'CONT.ALLUM.R60G', 'LACCETTI ESEMPIO',
+      'NASTRO ESEMPIO', 'TOVAGLIOLI ESEMPIO', 'CANNUCCE ESEMPIO', '2 VASSOI ORO', 'CESTE ESEMPIO', 'FORCHETTE ESEMPIO', 'PIATTI CARTA ESEMPIO',
+      '500 SCATOLE ESEMPIO']) {
+      expect(kind(text)[0], text).toBe('packaging');
+    }
+    for (const text of ['TONNO SCATOLA', 'LASAGNE VASSOIO', 'CESTINI DI FROLLA', 'COLOMBA KG 1', 'BISCOTTI IN SCATOLA 500G', 'PIATTI PRONTI ESEMPIO',
+      'BIRRA NASTRO AZZURRO CL 33X24']) {
+      expect(kind(text)[0], text).not.toBe('packaging');
+    }
+    expect(kind('BISCOTTI IN SCATOLA 500G')[0]).toBe('ingrediente');
+  });
+
+  test('cleaning and personal-care goods are «altro»; a bare «gel», sponge cake and cleaned squid are not', () => {
+    for (const text of ['GUANTI BLACK NITRO M', 'SPUGNE ABRASIVE', 'DEODORANTE ESEMPIO', 'SHAMPOO ESEMPIO', 'BAGNOSCHIUMA ESEMPIO', 'DETERGENTE ESEMPIO',
+      'REPELLENTE ESEMPIO', 'OMBRELLONE ESEMPIO', 'SACCAPOCHE ESEMPIO', 'PULY ESEMPIO', 'PUL. ESEMPIO', 'GRIGLIA ESEMPIO']) {
+      expect(kind(text)[0], text).toBe('altro');
+    }
+    for (const text of ['PAN DI SPUGNA KG 1', 'CALAMARI PUL. KG 1', 'POLLO GRIGLIA', 'GEL ESEMPIO']) {
+      expect(kind(text)[0], text).toBe('ingrediente');
+    }
+  });
+
+  test('food words the list lacked, and drinks that look like food', () => {
+    expect(kind('PASTA DI PERCIASACCHI 500G')[0]).toBe('ingrediente');
+    expect(kind('SPALLA COTTA SGRASSATA KG 4')[0]).toBe('ingrediente');
+    expect(kind('SETTEVELI ESEMPIO')[0]).toBe('ingrediente');
+    expect(kind('SGRASSATORE SPRAY ML 750')[0]).toBe('altro');
+    expect(kind('SUCCO MIRTILLO ESEMPIO CL 20X24')[0]).toBe('rivendita');
+    expect(kind('SUCCHI ESEMPIO')[0]).toBe('rivendita');
+    expect(kind('COCA-COLA ESEMPIO')[0]).toBe('rivendita');
+    expect(kind('COCA.COLA PROVA')[0]).toBe('rivendita');
+    expect(kind('FRAGOLE AL SUCCO')[0], 'a food word still wins when «succo» is not at the start').toBe('ingrediente');
+    expect(kind('ACQUA NATURALE LT 1,5X6')[0]).toBe('rivendita');
+  });
+
+  test('a box size is not a weight, unless a real unit follows or precedes it', () => {
+    expect(ported.parsePack('PORTA COLOMBA MIS 20,5X30X15 G.ESEMPIO')).toBeNull();
+    expect(ported.parsePack('SCATOLA TORTA PANNA 30X30X12')).toBeNull();
+    expect(ported.parsePack('SCATOLA 33X33X5')).toBeNull();
+    expect(ported.parsePack('BURRO 6X4X100G')).toStrictEqual(ported.packInfo(100, 'g', 4));
+    expect(ported.parsePack('ACQUA NATURALE LT 1,5X6')).toStrictEqual(ported.packInfo(1.5, 'l', 6));
+    expect(ported.parsePack('ZUCCHERO BUSTINA 1x4g')).toStrictEqual(ported.packInfo(4, 'g', null));
+    // A box size that is not followed by a unit leaves the line's own weight alone.
+    expect(ported.parsePack('SCATOLA 30X30X12 500G')).toStrictEqual(ported.packInfo(500, 'g', null));
+  });
+
+  test('no food word and no weight but a box size: packaging', () => {
+    expect(kind('PORTA TORTA ESEMPIO 30X30X5')[0]).toBe('packaging');
+    expect(kind('PRODOTTO ESEMPIO 20X30')[0]).toBe('ingrediente');
+    expect(kind('BURRO 6X4X100G')[0]).toBe('ingrediente');
+  });
+
+  test('«CL.75» is 750 ml; one digit is no size', () => {
+    expect(ported.parsePack('BIRRA ESEMPIO CL.75')).toStrictEqual(ported.packInfo(750, 'ml', null));
+    expect(ported.parsePack('BIRRA ESEMPIO CL 33')).toStrictEqual(ported.packInfo(330, 'ml', null));
+    expect(ported.parsePack('ESEMPIO CL.5')).toBeNull();
+  });
+
+  test('a box size is taken out only when no real unit follows it (spaces and a trailing «G» too)', () => {
+    for (const text of ['BURRO 6X4X100G PANETTI', 'BURRO 6X4X100 G', 'WURSTEL 4X25X100G CONF.', 'TONNO ESEMPIO 3X80X24 GR']) {
+      expect(ported.parsePack(text), text).not.toBeNull();
+      expect(kind(text)[0], text).toBe('ingrediente');
+    }
+    expect(ported.parsePack('TONNO ESEMPIO 3X80X24 GR')).toStrictEqual(ported.packInfo(24, 'g', 80));
+    expect(ported.parsePack('SCATOLA 30 X 30 X 12 G.ESEMPIO')).toBeNull();
+    expect(kind('SCATOLA 30 X 30 X 12 G.ESEMPIO')[0]).toBe('packaging');
+  });
+
+  test('the start-of-line shape words give way to a real weight; «spugna» and «griglia» to a food word', () => {
+    for (const text of ['SCATOLA CIOCCOLATINI KG 1', 'VASSOIO CORNETTI MISTI KG 2', 'CESTA FRAGOLE KG 2', 'SCATOLETTE ESEMPIO 3X80G', 'SPUGNA AL CACAO KG 1',
+      'GRIGLIATE ESEMPIO KG 2', 'CIALDE ESEMPIO 2,5X10', 'DISCHI PIZZA 30X40X2']) {
+      expect(kind(text)[0], text).toBe('ingrediente');
+    }
+    expect(kind('SCATOLA TORTA PANNA 30X30X12')[0]).toBe('packaging');
+    expect(kind('BASE ESEMPIO 30X30X5')[0]).toBe('packaging');
+    expect(kind('SPUGNA ESEMPIO')[0]).toBe('altro');
+    expect(kind('DEODORANTE ESEMPIO')[0]).toBe('altro');
+    expect(kind('BIRRA NASTRO AZZURRO ESEMPIO CL 33X24')[0]).toBe('rivendita');
+  });
 });

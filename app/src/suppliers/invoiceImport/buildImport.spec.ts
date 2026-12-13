@@ -167,7 +167,7 @@ describe.each(implementations)('%s', (_name, impl) => {
       { desc: 'DR CIPOLLE FETTE 2,5kg* 4pz', code: 'CI', qty: 1, unit: 'CT', total: 22.8 },
       { desc: 'PATATE DIPPING KG.2.5X4', code: 'PA', qty: 1, unit: 'CT', total: 40.5 },
       { desc: 'MOZZARELLA TRIS G 100X3', code: 'MO', qty: 2, unit: 'PZ', total: 5.58 },
-      { desc: 'DETERGENTE POLVERE G 570 (X12PZ)', code: 'DE', qty: 1, unit: 'CT', total: 9.74 },
+      { desc: 'PREPARATO POLVERE G 570 (X12PZ)', code: 'DE', qty: 1, unit: 'CT', total: 9.74 },
     ]);
     const result = c.build();
     const onion = ingredient(result, 'CI');

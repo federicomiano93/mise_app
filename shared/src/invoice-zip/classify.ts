@@ -10,8 +10,10 @@
 
 import { B_END, B_START, WORD, escapeRegex, roundHalfUp, stripChars } from './py-compat';
 import { EXCLUDED } from './reasons';
+import { stripLot } from './lot-text';
 import {
-  BEVERAGE_RE, COSTS_RE, DISCOUNT_RE, FOOD_RE, NOISE_RE, NONFOOD_RE, PACKAGING_RE, READY_RE,
+  BEVERAGE_RE, COSTS_RE, DISCOUNT_RE, DRINK_FIRST_RE, FOOD_MORE_RE, FOODISH_BOX_RE, FOOD_RE, NOISE_RE, NONFOOD_FIRST_RE,
+  NONFOOD_RE, NONFOOD_START_RE, NOT_GOODS_RE, PACKAGING_FIRST_RE, PACKAGING_RE, PACKAGING_START_RE, READY_RE,
 } from './keywords';
 
 // MISE 2 ONLY (not exported, so the exports stay the original's): the NONFOOD_RE words that name a tool or a cleaning good, looked at
@@ -24,7 +26,8 @@ const TOOLS_FIRST_RE = new RegExp(
 // NFD, accents stripped, lower case, `{lot/expiry}` removed, leading `*` removed, punctuation -> space,
 // spaces collapsed. The key must survive the supplier changing the lot text on every delivery.
 export function normaliseName(description?: unknown): string {
-  let s = String(description || '').replace(/\{.*?\}/g, ' ');
+  // MISE 2 (13 Dec 2026): lot and expiry written in the text itself, with no braces, are taken out too (lot-text.ts).
+  let s = stripLot(String(description || '').replace(/\{.*?\}/g, ' '));
   s = s.trim().replace(/^\*+/, '');
   s = s.normalize('NFD').replace(/\p{Mn}/gu, '').toLowerCase();
   return s.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -58,9 +61,20 @@ export function classify(description: unknown, quantity: number | null | undefin
   const low = d.toLowerCase();
   if (!d || NOISE_RE.test(low)) return ['excluded', EXCLUDED.INFO_LINE];
   if (!quantity && !(total || 0)) return ['excluded', EXCLUDED.INFO_LINE];
-  if (COSTS_RE.test(low)) return ['excluded', EXCLUDED.COSTS];
+  if (COSTS_RE.test(low) || NOT_GOODS_RE.test(low)) return ['excluded', EXCLUDED.COSTS];
+  // MISE 2 (13 Dec 2026): not food, packaging and drinks that the food words below would otherwise claim («PIROTTINI CIOCCOLATO»,
+  // «SUCCO MIRTILLO»). Same order in invoice-import/classify.py, which files the first two as packaging.
+  if (NONFOOD_FIRST_RE.test(low)) return ['altro', ''];
+  if (PACKAGING_FIRST_RE.test(low)) return ['packaging', ''];
+  // The start-of-line words only apply when the line has no weight with a unit (a real weight means food: «SCATOLA CIOCCOLATINI KG 1»);
+  // «spugna», «griglia» and «pul.» also give way to a food word, the shape words do not («SCATOLA TORTA PANNA 30X30X12» is a box).
+  if (parsePack(d) === null) {
+    if (NONFOOD_START_RE.test(low) && !(FOOD_RE.test(low) || FOOD_MORE_RE.test(low))) return ['altro', ''];
+    if (PACKAGING_START_RE.test(low)) return ['packaging', ''];
+  }
+  if (DRINK_FIRST_RE.test(low)) return ['rivendita', ''];
   if (READY_RE.test(low)) return ['rivendita', ''];
-  if (FOOD_RE.test(low)) return ['ingrediente', ''];
+  if (FOOD_RE.test(low) || FOOD_MORE_RE.test(low)) return ['ingrediente', ''];
   // MISE 2 (28 Nov 2026): tools and cleaning words win over the packaging words «alluminio» and «vasch»
   // («PADEL ALLUMINIO ANTIAD 24CM» is a pan, «DETERSIVO VASCHE» a detergent). All of them are words of NONFOOD_RE.
   if (TOOLS_FIRST_RE.test(low)) return ['altro', ''];
@@ -68,6 +82,8 @@ export function classify(description: unknown, quantity: number | null | undefin
   // MISE 2: the tools, clothing and cleaning words were the tail of the packaging list (keywords.ts says why they moved).
   if (NONFOOD_RE.test(low)) return ['altro', ''];
   if (BEVERAGE_RE.test(low)) return ['rivendita', ''];
+  // MISE 2 (13 Dec 2026): a box size, no food word and no weight: a box, a tray, a holder («PORTA TORTA 30X30X5»).
+  if (withoutBoxSize(withFractions(d)) !== withFractions(d) && !parsePack(d) && !FOODISH_BOX_RE.test(low)) return ['packaging', ''];
   return ['ingrediente', ''];
 }
 
@@ -114,7 +130,8 @@ const P_G_DOT = new RegExp(
 const P_G = new RegExp(`${NUM}\\s*(?:GR?|G)${B_END}`, 'u');
 const P_LT = new RegExp(`${B_START}LT\\.?\\s*${NUM}|${NUM}\\s*(?:LT|L)${B_END}`, 'u');
 const P_ML = new RegExp(`${B_START}ML\\.?\\s*(\\d+)|(\\d+)\\s*ML${B_END}`, 'u');
-const P_CL = new RegExp(`(\\d+)\\s*CL${B_END}`, 'u');
+// MISE 2 (13 Dec 2026): «CL.75» (the unit first, a dot, two or three digits) is 75 cl too, as «ML 500» and «LT 1» already are.
+const P_CL = new RegExp(`(\\d+)\\s*CL${B_END}|${B_START}CL\\.?\\s*(\\d{2,3})(?!\\d)`, 'u');
 
 // «35/40gr 2Kg* 55pz»: the piece weight is written too, and 55 pieces of 35–40 g ARE the 2 kg, so the 55 counts
 // pieces in one carton, not cartons (real invoice, 1 Nov 2026: read as 110 kg, a believable-looking 0.13 €/kg).
@@ -147,8 +164,25 @@ function centilitresToMl(size: number, d: string): number {
   return BEVERAGE_RE.test(d) && size > CL_IS_ML_ABOVE ? size : size * 10;
 }
 
+// MISE 2 (13 Dec 2026): a BOX SIZE is not a weight. «PORTA COLOMBA MIS 20,5X30X15 G.ESEMPIO» read 15 g (the «G.» of a brand), «SCATOLA
+// 33X33X5» a 5 g box. Three numbers joined by X (or two, the first with a decimal) are taken out before the size is read, unless a
+// real unit sits right after them («BURRO 6X4X100G», «SO-FOR 5X 1KG») or right before them («LT 1,5X6», «CL 5 X 24»). «G.» followed by
+// a letter is the start of a name, not grams. The same rule in invoice-import/classify.py (`_without_box_size`).
+const BOX_NUM = '[0-9]+(?:[.,][0-9]+)?';
+const BOX_RE = new RegExp(
+  `(?<![0-9.,/])(${BOX_NUM})\\s*[X×]\\s*(${BOX_NUM})(?:\\s*[X×]\\s*(${BOX_NUM}))?(?![0-9]|[.,][0-9])`, 'gu');
+const UNIT_AFTER_RE = new RegExp(`^\\s*(?:KG|GR|G|LT|ML|CL|L)${B_END}(?!\\.[A-Z])`, 'u');
+const UNIT_BEFORE_RE = /(?:^|[^A-Z])(?:KG|GR?|LT|L|ML|CL)\.?\s*$/u;
+function withoutBoxSize(d: string): string {
+  return d.replace(BOX_RE, (whole: string, first: string, _second: string, third: string | undefined, offset: number) => {
+    if (third === undefined && !/[.,]/u.test(first)) return whole;
+    if (UNIT_AFTER_RE.test(d.slice(offset + whole.length)) || UNIT_BEFORE_RE.test(d.slice(0, offset))) return whole;
+    return ' ';
+  });
+}
+
 export function parsePack(description?: unknown): PackInfo | null {
-  const d = withFractions(description);
+  const d = withoutBoxSize(withFractions(description));
 
   // MISE 2 (14 Nov 2026): a drink sized by a fraction then a count, «ACQUA SABRINELLA NAT 1/2X12», «ACQUA VERA NAT.1/2X24»: half a
   // litre, twelve (twenty-four) bottles. Without it the line had no size at all, and «LT 1/2X24» read as ONE litre (the «LT 1»
@@ -214,7 +248,7 @@ export function parsePack(description?: unknown): PackInfo | null {
   m = P_ML.exec(d);
   if (m) return packInfo(Number(m[1] || m[2]), 'ml');
   m = P_CL.exec(d);
-  if (m) return packInfo(centilitresToMl(Number(m[1]), d), 'ml');
+  if (m) return packInfo(centilitresToMl(Number(m[1] || m[2]), d), 'ml');
   return null;
 }
 
@@ -346,14 +380,18 @@ const TRIM_CHARS = ' \t-.,;:*/';
 // «Nome in fattura»: the description exactly as the supplier wrote it, with ONLY the {…} lot blocks taken away and the
 // whitespace collapsed — case and everything else kept. It is how the import tells a product it already holds
 // from a new one, so it must never be «cleaned» further.
+// MISE 2 (13 Dec 2026): the lot and expiry text written without braces goes too (lot-text.ts), and the separators it leaves behind.
 export function invoiceNameOf(description?: unknown): string {
-  return String(description || '').replace(/\{.*?\}/g, ' ').replace(/\s+/g, ' ').trim();
+  const text = String(description || '').replace(/\{.*?\}/g, ' ');
+  const stripped = stripLot(text);
+  const name = stripped.replace(/\s+/g, ' ').trim();
+  return stripped === text ? name : stripChars(name, ' \t-,;:/');
 }
 
 // The proposed «Nome in Mise»: sizes, pack words, codes and lot text taken away,
 // only the first letter in capitals.
 export function cleanName(description?: unknown, articleCode: unknown = ''): string {
-  const original = String(description || '').replace(/\{.*?\}/g, ' ').replace(/\s+/g, ' ').trim()
+  const original = stripLot(String(description || '').replace(/\{.*?\}/g, ' ')).replace(/\s+/g, ' ').trim()
     .replace(/^\*+/, '').trim();
   let s = original;
   for (const re of CLEAN_RES) s = s.replace(re, ' ');
