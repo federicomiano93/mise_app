@@ -12,7 +12,7 @@
 // the recipe book rounds once, to a clean step (clean-step.ts), and `rowTextOf` prints what it receives.
 //
 // ⚠️ DIFFERS ON PURPOSE (the owner's decision, 16 Nov 2026): the PDF's first row sits lower (FIRST_ROW_GAP 88, the original's 48),
-// and `pdfLayout` takes an optional `total` — a Total row closing the list, label and weight bold, a line above it. Mise 2 only:
+// and `pdfLayout` takes an optional `total` — a Total row closing the list, label and weight bold, set apart by space and no line. Mise 2 only:
 // `printedTotalGrams`, the rows as printed added up. The original's pdfLayout is no longer compared output for output. Also Mise 2
 // only: `titleFileName`, the recipe book's file name (its title, as written); and `xlsxSheet` writes NO Total row when nothing in the
 // list can be weighed (pieces only), where the original writes «Total 0 g». What the
@@ -279,6 +279,9 @@ const HORIZONTAL_MIN_SIZE = 9;
 const MIN_DOTS = 3;
 const DIVIDER_AIR = 14;        // extra space a divider line adds between two rows
 const DIVIDER_WIDTH = 0.75;
+// The extra space above the Total at the full 30 pt leading: 65 pt from the last row. It shrinks with the leading (the owner's
+// decision of 13 Dec 2026), but the Total never sits closer to the list than two groups do to each other (DIVIDER_AIR).
+const TOTAL_AIR = 2.5 * DIVIDER_AIR;
 const ROW_ASCENT = 0.715;      // a row's height above its baseline, as a share of its font size
 const ROW_DESCENT = 0.21;      // and below it
 const ELLIPSIS = '…';
@@ -308,9 +311,10 @@ function truncated(text: string, maxW: number, size: number, bold: boolean, meas
 // pdfLayout({ title, rows: [{ name, text, dividerAfter? }], total? }, measure) -> { items, lines, titleSize, fontSize, leading }
 // `measure(text, sizePt, bold)` is the width in points. Pure: the caller decides how to measure
 // (jsPDF's getTextWidth in the app and in the tests), so the geometry can be checked without a PDF.
-// ⚠️ THE TOTAL ROW (Mise 2, the owner's decision of 16 Nov 2026) is one more row at the end: its label AND its weight bold, a line
-// above it as wide as the block with a divider's own air. It takes part in the fit like any row: the vertical one counts it and
-// its line, the horizontal one measures its label in bold.
+// ⚠️ THE TOTAL ROW (Mise 2, the owner's decisions of 16 Nov and 13 Dec 2026) is one more row at the end: its label AND its weight
+// bold, NO line above it, and more space than between two groups (TOTAL_AIR). A divider put under the last ingredient is not
+// drawn: it would be that line. The row takes part in the fit like any other: the vertical one counts it and its space, the
+// horizontal one measures its label in bold.
 export function pdfLayout({ title, rows, total = null }: PdfLayoutInput, measure: Measure): PdfLayout {
   const items: PdfItem[] = [];
 
@@ -327,22 +331,35 @@ export function pdfLayout({ title, rows, total = null }: PdfLayoutInput, measure
   // Every line of the list: the ingredients, then the Total. Only the Total's label is bold.
   const all: { name: string; text: string; dividerAfter?: boolean; bold: boolean }[] = rows.map(r => ({ ...r, bold: false }));
   if (total !== null) all.push({ name: total.label, text: total.text, bold: true });
-  // A line under a row that asks for it, never under the last (nothing below it); and always above the Total.
+  // A line under a row that asks for it, never under the last ingredient: below it there is nothing, or the Total's own space.
   const n = all.length;
-  const lineAfter = (i: number): boolean => i < n - 1 && (all[i]!.dividerAfter === true || (total !== null && i === n - 2));
+  const lineAfter = (i: number): boolean => i < rows.length - 1 && all[i]!.dividerAfter === true;
+  // The Total is set apart from the row above it; alone on the page it has nothing to be set apart from.
+  const totalApart = total !== null && rows.length > 0;
 
   // Vertical size: the whole list on ONE page. Leading shrinks first, then the font.
   const firstY = TITLE_Y + FIRST_ROW_GAP;
   const room = PAGE_H - BOTTOM_MARGIN - firstY;
-  const breaks = all.filter((_, i) => lineAfter(i)).length;
+  // The gaps that hold a divider's air: the lines and, at its smallest, the space above the Total.
+  const breaks = all.filter((_, i) => lineAfter(i)).length + (totalApart ? 1 : 0);
   const minLeading = LEADING_RATIO * VERTICAL_MIN_SIZE;
   let air = breaks > 0 ? DIVIDER_AIR : 0;
   // The air gives way only when the rows are already at their tightest, so a long recipe stays on one page.
   if (n > 1 && breaks > 0 && (room - breaks * air) / (n - 1) < minLeading) {
     air = Math.max(0, (room - (n - 1) * minLeading) / breaks);
   }
-  const perRow = n > 1 ? (room - breaks * air) / (n - 1) : ROW_LEADING;
-  const leading = Math.min(ROW_LEADING, perRow);
+  let leading = Math.min(ROW_LEADING, n > 1 ? (room - breaks * air) / (n - 1) : ROW_LEADING);
+  let totalAir = totalApart ? air : 0;
+  // The Total's space is a share of the leading, so the two shrink together; once that share is no more than a divider's air
+  // (leading of 12 pt and less) the Total keeps the divider's air, worked out above.
+  if (totalApart && air === DIVIDER_AIR) {
+    const share = TOTAL_AIR / ROW_LEADING;
+    const together = Math.min(ROW_LEADING, (room - (breaks - 1) * air) / (n - 1 + share));
+    if (together * share > air) {
+      leading = together;
+      totalAir = together * share;
+    }
+  }
   const fontSize = leading < LEADING_RATIO * ROW_SIZE
     ? Math.max(VERTICAL_MIN_SIZE, Math.floor((leading / LEADING_RATIO) * 2) / 2)
     : ROW_SIZE;
@@ -364,7 +381,7 @@ export function pdfLayout({ title, rows, total = null }: PdfLayoutInput, measure
   const lines: PdfLine[] = [];
   let breaksAbove = 0;
   all.forEach((r, i) => {
-    const y = firstY + i * leading + breaksAbove * air;
+    const y = firstY + i * leading + breaksAbove * air + (i === n - 1 ? totalAir : 0);
     // ⚠️ RIGHT-ALIGNED BY MEASUREMENT, character by character (pdfMeasurer), never by jsPDF's align: 'right', whose width
     // counts kerning that a Tj does not draw: every weight, of any number of digits, ends exactly at WEIGHT_RIGHT.
     const weightW = measure(r.text, size, true);
