@@ -186,7 +186,7 @@ describe('an ingredient nobody has declared', () => {
     await user.click(await anywayButton());
     await answer(user, 'Print');
     await main().findByText('Label not complete', undefined, LOAD);
-    expect(document.activeElement).not.toBe(document.body);
+    await waitFor(() => { expect(document.activeElement).not.toBe(document.body); });
   });
 });
 

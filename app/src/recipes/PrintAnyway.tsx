@@ -78,8 +78,14 @@ export function IncompleteLine() {
   const { t } = useT();
   const line = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
-    const on = document.activeElement;
-    if (on === null || on === document.body) line.current?.focus();
+    const take = () => {
+      const on = document.activeElement;
+      if (on === null || on === document.body) line.current?.focus();
+    };
+    take();
+    // On a slow device the closing question can still hold the focus here, and drop it on the page a moment later.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(take); });
+    return () => { cancelAnimationFrame(frame); };
   }, []);
   return <p ref={line} tabIndex={-1} className={styles.incomplete}>{t('label.incomplete')}</p>;
 }
