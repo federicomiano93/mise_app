@@ -1,4 +1,4 @@
-import { costProduct, productionCost, semiCardCost, suggestedGrossPrice } from '@mise/shared/foodcost-model';
+import { costProduct, effectiveTarget, productionCost, semiCardCost, suggestedGrossPrice } from '@mise/shared/foodcost-model';
 import type { CostTables, FoodCostStatus, Product, SaleUnit } from '@mise/shared/foodcost-model';
 import { recipeProductId } from '@mise/shared/from-recipes';
 import { cardsOfRecipe } from './recipeCards';
@@ -32,7 +32,7 @@ export function cardFigures(product: Product, tables: CostTables): CardFigures {
     const result = costProduct(product, tables);
     const suggested = cost.unitCost === null
       ? null
-      : suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: product.foodCostTarget });
+      : suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: effectiveTarget(product, tables) });
     return {
       kind: 'finished',
       pct: result.foodCostPct,

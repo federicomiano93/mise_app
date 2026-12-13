@@ -20,6 +20,7 @@
 //   • a refused save rolls back only if no later save of the same product has been made since —
 //     otherwise the rollback would put back a version older than what is now on screen.
 
+import { cakeIdOfProduct } from '@mise/shared/cake-model';
 import { withRecipeNames } from '@mise/shared/card-name';
 import { normalizeProduct, normalizeProducts } from '@mise/shared/foodcost-model';
 import { productFromRecipe } from '@mise/shared/from-recipes';
@@ -28,8 +29,10 @@ import type { CostTables, Product, ProductKind } from '@mise/shared/foodcost-mod
 import { restoreAfterRefusal } from '@mise/shared/foodcost-weighing';
 import { positiveNumber } from '@mise/shared/price-model';
 import type { KeyValueStorage } from '../session/backend';
-import { nextRank, readCategories } from './categoriesModel';
+import { cardCategories, nextRank, readCategories } from './categoriesModel';
 import type { Category } from './categoriesModel';
+import { categoryTarget, readTargets, withEdits } from './targetsModel';
+import type { CategoryTargets, TargetEdits } from './targetsModel';
 import type { CakeCompanionDelete, CakeCompanionSave, FoodcostSource, RecipeLossPatch, StoredDoc } from './foodcostSource';
 
 // ⚠️ THE CURRENT APP'S KEYS, WITH THEIR MEANING (both apps share one origin): either app may paint
@@ -48,6 +51,10 @@ export type FoodcostMessage =
   | { readonly kind: 'product-not-deleted' }
   // The hourly labour cost was refused: the old one is back.
   | { readonly kind: 'rate-not-saved' }
+  // The categories' targets were refused: the old ones are back, and no card was touched.
+  | { readonly kind: 'targets-not-saved' }
+  // The targets are saved, but these many cards could not be handed to their category: they keep their own target.
+  | { readonly kind: 'cards-not-following'; readonly count: number }
   // The products' live stream died.
   | { readonly kind: 'products-stream-broken' }
   // A category's save or removal was refused (model 4): it is back as it was.
@@ -94,6 +101,10 @@ export interface FoodcostSnapshot {
   // The rate has answered once (always true for somebody who does not run the place: there is
   // nothing to wait for). The Settings screen copies the rate only after this.
   readonly settingsLoaded: boolean;
+  // The food cost target of each category (12 Dec 2026; keys: targetsModel.ts). {} until they arrive and after a quiet failure: a card
+  // is then measured against its own target only. `targetsLoaded` is settingsLoaded's word: the Settings screen copies them after it.
+  readonly targets: CategoryTargets;
+  readonly targetsLoaded: boolean;
   // The lookup tables, in the shape the cost models expect: the SAME object until one of its three
   // parts changes, so a screen can memoise on it.
   readonly tables: CostTables;
@@ -174,6 +185,10 @@ export interface FoodcostStore {
   deleteCategory(id: string): void;
   // The hourly labour cost (null clears it), local-first.
   saveLabourRate(rate: number | null): void;
+  // The categories' targets that changed (null takes one off), local-first. `followers`: the cards that let go of their own target and follow their category.
+  // ⚠️ THE CARDS WAIT FOR THE SERVER TO TAKE THE TARGETS: emptied first, a refusal would leave them with no target at all. Offline
+  // they change when the signal is back (while the app stays open); closed before that, they simply keep their own.
+  saveTargets(edits: TargetEdits, followers?: readonly string[]): void;
   // A product's margin history, read once.
   getProductHistory(productId: string): Promise<StoredDoc[]>;
 }
@@ -237,6 +252,8 @@ export function createFoodcostStore(
   let recipeWords: readonly string[] | null = null;
   let labourCostPerHour: number | null = null;
   let settingsLoaded = !options.canManage;
+  let targets: CategoryTargets = {};
+  let targetsLoaded = false;
   let inFlight = 0;
 
   // Which save of each product is the latest: a refusal rolls back only its own save.
@@ -256,6 +273,24 @@ export function createFoodcostStore(
   let productsById: Readonly<Record<string, Product>> = {};
   let productsIndexed: readonly Product[] | null = null;
   let tables: CostTables = { recipes, ingredients, products: productsById, labourCostPerHour };
+
+  // What a card's category says about its target, for the cost model (effectiveTarget): made again only when something it reads changes,
+  // so an unchanged `tables` stays the same object. Absent while no category has a target.
+  let targetOf: CostTables['targetOf'] = undefined;
+  let targetOfFrom: readonly unknown[] = [];
+  function categoryTargets(): CostTables['targetOf'] {
+    const from = [targets, recipeWords, categories, recipes];
+    if (from.some((part, index) => part !== targetOfFrom[index])) {
+      targetOfFrom = from;
+      if (Object.keys(targets).length === 0) targetOf = undefined;
+      else {
+        const groups = cardCategories({ words: recipeWords, categories, recipes });
+        const held = targets;
+        targetOf = product => categoryTarget(product, groups, held);
+      }
+    }
+    return targetOf;
+  }
 
   // ⚠️ THE NAME A CARD IS SHOWN UNDER FOLLOWS ITS RECIPE (shared/card-name.ts): the snapshot's products and the cost tables hold the
   // DERIVED list, memoised so an unchanged card is the same object; `products` above stays the raw list that is cached, rolled back and
@@ -277,13 +312,14 @@ export function createFoodcostStore(
       productsById = index;
       productsIndexed = shown;
     }
+    const follow = categoryTargets();
     if (tables.recipes !== recipes || tables.ingredients !== ingredients || tables.products !== productsById
-      || tables.labourCostPerHour !== labourCostPerHour) {
-      tables = { recipes, ingredients, products: productsById, labourCostPerHour };
+      || tables.labourCostPerHour !== labourCostPerHour || tables.targetOf !== follow) {
+      tables = { recipes, ingredients, products: productsById, labourCostPerHour, ...(follow ? { targetOf: follow } : {}) };
     }
     return {
       products: shown, productsLoaded, productsFromServer, recipes, recipesLoaded, recipesFromServer, recipesFailed, ingredients,
-      ingredientsLoaded, ingredientsFailed, suppliers, categories, categoriesLoaded, recipeWords, labourCostPerHour, settingsLoaded, tables, unsent: inFlight > 0,
+      ingredientsLoaded, ingredientsFailed, suppliers, categories, categoriesLoaded, recipeWords, labourCostPerHour, settingsLoaded, targets, targetsLoaded, tables, unsent: inFlight > 0,
     };
   }
 
@@ -362,6 +398,30 @@ export function createFoodcostStore(
         say({ kind: 'loss-not-saved', name: String(prev.name ?? '') });
       });
     }
+  }
+
+  // The cards let go of their own target, one write each (like the weighings: a batch shares ONE read budget). One message for all
+  // the refused ones, when every write has answered.
+  function handToCategory(asked: ReadonlyMap<string, number>): void {
+    const writes: Promise<boolean>[] = [];
+    for (const [id, own] of asked) {
+      const prev = products.find(p => p.id === id);
+      if (!prev || prev.foodCostTarget !== own) continue;
+      const mine = ++seq;
+      saveSeq.set(id, mine);
+      upsertLocal({ ...prev, foodCostTarget: null });
+      const write = source.clearProductTarget(id, cakeIdOfProduct(id));
+      writes.push(write.then(() => true, () => false));
+      track(write, err => {
+        deps.warn('A card could not be handed to its category:', err);
+        if (saveSeq.get(id) === mine && !listenerWillRevert()) upsertLocal(prev);
+      });
+    }
+    if (writes.length === 0) return;
+    void Promise.all(writes).then(done => {
+      const count = done.filter(ok => !ok).length;
+      if (count > 0) say({ kind: 'cards-not-following', count });
+    });
   }
 
   return {
@@ -464,6 +524,22 @@ export function createFoodcostStore(
         },
         () => {
           recipeWords = null;
+          changed();
+        },
+      ));
+
+      // The categories' targets: for EVERYBODY shown the cards (the light and the suggested price follow them). QUIET on failure: the
+      // cards are then measured against their own target, as they were before.
+      stops.push(source.watchTargets(
+        (remote, meta) => {
+          // A «missing» from this phone's own database is not an answer (the labour rate's rule, below).
+          if ((remote === null || remote === undefined) && !meta.fromServer) return;
+          targets = readTargets(remote);
+          targetsLoaded = true;
+          changed();
+        },
+        () => {
+          targetsLoaded = true;
           changed();
         },
       ));
@@ -655,6 +731,30 @@ export function createFoodcostStore(
         }
         say({ kind: 'rate-not-saved' });
       });
+    },
+
+    saveTargets(edits, followers = []) {
+      const prev = targets;
+      const next = withEdits(prev, edits);
+      targets = next;
+      // What each card held when the person answered: one changed since (here or on another phone) is left alone.
+      const asked = new Map<string, number>();
+      for (const id of followers) {
+        const own = products.find(p => p.id === id)?.foodCostTarget ?? null;
+        if (own !== null) asked.set(id, own);
+      }
+      changed();
+      const write = source.saveTargets(edits, new Date(deps.now()).toISOString());
+      track(write, err => {
+        deps.warn('The food cost targets did not sync to Firestore:', err);
+        // Only if nothing newer has arrived meanwhile (another save, or the listener).
+        if (targets === next) {
+          targets = prev;
+          changed();
+        }
+        say({ kind: 'targets-not-saved' });
+      });
+      void write.then(() => { handToCategory(asked); }, () => undefined);
     },
 
     getProductHistory: productId => source.getProductHistory(productId),

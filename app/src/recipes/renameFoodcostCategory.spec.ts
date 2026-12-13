@@ -18,6 +18,7 @@ function sourceAnswering(answers: Answer[] | 'never' | 'error') {
       return stop;
     }),
     saveCategory: vi.fn(async (id, data) => { saved.push({ id, data }); }),
+    renameCategoryTarget: vi.fn(async () => {}),
   };
   return { source, stop, saved };
 }
@@ -38,6 +39,16 @@ describe('renameFoodcostCategory', () => {
       { id: 'b', data: { name: 'Focacce', rank: 9 } },
     ]);
     expect(stop).toHaveBeenCalled();
+  });
+
+  it('⚠️ the category’s target moves with the word, even when no document names it; a refusal says «failed»', async () => {
+    const { source } = sourceAnswering([{ list: [], fromServer: true }]);
+    expect(await renameFoodcostCategory(source, 'Pane', 'Pani')).toBe('done');
+    expect(source.renameCategoryTarget).toHaveBeenCalledWith('Pane', 'Pani');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.mocked(source.renameCategoryTarget).mockRejectedValueOnce(new Error('offline'));
+    expect(await renameFoodcostCategory(source, 'Pane', 'Pani')).toBe('failed');
+    warn.mockRestore();
   });
 
   it('accents are not folded: «Pane» is not «Pàne»', async () => {

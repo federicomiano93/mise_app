@@ -191,7 +191,8 @@ const failures = [];
 
 async function expectAllowed(label, run) {
   const res = await run();
-  if (res.ok) { passed++; return; }
+  // ⚠️ The answer is let go of: a big one left unread (200 food cost targets) holds its connection open, and the suite never exits.
+  if (res.ok) { passed++; await res.body?.cancel(); return; }
   failures.push(`ALLOW expected — ${label}\n      got ${res.status}: ${(await res.text()).slice(0, 200)}`);
 }
 
@@ -199,7 +200,7 @@ async function expectDenied(label, run) {
   const res = await run();
   // A rules refusal is 403. A 400 means the REQUEST was malformed, which would be a
   // bug in this harness masquerading as a passing test — so it is called out.
-  if (res.status === 403) { passed++; return; }
+  if (res.status === 403) { passed++; await res.body?.cancel(); return; }
   if (res.ok) { failures.push(`DENY expected — ${label}\n      but the write SUCCEEDED (${res.status})`); return; }
   failures.push(`DENY expected — ${label}\n      got ${res.status} (not 403): ${(await res.text()).slice(0, 200)}`);
 }
@@ -4909,6 +4910,36 @@ async function staffCards() {
   await expectDenied('a second settings document', () =>
     mergeWrite(`${L}/foodcost-settings/other`, { ...stamp, labourCostPerHour: 15 }, asAccount(MAYA)));
   await expectDenied('deleting the settings', () => deleteWrite(`${L}/foodcost-settings/main`, asAccount(MAYA)));
+
+  // ── Food cost targets, one per category (12 Dec 2026): foodcost-targets/main = { bakery, targets, updatedAt } ──
+  const TG = `${L}/foodcost-targets`;
+  const targets = (over = {}) => ({ ...stamp, targets: { 'c:biscotti': 30, cakes: 35, none: 30 }, updatedAt: '2026-12-12', ...over });
+  await expectAllowed('the manager sets the food cost targets', () => wholeWrite(`${TG}/main`, targets(), asAccount(MAYA)));
+  await expectAllowed('…changes them', () => wholeWrite(`${TG}/main`, targets({ targets: { 'c:pane': 25 } }), asAccount(MAYA)));
+  await expectAllowed('…and empties them', () => wholeWrite(`${TG}/main`, targets({ targets: {} }), asAccount(MAYA)));
+  await expectAllowed('a shown employee reads the targets (the cards follow them)', readAs(SAM, `${TG}/main`));
+  await expectDenied('⚠️ …but cannot change them', () => wholeWrite(`${TG}/main`, targets(), asAccount(SAM)));
+  await expectDenied('a signed-out device reads no target', () => fetch(`${FS}/${TG}/main`, { headers: noAuth() }));
+  await expectDenied('…and sets none', () => wholeWrite(`${TG}/main`, targets(), noAuth()));
+  await expectDenied('targets sent as text', () => wholeWrite(`${TG}/main`, targets({ targets: '30' }), asAccount(MAYA)));
+  await expectDenied('no targets at all', () =>
+    wholeWrite(`${TG}/main`, { ...stamp, updatedAt: '2026-12-12' }, asAccount(MAYA)));
+  await expectAllowed('exactly 200 targets', () =>
+    wholeWrite(`${TG}/main`, targets({ targets: Object.fromEntries(Array.from({ length: 200 }, (_, i) => [`c:${i}`, 30])) }), asAccount(MAYA)));
+  await expectDenied('201 targets', () =>
+    wholeWrite(`${TG}/main`, targets({ targets: Object.fromEntries(Array.from({ length: 201 }, (_, i) => [`c:${i}`, 30])) }), asAccount(MAYA)));
+  await expectDenied('an unknown key beside the targets', () => wholeWrite(`${TG}/main`, targets({ rate: 1 }), asAccount(MAYA)));
+  await expectDenied('targets stamped for another location', () =>
+    wholeWrite(`${TG}/main`, targets({ bakery: 'trattoria-x' }), asAccount(MAYA)));
+  await expectDenied('a second targets document', () => wholeWrite(`${TG}/other`, targets(), asAccount(MAYA)));
+  await expectDenied('…nor is one read', readAs(MAYA, `${TG}/other`));
+  await expectDenied('deleting the targets', () => deleteWrite(`${TG}/main`, asAccount(MAYA)));
+  // A card handed back to its category: one field of it, nothing else (the app's clearProductTarget).
+  await seedDoc(`${L}/products/OWNT`, { ...stamp, name: 'Own target', foodCostTarget: 38, model: 4, kind: 'finished', categoryId: null });
+  await expectAllowed('a card lets go of its own target', () =>
+    mergeWrite(`${L}/products/OWNT`, { ...stamp, foodCostTarget: null }, asAccount(MAYA)));
+  await expectAllowed('one target alone, merged beside the others', () =>
+    mergeWrite(`${TG}/main`, { ...stamp, targets: { 'c:pane': 26 }, updatedAt: '2026-12-13' }, asAccount(MAYA)));
   await expectAllowed('…and records a margin snapshot', () =>
     createWrite(`${L}/products/P1/snapshots`, {
       ...stamp, recordedAt: '2026-09-13', unitCost: 1.2, foodCostPct: 30, sellingPrice: 4,
@@ -4966,6 +4997,8 @@ async function staffCards() {
     ...stamp, grams: refGrams, updatedAt: '2026-11-22',
     rows: [{ diameterCm: 22, baseG: 1, soakG: 1, fillingG: 1, coatingG: 1, decorationG: null }],
   }, asAccount(MAYA)));
+  await expectAllowed('…a cake lets go of its own target (written with its card)', () =>
+    mergeWrite(`${L}/cakes/C1`, { ...stamp, foodCostTarget: null }, asAccount(MAYA)));
   await expectAllowed('the manager deletes a cake', () => deleteWrite(`${L}/cakes/C1`, asAccount(MAYA)));
   await expectDenied('⚠️ and a price is still written only by whoever runs the place',
     () => mergeWrite(`${L}/ingredient-prices/flour`, { ...stamp, priceUnit: 'kg', pricePerUnit: 9 }, asAccount(SAM)));
@@ -5243,6 +5276,9 @@ async function partialOwners() {
   await expectDenied('…deletes no product', () => deleteWrite(`${L}/products/P1`, asAccount(KITCHEN)));
   await expectDenied('…sets no labour cost', () =>
     mergeWrite(`${L}/foodcost-settings/main`, { ...stamp, labourCostPerHour: 1 }, asAccount(KITCHEN)));
+  await expectDenied('…reads no food cost target', readAs(KITCHEN, `${L}/foodcost-targets/main`));
+  await expectDenied('…sets none', () =>
+    wholeWrite(`${L}/foodcost-targets/main`, { ...stamp, targets: { none: 30 }, updatedAt: 'x' }, asAccount(KITCHEN)));
   await expectDenied('⚠️ …reads no ordering link', readAs(KITCHEN, `${L}/client-accounts/${CLIENT_A.uid}`));
   await expectDenied('…mints none', () =>
     wholeWrite(`${L}/client-accounts/${NOBODY.uid}`, grant, asAccount(KITCHEN)));
@@ -5296,6 +5332,9 @@ async function partialOwners() {
     wholeWrite(`${L}/invoice-imports/imps`, { ...stamp, fileName: 'fatture.zip', importedAt: '2026-11-08T10:00:00.000Z', firstDate: '2026-10-01', lastDate: '2026-10-31', months: ['2026-10'], invoiceIds: ['18000000001'] }, asAccount(SALES)));
   await expectAllowed('…sets the labour cost', () =>
     mergeWrite(`${L}/foodcost-settings/main`, { ...stamp, labourCostPerHour: 15, updatedAt: '2026-11-01' }, asAccount(SALES)));
+  await expectAllowed('…sets the food cost targets', () =>
+    wholeWrite(`${L}/foodcost-targets/main`, { ...stamp, targets: { none: 30 }, updatedAt: 'x' }, asAccount(SALES)));
+  await expectAllowed('…and reads them', readAs(SALES, `${L}/foodcost-targets/main`));
   await expectAllowed('…mints an ordering link', () =>
     wholeWrite(`${L}/client-accounts/${NOBODY.uid}`, grant, asAccount(SALES)));
   await expectAllowed('…revokes it', () => deleteWrite(`${L}/client-accounts/${NOBODY.uid}`, asAccount(SALES)));

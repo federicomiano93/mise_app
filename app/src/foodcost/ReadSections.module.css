@@ -130,3 +130,16 @@
 .live > .warn {
   padding-top: var(--s2);
 }
+
+/* A row's label with the guide's «?» after it (the food cost target). The 44px button lends its height to the row's padding, so the
+   row is no taller than its neighbours. */
+.row dt.withHelp {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+}
+
+.help {
+  display: flex;
+  margin: calc(-1 * var(--s3)) 0;
+}

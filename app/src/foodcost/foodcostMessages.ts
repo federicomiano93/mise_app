@@ -19,6 +19,10 @@ export function messageText(
       return t('fc.couldnTDeleteThe');
     case 'rate-not-saved':
       return t('fc.settings.couldNotSave');
+    case 'targets-not-saved':
+      return t('fc.targets.couldNotSave');
+    case 'cards-not-following':
+      return t('fc.targets.cardsNotFollowing', { n: message.count });
     case 'products-stream-broken':
       return t('fc.liveSyncInterruptedProducts');
     case 'category-not-saved':

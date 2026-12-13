@@ -13,7 +13,7 @@ type Ref = { kind: string; path: string; parts?: unknown[] };
 
 function fakeKit() {
   const listeners: { target: Ref; options: unknown; next: (snap: unknown) => void; error: (err: unknown) => void; stopped: boolean }[] = [];
-  const batches: { sets: [Ref, Record<string, unknown>][]; deletes: Ref[]; committed: boolean }[] = [];
+  const batches: { sets: [Ref, Record<string, unknown>][]; updates: [Ref, Record<string, unknown>][]; deletes: Ref[]; committed: boolean }[] = [];
   let autoIds = 0;
   const fs = {
     collection: (_db: unknown, ...segments: string[]): Ref => ({ kind: 'collection', path: segments.join('/') }),
@@ -35,16 +35,18 @@ function fakeKit() {
       return () => { entry.stopped = true; };
     }),
     writeBatch: vi.fn(() => {
-      const batch = { sets: [] as [Ref, Record<string, unknown>][], deletes: [] as Ref[], committed: false };
+      const batch = { sets: [] as [Ref, Record<string, unknown>][], updates: [] as [Ref, Record<string, unknown>][], deletes: [] as Ref[], committed: false };
       batches.push(batch);
       return {
         set: (ref: Ref, data: Record<string, unknown>) => { batch.sets.push([ref, data]); },
+        update: (ref: Ref, data: Record<string, unknown>) => { batch.updates.push([ref, data]); },
         delete: (ref: Ref) => { batch.deletes.push(ref); },
         commit: async () => { batch.committed = true; },
       };
     }),
     setDoc: vi.fn(async (_ref: Ref, _data: Record<string, unknown>, _options?: unknown) => {}),
     updateDoc: vi.fn(async (_ref: Ref, _data: Record<string, unknown>) => {}),
+    deleteField: () => 'DELETED',
     deleteDoc: vi.fn(async (_ref: Ref) => {}),
     getDocs: vi.fn(async (_q: Ref) => ({ docs: [{ id: 's1', data: () => ({ foodCostPct: 31 }) }] })),
   };
@@ -298,6 +300,68 @@ describe('the Food cost source, as firestore.rules expect it', () => {
     listener!.next({ exists: () => false, data: () => undefined, metadata: { fromCache: true } });
     listener!.error(new Error('permission-denied'));
     expect(seen).toEqual([[{ labourCostPerHour: 14 }, true], [null, false], [null, true]]);
+  });
+
+  // The categories' targets (12 Dec 2026): `foodcost-targets/main` = { bakery, targets, updatedAt } and nothing else.
+  test('⚠️ only the CHANGED targets are written, merged (a colleague\'s other numbers stay), stamped; one taken off is deleted; nothing changed writes nothing', async () => {
+    const { kit, fs } = fakeKit();
+    const source = createFirestoreFoodcostSource(() => Promise.resolve(kit), 'bakery');
+    await source.saveTargets({}, '2026-12-12');
+    expect(fs.setDoc).not.toHaveBeenCalled();
+    await source.saveTargets({ 'c:pane': 25, 'c:dolci': null }, '2026-12-12');
+    expect(fs.setDoc).toHaveBeenCalledTimes(1);
+    const [ref, data, options] = fs.setDoc.mock.calls[0]!;
+    expect(ref.path).toBe('locations/bakery/foodcost-targets/main');
+    expect(data).toEqual({ bakery: 'bakery', targets: { 'c:pane': 25, 'c:dolci': 'DELETED' }, updatedAt: '2026-12-12' });
+    expect(options).toEqual({ merge: true });
+  });
+
+  test('the targets read live: the map as stored, null when missing, and a refusal told apart', async () => {
+    const { kit, live } = fakeKit();
+    const source = createFirestoreFoodcostSource(() => Promise.resolve(kit), 'bakery');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const seen: unknown[] = [];
+    const onError = vi.fn();
+    source.watchTargets((targets, meta) => seen.push([targets, meta.fromServer]), onError);
+    await settle();
+    const [listener] = live('locations/bakery/foodcost-targets/main');
+    expect(listener!.options).toEqual({ includeMetadataChanges: true });
+    listener!.next({ exists: () => false, data: () => undefined, metadata: { fromCache: true } });
+    listener!.next({ exists: () => true, data: () => ({ targets: { none: 30 } }), metadata: { fromCache: false } });
+    listener!.error(new Error('permission-denied'));
+    expect(seen).toEqual([[null, false], [{ none: 30 }, true]]);
+    expect(onError).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  test('⚠️ a card handed to its category: ONE field, by update; a cake and its card in one batch; an odd id writes nothing', async () => {
+    const { kit, fs, batches } = fakeKit();
+    const source = createFirestoreFoodcostSource(() => Promise.resolve(kit), 'bakery');
+    await source.clearProductTarget('p1', null);
+    expect(fs.updateDoc.mock.calls.map(([ref, data]) => [ref.path, data])).toEqual([['locations/bakery/products/p1', { bakery: 'bakery', foodCostTarget: null }]]);
+    await source.clearProductTarget('cake-k1', 'k1');
+    expect(batches[0]!.committed).toBe(true);
+    expect(batches[0]!.sets).toEqual([]);
+    expect(batches[0]!.updates.map(([ref, data]) => [ref.path, data])).toEqual([
+      ['locations/bakery/products/cake-k1', { bakery: 'bakery', foodCostTarget: null }],
+      ['locations/bakery/cakes/k1', { bakery: 'bakery', foodCostTarget: null }],
+    ]);
+    await expect(source.clearProductTarget('a/b', null)).rejects.toThrow();
+    expect(fs.updateDoc).toHaveBeenCalledTimes(1);
+  });
+
+  test('a renamed word moves its target in a transaction; nothing is written when it has none', async () => {
+    const { kit, fs } = fakeKit();
+    const source = createFirestoreFoodcostSource(() => Promise.resolve(kit), 'bakery');
+    const sets: [string, Record<string, unknown>][] = [];
+    const stored = { exists: () => true, data: () => ({ targets: { 'c:pane': 25, none: 30 } }) };
+    (fs as unknown as { runTransaction: unknown }).runTransaction = async (_db: unknown, run: (tx: unknown) => Promise<void>) =>
+      run({ get: async () => stored, set: (ref: Ref, data: Record<string, unknown>) => { sets.push([ref.path, data]); } });
+    await source.renameCategoryTarget('Dolci', 'Torte');
+    expect(sets).toEqual([]);
+    await source.renameCategoryTarget('Pane', 'Pani');
+    expect(sets).toEqual([['locations/bakery/foodcost-targets/main',
+      { bakery: 'bakery', targets: { none: 30, 'c:pani': 25 }, updatedAt: expect.any(String) }]]);
   });
 
   // POST-SWITCH (step 4 of the Food cost plan): the suppliers, read for their names. Quiet, like the ingredients, and stopped by

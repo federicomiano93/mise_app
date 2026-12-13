@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { flushSync } from 'react-dom';
-import { productionCost, suggestedGrossPrice } from '@mise/shared/foodcost-model';
+import { effectiveTarget, productionCost, suggestedGrossPrice } from '@mise/shared/foodcost-model';
 import type { CostTables, Product, SaleUnit } from '@mise/shared/foodcost-model';
 import { fcMoney, fcNumber } from '@mise/shared/fc-number';
 import type { MessageKey } from '../i18n/en';
@@ -38,9 +38,10 @@ export function SuggestedPrice({ product, tables, sellingPrice, onUse }: Props) 
   const money = useMoney();
   const box = useRef<HTMLDivElement>(null);
   const cost = productionCost(product, tables);
+  const target = effectiveTarget(product, tables);
   const price = cost.unitCost === null
     ? null
-    : suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: product.foodCostTarget });
+    : suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: target });
   const inUse = price !== null && sellingPrice !== null && Math.abs(sellingPrice - price) < 0.005;
   return (
     // Focusable (not in the tab order) and live: the button below goes away the moment it is used,
@@ -63,7 +64,7 @@ export function SuggestedPrice({ product, tables, sellingPrice, onUse }: Props) 
           <p className={styles.basis}>
             {t('fc.suggestedPriceBasis', {
               vat: fcNumber(Number(product.vatRate), money),
-              target: fcNumber(Number(product.foodCostTarget), money),
+              target: fcNumber(Number(target), money),
             })}
           </p>
           {/* ⚠️ A PARTLY PRICED PRODUCT COSTS MORE THAN IT SAYS, so the price that would hit the target is HIGHER than this one

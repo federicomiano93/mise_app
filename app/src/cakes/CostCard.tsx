@@ -2,7 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { BookOpen, ListChecks, TriangleAlert } from 'lucide-react';
 import { MAX_SLICES } from '@mise/shared/cake-model';
 import type { CakeTotals } from '@mise/shared/cake-model';
-import { costProduct, vatRatesFor } from '@mise/shared/foodcost-model';
+import { costProduct, effectiveTarget, vatRatesFor } from '@mise/shared/foodcost-model';
 import { fcMoney, fcNumber } from '@mise/shared/fc-number';
 import { countryOf } from '@mise/shared/market';
 import { useFoodcost } from '../foodcost/FoodcostContext';
@@ -10,6 +10,7 @@ import { lineName } from '../foodcost/lineNotes';
 import { NumberBox } from '../foodcost/NumberBox';
 import { percentText, statusWord } from '../foodcost/productRowModel';
 import { SuggestedPrice } from '../foodcost/SuggestedPrice';
+import { TargetField } from '../foodcost/TargetField';
 import { VatGuideDialog } from '../foodcost/VatGuideDialog';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n/useT';
@@ -95,7 +96,8 @@ export function CostCard({ totals, sellingPrice, texts, showLabour, invalid, sli
   const unpriced = named.filter(name => !name.missing && name.text !== '');
   const unpricedNames = unpriced.map(name => name.text).join(', ');
 
-  const target = totals.product.foodCostTarget;
+  // ⚠️ THE TARGET THE LIGHT IS MEASURED AGAINST (own, else the «Cakes» group's), not only the number typed in the box.
+  const target = effectiveTarget(totals.product, tables);
   const foodCost = partial ? '?' : result.foodCostPct === null ? '—' : percentText(result.foodCostPct, money);
   const light = partial || result.foodCostPct === null ? 'none' : (result.status ?? 'none');
   // What stops the food cost from being worked out, in the person's own words (the cake is always sold by the piece, so only these three apply).
@@ -214,17 +216,15 @@ export function CostCard({ totals, sellingPrice, texts, showLabour, invalid, sli
           ) : null}
         </div>
 
-        <div className={styles.field}>
-          <label htmlFor={`${ids}-target`} className={styles.label}>{t('fc.foodCostTarget')}</label>
-          <NumberBox
-            id={`${ids}-target`}
-            value={texts.target}
-            invalid={invalid === 'foodCostTarget'}
-            maxLength={TEXT_BOX_MAX}
-            inputRef={node => { registerBox('foodCostTarget', node); }}
-            onChange={onTarget}
-          />
-        </div>
+        <TargetField
+          id={`${ids}-target`}
+          text={texts.target}
+          invalid={invalid === 'foodCostTarget'}
+          maxLength={TEXT_BOX_MAX}
+          inputRef={node => { registerBox('foodCostTarget', node); }}
+          onChange={onTarget}
+          product={totals.product}
+        />
 
         <div className={styles.foodCost}>
           <span>

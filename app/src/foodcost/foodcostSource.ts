@@ -11,6 +11,8 @@
 //   • products/{id}/snapshots/{auto} — its margin history, append-only, written in the SAME batch.
 //   • foodcost-settings/main — what an hour of work costs. Read and written only by whoever runs the
 //     place (the rules say so; the store never even listens for anybody else).
+//   • foodcost-targets/main — the food cost target of each category (12 Dec 2026). Read by whoever is shown the cards, written only by
+//     whoever runs the place.
 //   • recipes — the catalogue's, READ to cost a product; and THREE fields of one written: the oven
 //     loss weighed on a product's recipe line. Nothing else of a recipe is ever written from here.
 //   • ingredients + ingredient-prices — Orders' (Suppliers'), READ for ingredient lines and packaging.
@@ -30,6 +32,8 @@ import { normalizeRecipeCategories } from '@mise/shared/recipe-shelf';
 import { withPrices } from '@mise/shared/price-model';
 import type { DocumentReference, Query } from 'firebase/firestore';
 import type { FirestoreKit } from '../session/firebaseBackend';
+import { readTargets, renamedTargets } from './targetsModel';
+import type { TargetEdits } from './targetsModel';
 
 // A document as the store reads it: its id beside its fields.
 export type StoredDoc = { readonly id: string } & Record<string, unknown>;
@@ -129,6 +133,17 @@ export interface FoodcostSource {
   getProductHistory(productId: string, max?: number): Promise<StoredDoc[]>;
   // The hourly labour cost (null clears it), merged with its stamp.
   saveLabourCostPerHour(rate: number | null, updatedAt: string): Promise<void>;
+  // foodcost-targets/main, live: its `targets` as stored, or null when the document does not exist. `meta.fromServer` is the settings'
+  // word: a «missing» from this phone's own copy is not an answer.
+  watchTargets(onChange: (targets: unknown, meta: { readonly fromServer: boolean }) => void, onError: (err: unknown) => void): () => void;
+  // The targets that changed and no other (null takes one off).
+  saveTargets(edits: TargetEdits, updatedAt: string): Promise<void>;
+  // A word of the Ricettario was renamed: its target moves with it, on the SERVER's copy (a transaction: offline it fails, like the
+  // rename itself). Nothing is written when that word has no target.
+  renameCategoryTarget(oldWord: string, newWord: string): Promise<void>;
+  // Hands ONE card back to its category: takes its own target off and touches no other field, so nothing typed on another phone is
+  // overwritten. A cake keeps its target on its own document too: both go in one batch.
+  clearProductTarget(id: string, cakeId: string | null): Promise<void>;
   // The bookings price list (bookings step 2, `price-list/bookings`), live: its fields, or null when it does not exist. `fromServer`
   // tells the server's word from this device's own copy (offline, a device that never read it): only the first may be copied into
   // the screen's ticks, or a phone with no copy would offer an empty list to publish over the real one.
@@ -159,6 +174,8 @@ const LABELS_DOC = 'labels';
 const CAKES = 'cakes';
 const SETTINGS = 'foodcost-settings';
 const SETTINGS_DOC = 'main';
+const TARGETS = 'foodcost-targets';
+const TARGETS_DOC = 'main';
 const PRICE_LIST = 'price-list';
 // How many margin points the history reads: the current app's `max = 30`.
 export const HISTORY_LIMIT = 30;
@@ -204,6 +221,7 @@ export function createFirestoreFoodcostSource(
   const configPath = buildPath(locationId, CONFIG);
   const cakesPath = buildPath(locationId, CAKES);
   const settingsPath = buildPath(locationId, SETTINGS);
+  const targetsPath = buildPath(locationId, TARGETS);
   const priceListPath = buildPath(locationId, PRICE_LIST);
 
   // The venue stamp is applied HERE, never by a caller: the rules require `bakery` to name the
@@ -328,6 +346,55 @@ export function createFirestoreFoodcostSource(
         onChange(null, { fromServer: true });
       },
     ), () => onChange(null, { fromServer: true })),
+
+    watchTargets: (onChange, onError) => listen(kit => kit.fs.onSnapshot(
+      kit.fs.doc(kit.db, targetsPath, TARGETS_DOC),
+      { includeMetadataChanges: true },
+      snap => onChange(
+        snap.exists() ? (snap.data() as Record<string, unknown>)['targets'] : null,
+        { fromServer: !snap.metadata.fromCache },
+      ),
+      err => {
+        console.warn('watch(food cost targets) failed:', err);
+        onError(err);
+      },
+    ), onError),
+
+    // ⚠️ ONLY THE CHANGED KEYS, MERGED: written whole, a form opened before a colleague's change (or a save that waited for the signal)
+    // would put the old numbers back over theirs. ⚠️ NEVER AN EMPTY MAP: in a merge it would replace the whole one.
+    async saveTargets(edits, updatedAt) {
+      if (Object.keys(edits).length === 0) return;
+      const { fs, db } = await firestore();
+      const targets = Object.fromEntries(Object.entries(edits).map(([key, target]) => [key, target === null ? fs.deleteField() : target]));
+      await fs.setDoc(fs.doc(db, targetsPath, TARGETS_DOC), withBakery({ targets, updatedAt }), { merge: true });
+    },
+
+    async renameCategoryTarget(oldWord, newWord) {
+      const { fs, db } = await firestore();
+      const ref: DocumentReference = fs.doc(db, targetsPath, TARGETS_DOC);
+      await fs.runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const held = readTargets((snap.data() as Record<string, unknown>)['targets']);
+        const next = renamedTargets(held, oldWord, newWord);
+        if (next !== held) tx.set(ref, withBakery({ targets: next, updatedAt: new Date().toISOString() }));
+      });
+    },
+
+    // ⚠️ update, NOT set: a card deleted meanwhile must fail, not come back with one field. `bakery` travels with it (stampedFor).
+    async clearProductTarget(id, cakeId) {
+      const { fs, db } = await firestore();
+      const ref: DocumentReference = fs.doc(db, productsPath, checkId(id));
+      if (cakeId === null) {
+        await fs.updateDoc(ref, withBakery({ foodCostTarget: null }));
+        return;
+      }
+      const cakeRef: DocumentReference = fs.doc(db, cakesPath, checkId(cakeId));
+      const batch = fs.writeBatch(db);
+      batch.update(ref, withBakery({ foodCostTarget: null }));
+      batch.update(cakeRef, withBakery({ foodCostTarget: null }));
+      await batch.commit();
+    },
 
     // ⚠️ THE BATCH IS THE POINT: done as two writes the margin point could fail alone, leaving a
     // product whose history has no record of the change just made. Either both land or neither.

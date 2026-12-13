@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Mock } from 'vitest';
 import { withPrices } from '@mise/shared/price-model';
+import { withEdits } from '../foodcost/targetsModel';
 import type { FoodcostSource, ProductsMeta, RecipeLossPatch, StoredDoc } from '../foodcost/foodcostSource';
 
 // A Food cost source for the specs of screens, in memory: products, recipes, ingredients, their
@@ -28,6 +29,8 @@ export type FakeFoodcostSource = FoodcostSource & {
   recipeCategories: string[] | null;
   prices: Map<string, Record<string, unknown>>;
   settings: Record<string, unknown> | null;
+  // foodcost-targets/main: the categories' targets as stored (null: the document does not exist).
+  targets: Record<string, number> | null;
   history: Map<string, StoredDoc[]>;
   // The bookings price list as stored (null: never published). `publishedAt` is a fake timestamp.
   priceList: Record<string, unknown> | null;
@@ -38,10 +41,10 @@ export type FakeFoodcostSource = FoodcostSource & {
   // `recipes`: the recipes' stream fails when it is opened.
   // `category`: a category's save or removal is refused.
   // `newRecipe`: Cakes' recipe-with-its-card batch is refused (both documents or neither).
-  refuse: { save: boolean; create: boolean; loss: boolean; remove: boolean; rate: boolean; history: boolean; products: boolean; recipes: boolean; ingredients?: boolean; publish?: boolean; category?: boolean; newRecipe?: boolean };
+  refuse: { save: boolean; create: boolean; loss: boolean; remove: boolean; rate: boolean; history: boolean; products: boolean; recipes: boolean; ingredients?: boolean; publish?: boolean; category?: boolean; newRecipe?: boolean; targets?: boolean; clearTarget?: boolean };
   // Every write that reached the source, in order.
   // `companion` is the cake that travelled in the same batch (Cakes); the fake also keeps it in `cakes`.
-  saved: { kind: 'product' | 'create' | 'new-recipe' | 'loss' | 'remove' | 'rate' | 'category' | 'category-remove'; id?: string; data?: unknown; snapshot?: unknown; companion?: unknown }[];
+  saved: { kind: 'product' | 'create' | 'new-recipe' | 'loss' | 'remove' | 'rate' | 'category' | 'category-remove' | 'targets' | 'target-rename' | 'clear-target'; id?: string; data?: unknown; snapshot?: unknown; companion?: unknown }[];
   cakes: Map<string, StoredDoc>;
   // The recipe-with-its-card batch, as a mock (what it was called with).
   createRecipeWithCard: Mock<FoodcostSource['createRecipeWithCard']>;
@@ -76,6 +79,7 @@ export function fakeFoodcostSource(seed: {
   recipeCategories?: string[] | null;
   prices?: Record<string, Record<string, unknown>>;
   settings?: Record<string, unknown> | null;
+  targets?: Record<string, number> | null;
   history?: Record<string, StoredDoc[]>;
   priceList?: Record<string, unknown> | null;
 } = {}): FakeFoodcostSource {
@@ -94,8 +98,9 @@ export function fakeFoodcostSource(seed: {
   const categoryWatchers = new Set<ProductsListener>();
   const wordWatchers = new Set<{ onChange: (words: string[]) => void; onError: (err: unknown) => void }>();
   const settingsWatchers = new Set<(data: Record<string, unknown> | null, meta: { readonly fromServer: boolean }) => void>();
+  const targetWatchers = new Set<(targets: unknown, meta: { readonly fromServer: boolean }) => void>();
   const priceListWatchers = new Set<(data: Record<string, unknown> | null, meta: { readonly fromServer: boolean }) => void>();
-  const refuse = { save: false, create: false, loss: false, remove: false, rate: false, history: false, products: false, recipes: false, ingredients: false, publish: false, category: false, newRecipe: false };
+  const refuse = { save: false, create: false, loss: false, remove: false, rate: false, history: false, products: false, recipes: false, ingredients: false, publish: false, category: false, newRecipe: false, targets: false, clearTarget: false };
   const saved: FakeFoodcostSource['saved'] = [];
   let held = false;
   let ingredientsHeld = false;
@@ -112,6 +117,7 @@ export function fakeFoodcostSource(seed: {
     products, recipes, ingredients, suppliers, categories, cakes, prices, history, refuse, saved,
     recipeCategories: seed.recipeCategories === undefined ? null : seed.recipeCategories,
     settings: seed.settings === undefined ? null : seed.settings,
+    targets: seed.targets ?? null,
     priceList: seed.priceList ?? null,
 
     holdPriceList() { priceListHeld = true; },
@@ -128,6 +134,7 @@ export function fakeFoodcostSource(seed: {
       for (const w of categoryWatchers) w.onChange([...categories.values()], FROM_SERVER);
       for (const w of wordWatchers) { if (fake.recipeCategories === null) w.onError(refused()); else w.onChange([...fake.recipeCategories]); }
       for (const w of settingsWatchers) w(fake.settings, { fromServer: true });
+      for (const w of targetWatchers) w(fake.targets, { fromServer: true });
     },
     hold() { held = true; },
     release() { held = false; fake.push(); },
@@ -236,6 +243,34 @@ export function fakeFoodcostSource(seed: {
       settingsWatchers.add(onChange);
       queueMicrotask(() => { if (settingsWatchers.has(onChange)) onChange(fake.settings, { fromServer: true }); });
       return () => { settingsWatchers.delete(onChange); };
+    }),
+
+    watchTargets: vi.fn<FoodcostSource['watchTargets']>(onChange => {
+      targetWatchers.add(onChange);
+      queueMicrotask(() => { if (targetWatchers.has(onChange)) onChange(fake.targets, { fromServer: true }); });
+      return () => { targetWatchers.delete(onChange); };
+    }),
+
+    saveTargets: vi.fn<FoodcostSource['saveTargets']>(async (edits, updatedAt) => {
+      if (refuse.targets) throw refused();
+      saved.push({ kind: 'targets', data: { targets: { ...edits }, updatedAt } });
+      fake.targets = withEdits(fake.targets ?? {}, edits);
+      fake.push();
+    }),
+
+    renameCategoryTarget: vi.fn<FoodcostSource['renameCategoryTarget']>(async (oldWord, newWord) => {
+      if (refuse.targets) throw refused();
+      saved.push({ kind: 'target-rename', data: { oldWord, newWord } });
+    }),
+
+    clearProductTarget: vi.fn<FoodcostSource['clearProductTarget']>(async (id, cakeId) => {
+      if (refuse.clearTarget) throw refused();
+      saved.push({ kind: 'clear-target', id, data: { cakeId } });
+      const product = products.get(id);
+      if (product) products.set(id, { ...product, foodCostTarget: null });
+      const cake = cakeId === null ? undefined : cakes.get(cakeId);
+      if (cake && cakeId !== null) cakes.set(cakeId, { ...cake, foodCostTarget: null });
+      fake.push();
     }),
 
     saveProduct: vi.fn<FoodcostSource['saveProduct']>(async (id, data, snapshot, companion) => {

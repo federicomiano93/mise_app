@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cakeLineCosts } from '@mise/shared/cake-model';
 import type { Cake } from '@mise/shared/cake-model';
-import { normalizeProduct } from '@mise/shared/foodcost-model';
+import { effectiveTarget, normalizeProduct } from '@mise/shared/foodcost-model';
 import { productFromRecipe } from '@mise/shared/from-recipes';
 import type { Product } from '@mise/shared/foodcost-model';
 import type { KeyValueStorage } from '../session/backend';
@@ -24,6 +24,7 @@ function fakeSource() {
   let ingredients: { onChange: (list: StoredDoc[]) => void; onError: (err: unknown) => void } | null = null;
   let suppliers: { onChange: (list: StoredDoc[]) => void; onError: (err: unknown) => void } | null = null;
   let settings: ((data: Record<string, unknown> | null, meta: { fromServer: boolean }) => void) | null = null;
+  let targets: { onChange: (targets: unknown, meta: { fromServer: boolean }) => void; onError: (err: unknown) => void } | null = null;
   const stopped: string[] = [];
   const writes: { kind: string; args: unknown[]; pending: Pending }[] = [];
   // The transactions that create a product from the recipe book, each waiting for the test to answer it.
@@ -46,6 +47,10 @@ function fakeSource() {
     saveCategory: (id, data) => write('category', id, data),
     removeCategory: id => write('category-remove', id),
     watchSettings: vi.fn(onChange => { settings = onChange; return () => stopped.push('settings'); }),
+    watchTargets: vi.fn((onChange, onError) => { targets = { onChange, onError }; return () => stopped.push('targets'); }),
+    saveTargets: (next, updatedAt) => write('targets', next, updatedAt),
+    renameCategoryTarget: () => Promise.resolve(),
+    clearProductTarget: (id, cakeId) => write('clear-target', id, cakeId),
     saveProduct: (id, data, snapshot, companion) => write('product', id, data, snapshot, companion),
     createProductIfAbsent: (id, data) => new Promise<boolean>((resolve, reject) => { creates.push({ id, data, resolve, reject }); }),
     createRecipeWithCard: (recipeId, recipe, productId, product) => write('new-recipe', recipeId, recipe, productId, product),
@@ -67,6 +72,8 @@ function fakeSource() {
     ingredientsFail: () => ingredients!.onError(new Error('permission-denied')),
     suppliers: (list: StoredDoc[]) => suppliers!.onChange(list),
     suppliersFail: () => suppliers!.onError(new Error('permission-denied')),
+    targets: (value: unknown, fromServer = true) => targets!.onChange(value, { fromServer }),
+    targetsFail: () => targets!.onError(new Error('permission-denied')),
     settings: (data: Record<string, unknown> | null, fromServer = true) => settings!(data, { fromServer }),
   };
 }
@@ -103,7 +110,97 @@ describe('the Food cost store', () => {
     store.start();
     expect(fake.source.watchProducts).toHaveBeenCalledTimes(1);
     store.stop();
-    expect(fake.stopped.sort()).toEqual(['categories', 'ingredients', 'products', 'recipe-categories', 'recipes', 'settings', 'suppliers']);
+    expect(fake.stopped.sort()).toEqual(['categories', 'ingredients', 'products', 'recipe-categories', 'recipes', 'settings', 'suppliers', 'targets']);
+  });
+
+  // ── The categories' targets (12 Dec 2026) ──
+  const follow = (store: ReturnType<typeof setup>['store'], id: string) => {
+    const snap = store.getSnapshot();
+    return effectiveTarget(snap.products.find(p => p.id === id)!, snap.tables);
+  };
+
+  test('⚠️ a card with no target of its own follows its category’s, for an employee too; the tables stay the same object until it changes', () => {
+    const { fake, store } = setup({ canManage: false });
+    store.start();
+    fake.products([{ id: 'p1', name: 'Loaf' }, { id: 'p2', name: 'Own', foodCostTarget: 38 }, { id: 'cake-k1', name: 'Sacher' }]);
+    expect(store.getSnapshot().tables.targetOf).toBeUndefined();
+    // A «missing» from this phone's own copy is not an answer.
+    fake.targets(null, false);
+    expect(store.getSnapshot().targetsLoaded).toBe(false);
+    fake.targets({ none: 30, cakes: 35, junk: 'x' });
+    expect(store.getSnapshot().targets).toEqual({ none: 30, cakes: 35 });
+    expect([follow(store, 'p1'), follow(store, 'p2'), follow(store, 'cake-k1')]).toEqual([30, 38, 35]);
+    const { tables } = store.getSnapshot();
+    fake.suppliers([]);
+    expect(store.getSnapshot().tables).toBe(tables);
+    fake.targets({ none: 25 });
+    expect(follow(store, 'p1')).toBe(25);
+  });
+
+  test('the targets refused on reading: quiet, loaded, and every card on its own target', () => {
+    const { fake, store, messages } = setup();
+    store.start();
+    fake.targetsFail();
+    expect(store.getSnapshot().targetsLoaded).toBe(true);
+    expect(messages).toEqual([]);
+  });
+
+  test('⚠️ saving: the targets at once, the cards only when the server has taken them, one write each (a cake with its document)', async () => {
+    const { fake, store } = setup();
+    store.start();
+    fake.products([{ id: 'p1', name: 'A', foodCostTarget: 38 }, { id: 'cake-k1', name: 'B', foodCostTarget: 20 }, { id: 'p3', name: 'C', foodCostTarget: 40 }]);
+    store.saveTargets({ none: 30, cakes: 35 }, ['p1', 'cake-k1', 'p3', 'gone']);
+    expect(store.getSnapshot().targets).toEqual({ none: 30, cakes: 35 });
+    expect(fake.writes.map(w => w.kind)).toEqual(['targets']);
+    expect(follow(store, 'p1')).toBe(38);
+    // Changed on another phone while the write was in the air: left alone.
+    fake.products([{ id: 'p1', name: 'A', foodCostTarget: 38 }, { id: 'cake-k1', name: 'B', foodCostTarget: 20 }, { id: 'p3', name: 'C', foodCostTarget: 41 }]);
+    fake.writes[0]!.pending.resolve();
+    await settle();
+    expect(fake.writes.slice(1).map(w => [w.kind, ...w.args])).toEqual([['clear-target', 'p1', null], ['clear-target', 'cake-k1', 'k1']]);
+    expect([follow(store, 'p1'), follow(store, 'cake-k1'), follow(store, 'p3')]).toEqual([30, 35, 41]);
+    expect(store.getSnapshot().unsent).toBe(true);
+  });
+
+  test('⚠️ a save sends only its own edits and lays them over what is held NOW: a colleague\'s number that arrived meanwhile stays', () => {
+    const { fake, store } = setup();
+    store.start();
+    fake.targets({ none: 30 });
+    fake.targets({ none: 30, cakes: 35 });
+    store.saveTargets({ 'c:pane': 25, none: null });
+    expect(store.getSnapshot().targets).toEqual({ cakes: 35, 'c:pane': 25 });
+    expect(fake.writes[0]!.args[0]).toEqual({ 'c:pane': 25, none: null });
+  });
+
+  test('⚠️ the targets refused on saving: the old ones are back and NO card loses its own', async () => {
+    const { fake, store, messages } = setup();
+    store.start();
+    fake.products([{ id: 'p1', name: 'A', foodCostTarget: 38 }]);
+    fake.targets({ none: 25 });
+    store.saveTargets({ none: 30 }, ['p1']);
+    fake.writes[0]!.pending.reject(new Error('permission-denied'));
+    await settle();
+    expect(store.getSnapshot().targets).toEqual({ none: 25 });
+    expect(fake.writes).toHaveLength(1);
+    expect(follow(store, 'p1')).toBe(38);
+    expect(messages).toEqual([{ kind: 'targets-not-saved' }]);
+    expect(store.getSnapshot().unsent).toBe(false);
+  });
+
+  test('cards that could not be handed over are counted in ONE message, and go back to their own target', async () => {
+    const { fake, store, messages } = setup();
+    store.start();
+    fake.products([{ id: 'p1', name: 'A', foodCostTarget: 38 }, { id: 'p2', name: 'B', foodCostTarget: 39 }]);
+    fake.productsFail();
+    messages.length = 0;
+    store.saveTargets({ none: 30 }, ['p1', 'p2']);
+    fake.writes[0]!.pending.resolve();
+    await settle();
+    fake.writes[1]!.pending.reject(new Error('refused'));
+    fake.writes[2]!.pending.reject(new Error('refused'));
+    await settle();
+    expect([follow(store, 'p1'), follow(store, 'p2')]).toEqual([38, 39]);
+    expect(messages).toEqual([{ kind: 'cards-not-following', count: 2 }]);
   });
 
   // POST-SWITCH (step 4 of the Food cost plan): the suppliers, for the names under an ingredient. Memory only, quiet, never waited for.

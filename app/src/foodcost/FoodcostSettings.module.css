@@ -16,7 +16,11 @@
   color: var(--ink-2);
 }
 
+/* The cards are a column: the targets above, the costs under them. */
 .body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
   padding: var(--s4);
 }
 
@@ -70,6 +74,88 @@
 .note {
   color: var(--ink-2);
   font-size: var(--fs-sm);
+}
+
+.error {
+  color: var(--danger-ink);
+  font-size: var(--fs-sm);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  min-height: 44px;
+}
+
+.cardHead .cardTitle {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.targets {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.target {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.target:last-child {
+  border-bottom: 0;
+}
+
+.targetName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+}
+
+.targetCards {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+/* 78px wide, the number at the right, 18px type: the same box as the rate, narrowed to a percentage. */
+.targetBox {
+  flex: none;
+  width: 78px;
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: 450 var(--fs-lg) var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.targetBox::placeholder {
+  color: var(--ink-3);
+}
+
+.targetBox:focus {
+  border-color: var(--accent);
+}
+
+.targetBox.isError,
+.targetBox.isError:focus {
+  border-color: var(--danger);
+  background: var(--danger-tint);
 }
 
 @media (min-width: 1000px) {

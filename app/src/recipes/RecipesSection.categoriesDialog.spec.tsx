@@ -142,7 +142,7 @@ describe('renaming', () => {
     const box = within(dialog).getByRole('textbox', { name: 'Category name' });
     await user.clear(box);
     await user.type(box, 'Festive{Enter}');
-    await waitFor(() => { expect(foodcost.saved).toEqual([{ kind: 'category', id: 'fc1', data: { name: 'Festive', rank: 7 } }]); });
+    await waitFor(() => { expect(foodcost.saved).toEqual([{ kind: 'category', id: 'fc1', data: { name: 'Festive', rank: 7 } }, { kind: 'target-rename', data: { oldWord: 'Christmas', newWord: 'Festive' } }]); });
   });
 
   it('a Food cost that is not there does not stop the rename', async () => {
@@ -247,7 +247,7 @@ describe('⚠️ a rename that is only partly accepted', () => {
     expect(source.categoryWrites).toEqual([{ add: 'Festive' }, { remove: ['Christmas'] }]);
     expect(foodcost.saved).toEqual([]);
     await user.click(within(dialog).getByRole('button', { name: 'Retry' }));
-    await waitFor(() => { expect(foodcost.saved).toEqual([{ kind: 'category', id: 'fc1', data: { name: 'Festive', rank: 1 } }]); });
+    await waitFor(() => { expect(foodcost.saved).toEqual([{ kind: 'category', id: 'fc1', data: { name: 'Festive', rank: 1 } }, { kind: 'target-rename', data: { oldWord: 'Christmas', newWord: 'Festive' } }]); });
     expect(within(dialog).queryByText('Food cost not updated.')).not.toBeInTheDocument();
   });
 });

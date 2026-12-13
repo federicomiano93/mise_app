@@ -1136,7 +1136,9 @@ describe('the port against the original', () => {
   const POST_SWITCH_NAMES = ['lineRawKg', 'productLossPct', 'productCooking', 'isLegacyProduct', 'fromLegacyProduct', 'currentProduct',
     // MODEL 4 (20 Nov 2026, the cakes plan, step 1): semi-finished cards. semi-finished.spec.ts proves them.
     'PRODUCT_KINDS', 'MAX_SEMI_DEPTH', 'totalLabourBatchCost', 'semiCardCost', 'semiReachable', 'wouldLoop', 'wouldBeTooDeep', 'cardsUsing',
-    'fittedWeighing', 'weighingAllowed'];
+    'fittedWeighing', 'weighingAllowed',
+    // 12 Dec 2026: a card with no target of its own follows its category's. effective-target.spec.ts proves it.
+    'effectiveTarget'];
   const original = legacyJs as unknown as Record<string, unknown>;
   const port = ported as unknown as Record<string, unknown>;
   const shared = Object.keys(original).filter(name => !LEFT_OUT.includes(name)).sort();

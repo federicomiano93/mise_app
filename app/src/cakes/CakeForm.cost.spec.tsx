@@ -19,12 +19,13 @@ afterEach(() => {
 // 22 cm, 2 discs, 8 slices: 1000 g of the sponge (£2.00 a kilo) sold at £12.00 with 20% VAT (net £10.00): a food cost of 20%, target 30%.
 const SACHER = cakeDoc('c1', 'Sacher', { diameterCm: 22, discs: 2, ref: REFERENCE });
 
-const foodcost = (settings: Record<string, unknown> | null = null) => fakeFoodcostSource({
+const foodcost = (settings: Record<string, unknown> | null = null, targets: Record<string, number> | null = null) => fakeFoodcostSource({
   products: [SPONGE],
   ingredients: [FLOUR],
   prices: FLOUR_PRICES,
   categories: [{ id: 'cat1', name: 'Celebration cakes', order: 1 }],
   settings,
+  targets,
 });
 
 const open = async (cake = SACHER, options: Parameters<typeof renderCakes>[1] = {}, path = `/cakes/${cake.id}`) => {
@@ -222,6 +223,42 @@ describe('the price', () => {
     const write = written.saved[0];
     expect((write?.companion as { data: unknown }).data).toMatchObject({ sellingPrice: 14.5, vatRate: 5, foodCostTarget: 28 });
     expect(write?.data).toMatchObject({ sellingPrice: 14.5, vatRate: 5, foodCostTarget: 28 });
+  });
+});
+
+describe('the target follows the Cakes group (12 Dec 2026)', () => {
+  const NO_TARGET = cakeDoc('c1', 'Sacher', { diameterCm: 22, discs: 2, ref: REFERENCE, foodCostTarget: null });
+  const TARGET = /^Food cost target \(%\)/;
+
+  it('an empty box shows the group\'s number, says where it comes from, and the light is measured against it', async () => {
+    const { user } = await open(NO_TARGET, { foodcost: foodcost(null, { cakes: 35 }) });
+    const cost = await openCost(user);
+    const box = cost.getByRole('textbox', { name: TARGET });
+    expect(box).toHaveValue('');
+    expect(box).toHaveAttribute('placeholder', '35');
+    expect(box).toHaveAccessibleDescription('From “Cakes”');
+    expect(cost.getByText('raw materials over the net price · target 35.00%')).toBeInTheDocument();
+    expect(cost.getByRole('button', { name: 'Food cost guide' })).toBeInTheDocument();
+  });
+
+  it('a number typed is the cake\'s own, with a way back to the group\'s', async () => {
+    const { user } = await open(NO_TARGET, { foodcost: foodcost(null, { cakes: 35 }) });
+    const cost = await openCost(user);
+    const box = cost.getByRole('textbox', { name: TARGET });
+    await user.type(box, '28');
+    expect(box).toHaveAccessibleDescription('For this product only');
+    expect(cost.getByText('raw materials over the net price · target 28.00%')).toBeInTheDocument();
+    await user.click(cost.getByRole('button', { name: 'Back to Cakes (35%)' }));
+    expect(box).toHaveValue('');
+    expect(box).toHaveFocus();
+    expect(cost.getByText('raw materials over the net price · target 35.00%')).toBeInTheDocument();
+  });
+
+  it('with no number for the group the line says nothing about a target, as before', async () => {
+    const { user } = await open(NO_TARGET);
+    const cost = await openCost(user);
+    expect(cost.getByRole('textbox', { name: TARGET })).not.toHaveAccessibleDescription();
+    expect(cost.getByText('raw materials over the net price')).toBeInTheDocument();
   });
 });
 

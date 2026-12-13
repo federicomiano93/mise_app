@@ -12,6 +12,8 @@ type Doc = { readonly id: string } & Readonly<Record<string, unknown>>;
 export interface CategoryDocsSource {
   watchCategories(onChange: (list: Doc[], meta: { readonly fromServer: boolean }) => void, onError: (err: unknown) => void): () => void;
   saveCategory(id: string, data: Readonly<{ name: string; rank: number }>): Promise<void>;
+  // The food cost target of the category (12 Dec 2026) is kept under its word, so it moves with it.
+  renameCategoryTarget(oldWord: string, newWord: string): Promise<void>;
 }
 
 // How long the server is given to answer.
@@ -45,7 +47,7 @@ function readFromServer(source: CategoryDocsSource, timeoutMs: number): Promise<
   });
 }
 
-// 'done': every matching document was renamed (rank kept), or none matched. 'failed': the server could not be asked in time, or a
+// 'done': every matching document was renamed (rank kept), or none matched, and the category's target moved with it. 'failed': the server could not be asked in time, or a
 // write was refused — the caller says so in one line. Quiet otherwise: Food cost never fails the Ricettario's rename.
 export type FoodCostRename = 'done' | 'failed';
 
@@ -61,6 +63,8 @@ export async function renameFoodcostCategory(
       const rank = typeof doc['rank'] === 'number' && Number.isFinite(doc['rank']) ? doc['rank'] : 0;
       return source.saveCategory(doc.id, { name: newWord, rank });
     }));
+    // After the names: a failure here says «failed», and «Retry» finds the names already right and moves only the target.
+    await source.renameCategoryTarget(oldWord, newWord);
     return 'done';
   } catch (err) {
     console.warn('The Food cost category did not follow the rename:', err);

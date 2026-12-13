@@ -201,6 +201,9 @@ export interface CostTables {
   // Mise 2, model 4: every Food cost card by id, as read — what a semi-finished line looks its card up in.
   products?: Table | null;
   labourCostPerHour?: number | null;
+  // Mise 2 (12 Dec 2026): the food cost target of the card's CATEGORY, or null. Asked only for a card with none of its own
+  // (effectiveTarget below). Absent (the rollback copy, a spec): only the card's own target counts.
+  targetOf?: ((product: Product) => number | null) | null;
 }
 
 export type IngredientLineReason = 'no-ingredient-price' | 'no-piece-price' | 'no-piece-weight';
@@ -1385,7 +1388,7 @@ export function costProduct(product: unknown, tables: CostTables = {}): CostResu
     // What one piece (or one kilo, or one pack) actually leaves behind. The percentage is the comparable
     // number; this is the one that pays the rent.
     margin: roundTo(netUnitPrice - unitCost, 4),
-    status: statusFor(foodCostPct, p.foodCostTarget),
+    status: statusFor(foodCostPct, effectiveTarget(p, tables)),
     ...labourAnswer(p, batch, tables, unitCost, netUnitPrice),
   };
 }
@@ -1466,7 +1469,7 @@ export function productPreview(product: unknown, tables: CostTables = {}, t: Pri
   const unitCost = cost.unitCost;
   const share = p && unitCost !== null ? perUnitOf(p, cost.batch, cost.batch.cost) : null;
   const labourUnitCost = cost.labourUnitCost;
-  const targetPct = p ? p.foodCostTarget : null;
+  const targetPct = effectiveTarget(p, tables);
   const missing: Blocker[] = [...result.blockers];
   // ⚠️ AN UNPRICED BOX ADDS NOTHING to packagingPerUnit's sum, so its figure would read «0,00 €» — «the
   // packaging is free». Unknown is unknown: no figure, and the line to fix is named.
@@ -1628,7 +1631,18 @@ export function unpricedParts(product: unknown, tables: CostTables = {}, t: Pric
   return out;
 }
 
-// green / amber / red against the product's own target, or null when it has none — a product with no
+// The target a card is measured against (Federico, 12 Dec 2026): its own when it has one, else its category's, else none.
+// ⚠️ THE ONE PLACE THIS IS DECIDED: the light, the summary, the suggested price and the prices sheet all ask here, so none of them
+// can follow the category while another does not. A semi-finished card is never sold, so it never has one.
+export function effectiveTarget(product: Product | null | undefined, tables: CostTables | null = {}): number | null {
+  if (!product || product.kind === 'semi') return null;
+  const own = positiveNumber(product.foodCostTarget);
+  if (own !== null) return own;
+  const inherited = positiveNumber(tables?.targetOf ? tables.targetOf(product) : null);
+  return inherited !== null && inherited <= 100 ? inherited : null;
+}
+
+// green / amber / red against the product's target, or null when it has none — a product with no
 // target is not failing, it simply has nothing to be measured against, and colouring it would be inventing
 // a standard nobody set.
 export function statusFor(foodCostPct: unknown, target: unknown): FoodCostStatus | null {
