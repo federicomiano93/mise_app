@@ -1565,3 +1565,31 @@ Found by code review and by driving a real drinks supplier's zip on the emulator
   on that save. Acceptable for a rollback only.
 - **Specs:** `allergen-model.spec`, `allergen-match.spec`, `allergen-terms.spec`, `market.spec`, `nuts-unspecified-label.spec`,
   `allergenCardModel.spec`, `toComplete.spec`, `SuppliersSection.toComplete.spec`, `SuppliersSection.ingredient.allergens.spec`.
+
+## 3e-8 — as built (13 Dec 2026)
+
+Fill an ingredient's pack list, allergens and nutrition from a photo of the packet. Items C117–C130 stand; what differs:
+
+- **The reader also reads the nutrition table** (his ask of 29 Nov). `functions/pack-photo-model.js`: the strict tool gains `nutritionFound`,
+  `nutritionPer` (`100g | 100ml | other`) and one `number | null` per nutrient key (the eight of `NUTRIENTS`); the prompt says per 100 g / per 100 ml
+  column only, never the portion, null when not printed, «<0,1» is null, nothing computed (no kJ from kcal). A value outside the ceilings of
+  `shared/src/allergen-model.ts` (kj 4000, kcal 1000, the rest 100, never negative) comes back `null`, not clamped; 0 stays 0 (a test compares
+  the keys and ceilings with the TypeScript file). The answer is `{ ok, text, notes, nutrition: {per, values} | null, remaining }`; `ok` is true
+  when either half was read; `text` is `''` (never null) when only the table was read, because the rollback copy writes `answer.text` on `ok: true`.
+  Charging, order of checks, limits unchanged; the log says only whether a table was found.
+- **No separate capture screen** (C119): a `SheetDialog` over the untouched card (`records/PackPhotoSheet.tsx`), so what was typed survives.
+  «Take a photo» (camera) and «From gallery» (no `capture`), up to 5 thumbnails with a remove each, «Read». Offline is said before the call (C121);
+  closing mid-read asks nothing and never loses the card; `markBusy` is held by the call; a late answer does nothing (C129).
+- **WHAT WAS READ is shown first, nothing is written** (C128 replaced): «Ingredient list» and «Nutrition per 100 g», each with a checkbox, unticked
+  with «The card already has one» when the card holds something (no «Replace?» question: the person chooses). Per 100 ml: heading says so, never
+  ticked by itself. `other`: not offered, one line says why. A half the venue hides (allergens/nutrition off) is not offered; both off: no button.
+- **«Use on the card»** puts the text in the pack box and runs the same `propose()` typing ends in at once (pre-ticks boxes; a stored check lapses
+  exactly as for typing), and writes each figure read into its box in the venue's number layout (a figure not read leaves its box). ⚠️ It never
+  ticks «I have checked» and never touches the stamp (`packPhotoKeys.spec.ts` reads the code). Truncated at 4000 is said in the sheet.
+- **Where the button is:** the section's own ingredient card only (`IngredientCardScreen`), above the folds, never from Orders, Recipes or the
+  import. Drawn when `locations/{lid}.packPhoto === true` (read live), the card is food, and allergens or nutrition is on.
+- **The switch** (C118): third row of Settings › ingredient card, `canManageVenue` only; asks with the cost on the way ON, never on the way OFF; the
+  venue is read again in every case (a call the phone gave up on may still have changed it).
+- Phrases: `shared/src/pack-photo-model.ts` (19 codes, `sup.pack.err.*`); only «offline» mentions the connection.
+- **Specs:** `SuppliersSection.packPhoto.spec`, `packPhotoKeys.spec`, `packPhotoSource.spec`, `pack-photo-model.spec` (shared), `tests/pack-photo-model.test.mjs`.
+- **Not verified:** the real reader (never called: paid); a real photo on the tablet; the sheet's look at 296/360/1024 (specs only).
