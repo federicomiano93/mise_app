@@ -108,6 +108,7 @@ export const readPackIngredientsFromPhotos = onCall(PHOTO_CALL, async (request) 
     reason: out.reason,
     characters: out.text ? out.text.length : 0,
     truncated: out.notes && out.notes.truncated,
+    nutritionFound: !!out.nutrition,
     inputTokens: out.usage && out.usage.inputTokens,
     outputTokens: out.usage && out.usage.outputTokens,
     remaining: out.remaining,

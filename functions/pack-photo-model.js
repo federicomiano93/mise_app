@@ -1,5 +1,5 @@
 // pack-photo-model.js — photograph the back of a packet and get its printed
-// ingredient list typed out. Every judgement; no network, no database, no framework.
+// ingredient list and nutrition table typed out. Every judgement; no network, no database, no framework.
 //
 // Federico, 24 Aug 2026: «nella scheda fornitori e ingredienti, per compilare l'elenco
 // ingredienti voglio la possibilità di fotografare gli ingredienti del prodotto e l'app
@@ -60,27 +60,54 @@ export function packPhotoEnabled(locationDoc) {
 
 // ── What the reader is asked for ─────────────────────────────────────────────
 
+// The eight values of the nutrition table, in the order shared/src/allergen-model.ts
+// NUTRIENTS holds them, with the same ceilings its normalizeNutrition() applies. A
+// test reads that file and compares, so the two cannot drift.
+export const NUTRIENT_KEYS = Object.freeze(['kj', 'kcal', 'fat', 'saturates', 'carbs', 'sugars', 'protein', 'salt']);
+export const NUTRIENT_MAX = Object.freeze({ kj: 4000, kcal: 1000, fat: 100, saturates: 100, carbs: 100, sugars: 100, protein: 100, salt: 100 });
+export const NUTRITION_PER = Object.freeze(['100g', '100ml', 'other']);
+
 // ⚠️ `found` IS A FIELD AND NOT AN INFERENCE, for the same reason the recipe tool has
 // one: an empty string is also what a failed read produces, and "there is no ingredient
-// list in this photograph" has to be SAID rather than guessed from a blank.
+// list in this photograph" has to be SAID rather than guessed from a blank. The same
+// goes for `nutritionFound`.
+//
+// ⚠️ EVERY NUTRIENT IS `number | null` AND ALL ARE REQUIRED: a strict tool must name
+// what it wants, and null is how «not printed» is said without inventing a zero.
 export function packToolDefinition() {
+  const properties = {
+    found: {
+      type: 'boolean',
+      description: 'True only if the photographs really show a printed list of ingredients.',
+    },
+    text: {
+      type: 'string',
+      description: 'The ingredient list exactly as printed. Empty string if there is none.',
+    },
+    nutritionFound: {
+      type: 'boolean',
+      description: 'True only if the photographs really show a printed nutrition table.',
+    },
+    nutritionPer: {
+      type: 'string',
+      enum: [...NUTRITION_PER],
+      description: 'What the values you give refer to: "100g", "100ml", or "other" if the table has no per 100 g or per 100 ml column.',
+    },
+  };
+  for (const key of NUTRIENT_KEYS) {
+    properties[key] = {
+      type: ['number', 'null'],
+      description: `The printed ${key} value of the per 100 g / per 100 ml column. null if it is not printed.`,
+    };
+  }
   return {
     name: 'record_pack_ingredients',
-    description: 'Record the ingredient list printed on a food package.',
+    description: 'Record the ingredient list and the nutrition table printed on a food package.',
     strict: true,
     input_schema: {
       type: 'object',
-      properties: {
-        found: {
-          type: 'boolean',
-          description: 'True only if the photographs really show a printed list of ingredients.',
-        },
-        text: {
-          type: 'string',
-          description: 'The ingredient list exactly as printed. Empty string if there is none.',
-        },
-      },
-      required: ['found', 'text'],
+      properties,
+      required: Object.keys(properties),
       additionalProperties: false,
     },
   };
@@ -88,10 +115,10 @@ export function packToolDefinition() {
 
 export function packPromptText() {
   return [
-    'These photographs show the ingredient list printed on a food package.',
-    'Write it out exactly as printed.',
+    'These photographs show the back of a food package.',
+    'Write out its ingredient list exactly as printed, and copy its nutrition table.',
     '',
-    'Rules:',
+    'Ingredient list rules:',
     '- Copy the words as they are written, in the language on the pack.',
     '  Do NOT translate, do NOT tidy up, do NOT expand abbreviations,',
     '  do NOT reorder, do NOT merge or split entries.',
@@ -102,13 +129,25 @@ export function packPromptText() {
     '- KEEP any "may contain traces of ..." sentence, and keep it as a separate',
     '  sentence at the end. It is not part of the ingredient list, and it says',
     '  something different from it.',
-    '- Ignore everything that is not the ingredient list: the nutrition table,',
+    '- Ignore everything that is not the ingredient list or the nutrition table:',
     '  the barcode, the address, the weight, the best-before date, cooking',
     '  instructions, marketing text.',
     '- Do not add a heading of your own, and do not add anything the pack',
     '  does not say.',
     '- If the photographs do not show a printed ingredient list, set found to',
     '  false and leave text empty.',
+    '',
+    'Nutrition table rules (this is a transcription, never an estimate):',
+    '- Read ONLY the per 100 g (or per 100 ml) column. NEVER the per-portion or',
+    '  per-serving column. Set nutritionPer to "100g" or "100ml" to match.',
+    '  If the table has no such column, set nutritionPer to "other".',
+    '- Give kj, kcal, fat, saturates, carbs, sugars, protein and salt as plain',
+    '  numbers, in grams (kJ and kcal for energy), with a dot as the decimal mark.',
+    '- A value that is not printed is null. Do NOT work it out from another value:',
+    '  never compute kJ from kcal or the other way round, never add values up.',
+    '- A trace written like "<0,1" is null. Give 0 only when the pack prints 0.',
+    '- If the photographs do not show a nutrition table, set nutritionFound to',
+    '  false, nutritionPer to "other" and every value to null.',
   ].join('\n');
 }
 
@@ -141,6 +180,25 @@ export function textFromToolInput(input) {
     return { text: tidied.slice(0, MAX_PACK_TEXT), notes };
   }
   return { text: tidied, notes };
+}
+
+// ⚠️ A VALUE OUT OF THE RANGE THE APP ACCEPTS BECOMES null, NOT A CLAMPED NUMBER:
+// shared/src/allergen-model.ts would clamp it silently to the ceiling, which turns a
+// misread into a plausible wrong figure. null says «not read». 0 stays 0 — water
+// really has no energy — and a negative or non-number is null.
+export function nutritionFromToolInput(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  if (input.nutritionFound !== true) return null;
+  const per = NUTRITION_PER.includes(input.nutritionPer) ? input.nutritionPer : 'other';
+  const values = {};
+  let any = false;
+  for (const key of NUTRIENT_KEYS) {
+    const v = input[key];
+    const ok = typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= NUTRIENT_MAX[key];
+    values[key] = ok ? v : null;
+    if (ok) any = true;
+  }
+  return any ? { per, values } : null;
 }
 
 // ── The whole sequence ───────────────────────────────────────────────────────
@@ -214,6 +272,10 @@ export async function readPackText({ uid, locationId, images, store, ask, now })
   if (result.problem) return { ok: false, reason: result.problem, usage: usageOf(message) };
 
   const { text, notes } = textFromToolInput(result.input);
-  if (!text) return { ok: false, reason: 'nothing-readable', usage: usageOf(message) };
-  return { ok: true, text, notes, remaining: person.remaining, usage: usageOf(message) };
+  const nutrition = nutritionFromToolInput(result.input);
+  if (!text && !nutrition) return { ok: false, reason: 'nothing-readable', usage: usageOf(message) };
+  // ⚠️ `text` IS '' AND NOT null WHEN ONLY THE TABLE WAS READ: the rollback copy
+  // (js/orders/photo-capture.js) takes `ok: true` and writes `answer.text` into its box,
+  // and a null or a missing one must never reach it.
+  return { ok: true, text: text || '', notes, nutrition, remaining: person.remaining, usage: usageOf(message) };
 }
