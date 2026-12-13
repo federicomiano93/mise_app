@@ -1,0 +1,103 @@
+/* «Edit by hand» on the standard label: the bar on top, the rows scrolling, Cancel / Save always in reach (the sheet scrolls inside its overlay,
+   so the bar and the footer stick to its edges). */
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s4) var(--s3);
+}
+
+.undoRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 0;
+  color: var(--ink-2);
+}
+
+.undoRow:empty {
+  display: none;
+}
+
+.removed {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.add {
+  align-self: flex-start;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-md);
+  background: var(--sunken);
+}
+
+.previewTitle {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.line {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.allergen {
+  font-weight: 700;
+}
+
+/* Sticks to the bottom of the scrolling sheet: Save never scrolls out of reach of a long list. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--surface);
+}
+
+.tooLong {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+.tooLong:empty {
+  display: none;
+}
+
+.tooLong p {
+  margin: 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s3);
+}
+
+@media (max-width: 699.98px) {
+  .footer {
+    border-radius: 0;
+  }
+}

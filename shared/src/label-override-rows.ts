@@ -81,9 +81,10 @@ export function composeOverrideRows(rows: readonly string[]): string {
   return cleanOverrideText(joinedRows(rows));
 }
 
-// The rows make a line longer than the database accepts: the screen blocks Save instead of cutting the text silently.
-export function overrideRowsTooLong(rows: readonly string[]): boolean {
-  return joinedRows(rows).length > OVERRIDE_TEXT_MAX;
+// How many characters the line the rows make is over the stored bound (0 when it fits): the screen blocks Save and says how many to take off,
+// instead of cutting the text silently.
+export function overrideRowsOver(rows: readonly string[]): number {
+  return Math.max(0, joinedRows(rows).length - OVERRIDE_TEXT_MAX);
 }
 
 // The rows that count: trimmed, the empty ones gone.

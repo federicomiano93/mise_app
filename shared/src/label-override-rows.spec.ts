@@ -1,7 +1,7 @@
 // The hand-written ingredients line as rows (13 Dec 2026). Made-up products only.
 import { describe, expect, test } from 'vitest';
 import { cleanOverrideText, OVERRIDE_TEXT_MAX } from './label-override';
-import { composeOverrideRows, overrideRowsChanged, overrideRowsTooLong, splitOverrideRows } from './label-override-rows';
+import { composeOverrideRows, overrideRowsChanged, overrideRowsOver, splitOverrideRows } from './label-override-rows';
 import { composeIngredientLine } from './label-pack-text';
 import type { LabelIngredient } from './recipe-label-model';
 
@@ -97,11 +97,11 @@ describe('composeOverrideRows', () => {
   });
 });
 
-describe('overrideRowsTooLong', () => {
-  test('is true only when the line would be longer than the stored bound', () => {
-    expect(overrideRowsTooLong(['a'.repeat(OVERRIDE_TEXT_MAX)])).toBe(false);
-    expect(overrideRowsTooLong(['a'.repeat(OVERRIDE_TEXT_MAX), 'b'])).toBe(true);
-    expect(overrideRowsTooLong(['x', ' ', ''])).toBe(false);
+describe('overrideRowsOver', () => {
+  test('counts the characters over the stored bound, and is 0 when the line fits', () => {
+    expect(overrideRowsOver(['a'.repeat(OVERRIDE_TEXT_MAX)])).toBe(0);
+    expect(overrideRowsOver(['a'.repeat(OVERRIDE_TEXT_MAX), 'b'])).toBe(3);
+    expect(overrideRowsOver(['x', ' ', ''])).toBe(0);
   });
 });
 

@@ -1,0 +1,104 @@
+/* The rows of the hand-written ingredients line: the dots, a text box that grows with its text, a quiet ×. One line each at least a thumb
+   high, down to a 296px phone. The drag state comes from React Aria's data attributes. */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.row[data-focus-visible] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-md);
+}
+
+.row[data-dragging] {
+  opacity: 0.6;
+}
+
+/* The dots are a target of their own, and the only place a drag starts from. */
+.grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.grip:focus-visible,
+.remove:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .grip:hover,
+  .remove:hover {
+    background: var(--sunken);
+  }
+}
+
+/* The box grows with its text: the height is set from the content by the component (Chrome 101 has no field-sizing), so no scroll bar. */
+.box {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--hit);
+  padding: var(--s3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: var(--fs-md)/1.4 var(--font);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+
+.box:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Quiet: no frame, the ink-3 of the dots; it is as big as a finger. */
+.remove {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--ink-3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Where the dragged row would land. */
+.indicator {
+  height: 0;
+}
+
+.indicator[data-drop-target] {
+  border-top: 3px solid var(--accent);
+}

@@ -283,7 +283,11 @@ describe('the ingredients line written by hand', () => {
   const NAMES = () => ingredientLine(buildLabel(COMPLETE(), { ingredients: new Map(INGREDIENTS.map(doc => [doc.id, doc])), recipes: new Map() }));
   const STORED = (text = 'farina di GRANO, LATTE, sale') => COMPLETE({ labelIngredientsOverride: text, labelIngredientsBasis: overrideBasisOf(AUTO()) });
   const STALE = () => COMPLETE({ labelIngredientsOverride: 'farina di GRANO, LATTE, sale', labelIngredientsBasis: 'deadbeef' });
-  const box = () => main().getByRole('textbox', { name: 'Ingredients on the label' });
+  // The editor is a dialog above the page, with one text box per ingredient (the page behind it is hidden from the tree while it is open).
+  const editor = () => within(screen.getByRole('dialog', { name: 'Ingredients on the label' }));
+  const boxes = () => editor().getAllByRole('textbox') as HTMLTextAreaElement[];
+  const values = () => boxes().map(box => box.value);
+  const noEditor = () => { expect(screen.queryByRole('dialog', { name: 'Ingredients on the label' })).not.toBeInTheDocument(); };
   const SAVE_ASK = 'Save the hand-written text?';
   const manager = (recipe: StoredDoc) => openLabel(recipe, { location: IT, session: MANAGER });
   const openEditor = async (user: User) => { await user.click(await main().findByRole('button', { name: 'Edit by hand' })); };
@@ -309,14 +313,14 @@ describe('the ingredients line written by hand', () => {
     await waitFor(() => { expect(printButton()).toBeEnabled(); });
   });
 
-  it('a manager opens a box prefilled with the automatic line, allergens in capitals, and Cancel with no change closes it without asking', async () => {
+  it('a manager opens a dialog with one row per ingredient of the automatic line, allergens in capitals, and Cancel with no change closes it without asking', async () => {
     const { user } = await manager(COMPLETE());
     await openEditor(user);
-    expect(box()).toHaveValue(AUTO());
+    expect(values()).toEqual(['Farina di GRANO', 'LATTE', 'sale']);
     expect(AUTO()).toBe('Farina di GRANO, LATTE, sale');
     expect(NAMES()).toBe('FLOUR, MILK, Salt');
-    await user.click(main().getByRole('button', { name: 'Cancel' }));
-    expect(main().queryByRole('textbox')).not.toBeInTheDocument();
+    await user.click(editor().getByRole('button', { name: 'Cancel' }));
+    noEditor();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     expect(document.activeElement).toBe(editButton());
   });
@@ -324,27 +328,33 @@ describe('the ingredients line written by hand', () => {
   it('⚠️ works on a COPY: nothing is written until Save, and Cancel with changes asks first', async () => {
     const { user, source } = await manager(COMPLETE());
     await openEditor(user);
-    await user.clear(box());
-    await user.type(box(), 'farina di GRANO');
+    await user.clear(boxes()[0]!);
+    await user.type(boxes()[0]!, 'farina di GRANO');
     expect(recordedWrites(source)).toEqual([]);
-    await user.click(main().getByRole('button', { name: 'Cancel' }));
+    await user.click(editor().getByRole('button', { name: 'Cancel' }));
     await answer(user, 'Discard changes?', 'Cancel');
-    expect(box()).toHaveValue('farina di GRANO');
-    await user.click(main().getByRole('button', { name: 'Cancel' }));
+    expect(values()).toEqual(['farina di GRANO', 'LATTE', 'sale']);
+    await user.click(editor().getByRole('button', { name: 'Cancel' }));
     await answer(user, 'Discard changes?', 'Discard');
-    expect(main().queryByRole('textbox')).not.toBeInTheDocument();
+    noEditor();
     expect(recordedWrites(source)).toEqual([]);
     expect(document.activeElement).not.toBe(document.body);
   });
 
-  it('⚠️ the screen’s own Back asks before throwing a changed copy away', async () => {
+  it('⚠️ every other way out asks before throwing a changed copy away: ×, Escape, and the router leaving the screen', async () => {
     const { user, router } = await manager(COMPLETE());
     await openEditor(user);
-    await user.type(box(), ' e sale');
-    await user.click(main().getByRole('button', { name: 'Back' }));
+    await user.type(boxes()[2]!, ' fino');
+    await user.click(editor().getByRole('button', { name: 'Close' }));
+    await answer(user, 'Discard changes?', 'Cancel');
+    expect(values()[2]).toBe('sale fino');
+    await user.keyboard('{Escape}');
+    await answer(user, 'Discard changes?', 'Cancel');
+    expect(values()[2]).toBe('sale fino');
+    await act(async () => { void router.navigate('/recipes'); });
     await answer(user, 'Discard changes?', 'Cancel');
     expect(router.state.location.pathname).toBe('/recipes/bread/label');
-    await user.click(main().getByRole('button', { name: 'Back' }));
+    await act(async () => { void router.navigate('/recipes'); });
     await answer(user, 'Discard changes?', 'Discard');
     await waitFor(() => { expect(router.state.location.pathname).not.toBe('/recipes/bread/label'); });
   });
@@ -352,27 +362,27 @@ describe('the ingredients line written by hand', () => {
   it('⚠️ Save asks first (it is printed on the person’s responsibility); Cancel in the question writes nothing', async () => {
     const { user, source } = await manager(COMPLETE());
     await openEditor(user);
-    await user.type(box(), ' e sale');
-    await user.click(main().getByRole('button', { name: 'Save' }));
+    await user.type(boxes()[2]!, ' fino');
+    await user.click(editor().getByRole('button', { name: 'Save' }));
     expect(within(await dialog(SAVE_ASK)).getByText('You print it on your own responsibility.')).toBeInTheDocument();
     await answer(user, SAVE_ASK, 'Cancel');
     expect(recordedWrites(source)).toEqual([]);
-    expect(box()).toHaveValue(`${AUTO()} e sale`);
+    expect(values()).toEqual(['Farina di GRANO', 'LATTE', 'sale fino']);
   });
 
   it('⚠️ Save stores the text with the fingerprint of today’s automatic line, ALONE, and the label prints it with the allergen words bold', async () => {
     const { user, source } = await manager(COMPLETE());
     await openEditor(user);
-    await user.clear(box());
-    await user.type(box(), 'farina di GRANO, LATTE, sale.');
-    await user.click(main().getByRole('button', { name: 'Save' }));
+    await user.clear(boxes()[2]!);
+    await user.type(boxes()[2]!, 'sale fino.');
+    await user.click(editor().getByRole('button', { name: 'Save' }));
     await answer(user, SAVE_ASK, 'Save');
     expect(recordedWrites(source).at(-1)).toEqual({
-      id: 'bread', data: { labelIngredientsOverride: 'farina di GRANO, LATTE, sale', labelIngredientsBasis: overrideBasisOf(AUTO()) },
+      id: 'bread', data: { labelIngredientsOverride: 'Farina di GRANO, LATTE, sale fino', labelIngredientsBasis: overrideBasisOf(AUTO()) },
     });
-    expect(main().queryByRole('textbox')).not.toBeInTheDocument();
+    noEditor();
     expect(await main().findByText('Edited by hand')).toBeInTheDocument();
-    await waitFor(() => { expect(sheet()!.textContent).toContain('Ingredienti: farina di GRANO, LATTE, sale.'); });
+    await waitFor(() => { expect(sheet()!.textContent).toContain('Ingredienti: Farina di GRANO, LATTE, sale fino.'); });
     const bold = [...sheet()!.querySelectorAll('.lab-sheet-ing--allergen')].map(node => node.textContent);
     expect(bold).toEqual(['GRANO', 'LATTE']);
     // «Contains» and the nutrition stay the automatic ones.
@@ -384,40 +394,40 @@ describe('the ingredients line written by hand', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { user, source } = await manager(COMPLETE());
     await openEditor(user);
-    await user.clear(box());
-    await user.type(box(), 'farina di GRANO, LATTE, sale');
+    await user.clear(boxes()[2]!);
+    await user.type(boxes()[2]!, 'sale fino');
     source.refuseRecipeWrites.save = true;
-    await user.click(main().getByRole('button', { name: 'Save' }));
+    await user.click(editor().getByRole('button', { name: 'Save' }));
     await answer(user, SAVE_ASK, 'Save');
-    await waitFor(() => { expect(box()).toHaveValue('farina di GRANO, LATTE, sale'); });
-    expect(main().queryByText('Edited by hand')).not.toBeInTheDocument();
+    await waitFor(() => { expect(values()).toEqual(['Farina di GRANO', 'LATTE', 'sale fino']); });
+    expect(screen.queryByText('Edited by hand')).not.toBeInTheDocument();
   });
 
   it('⚠️ a LATE refusal does not overwrite what was typed since', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { user, source } = await manager(COMPLETE());
     await openEditor(user);
-    await user.clear(box());
-    await user.type(box(), 'farina di GRANO, LATTE, sale');
+    await user.clear(boxes()[2]!);
+    await user.type(boxes()[2]!, 'sale fino');
     const release = source.holdRecipeWrites();
     source.refuseRecipeWrites.save = true;
-    await user.click(main().getByRole('button', { name: 'Save' }));
+    await user.click(editor().getByRole('button', { name: 'Save' }));
     await answer(user, SAVE_ASK, 'Save');
     await user.click(await main().findByRole('button', { name: 'Edit by hand' }));
-    await user.type(box(), ' e pepe');
+    await user.type(boxes()[2]!, ' e pepe');
     release();
-    await waitFor(() => { expect(main().queryByText('Edited by hand')).not.toBeInTheDocument(); });
-    expect(box()).toHaveValue('farina di GRANO, LATTE, sale e pepe');
+    await waitFor(() => { expect(screen.queryByText('Edited by hand')).not.toBeInTheDocument(); });
+    expect(values()).toEqual(['Farina di GRANO', 'LATTE', 'sale fino e pepe']);
   });
 
   it('⚠️ the copy survives the body being replaced while the screen stays open', async () => {
     const { user, source } = await manager(COMPLETE());
     await openEditor(user);
-    await user.type(box(), ' e sale');
+    await user.type(boxes()[2]!, ' fino');
     act(() => { source.labelConfig = { template: 'logo' }; source.push(); });
-    await waitFor(() => { expect(main().queryByRole('textbox')).not.toBeInTheDocument(); });
+    await waitFor(() => { noEditor(); });
     act(() => { source.labelConfig = null; source.push(); });
-    await waitFor(() => { expect(box()).toHaveValue(`${AUTO()} e sale`); });
+    await waitFor(() => { expect(values()).toEqual(['Farina di GRANO', 'LATTE', 'sale fino']); });
   });
 
   it('what is copied says what the paper says', async () => {
@@ -480,15 +490,16 @@ describe('the ingredients line written by hand', () => {
   it('saving an emptied box asks to go back to the recipe text and removes the line; saving the automatic text again stores nothing', async () => {
     const { user, source } = await manager(STORED());
     await openEditor(user);
-    await user.clear(box());
-    await user.click(main().getByRole('button', { name: 'Save' }));
+    for (const name of ['Remove «farina di GRANO»', 'Remove «LATTE»', 'Remove «sale»']) await user.click(editor().getByRole('button', { name }));
+    await user.click(editor().getByRole('button', { name: 'Save' }));
     await answer(user, 'Go back to the recipe text?', 'Save');
     expect(recordedWrites(source).at(-1)).toEqual({ id: 'bread', data: { labelIngredientsOverride: null, labelIngredientsBasis: null } });
     await waitFor(() => { expect(main().queryByText('Edited by hand')).not.toBeInTheDocument(); });
     const before = recordedWrites(source).length;
     await user.click(main().getByRole('button', { name: 'Edit by hand' }));
-    await user.click(main().getByRole('button', { name: 'Save' }));
+    await user.click(editor().getByRole('button', { name: 'Save' }));
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    noEditor();
     expect(recordedWrites(source)).toHaveLength(before);
   });
 
