@@ -1,0 +1,243 @@
+/* The costs register page («Expenses»): the whole width of the section, one card with the bar on top. Nothing in it clips (no `overflow`),
+   so the bar sticks to the top of the scrolling area. From 1000px the categories are on the left and the chosen category's invoices on the
+   right; below that the invoices open under the tapped category. */
+
+.page {
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s3);
+}
+
+.loading,
+.empty {
+  padding: var(--s4);
+  color: var(--ink-2);
+}
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s3);
+  padding: var(--s4);
+  color: var(--ink-2);
+}
+
+.noticeTitle {
+  color: var(--ink);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+/* The month and its two arrows: 48px targets, the name takes what is left and wraps rather than push an arrow off a 296px phone. */
+.months {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.arrow {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  min-height: var(--hit);
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.arrow[data-hovered] {
+  background: var(--bg);
+}
+
+.arrow[data-pressed] {
+  background: var(--sunken);
+}
+
+.arrow[data-disabled] {
+  border-color: var(--line);
+  color: var(--ink-3);
+  cursor: default;
+}
+
+.month {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.two {
+  display: grid;
+  gap: var(--s6);
+}
+
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  min-width: 0;
+}
+
+.right {
+  min-width: 0;
+}
+
+@media (min-width: 1000px) {
+  .two {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.caption {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.total {
+  font-size: var(--fs-3xl);
+  font-weight: 700;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.diff {
+  margin-top: var(--s1);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.cats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A category: its name and amount on one line, the bar under them. The chosen one is told by its tint AND its border. */
+.cat {
+  display: grid;
+  gap: var(--s2);
+  width: 100%;
+  min-height: var(--hit);
+  padding: var(--s2) var(--s3);
+  border: 1px solid transparent;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cat:hover {
+  background: var(--bg);
+}
+
+.cat[aria-pressed="true"],
+.cat[aria-expanded="true"] {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.catLine {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-width: 0;
+}
+
+.track {
+  display: block;
+  height: 10px;
+  border-radius: var(--r-sm);
+  background: var(--sunken);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-sm);
+  background: var(--accent);
+}
+
+.rightTitle {
+  margin-bottom: var(--s2);
+  font-size: var(--fs-lg);
+  font-weight: 650;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "supplier amount" "day amount";
+  column-gap: var(--s3);
+  align-items: center;
+  min-height: var(--hit);
+  padding: var(--s2) var(--s3);
+  border-top: 1px solid var(--line);
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.supplier {
+  grid-area: supplier;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.day {
+  grid-area: day;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.credit {
+  padding: 0 var(--s2);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+}
+
+.amount {
+  grid-area: amount;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.catLine .amount {
+  grid-area: auto;
+}

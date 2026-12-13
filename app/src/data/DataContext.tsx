@@ -12,6 +12,8 @@ import { createFirestoreCakesSource } from '../cakes/cakesSource';
 import type { CakesSource } from '../cakes/cakesSource';
 import { createFirestoreFoodcostSource } from '../foodcost/foodcostSource';
 import type { FoodcostSource } from '../foodcost/foodcostSource';
+import { createFirestoreExpensesSource } from '../foodcost/expensesSource';
+import type { ExpensesSource } from '../foodcost/expensesSource';
 import { createFirestoreSettingsSource } from '../settings/settingsSource';
 import type { SettingsSource } from '../settings/settingsSource';
 import { createFirestoreOrdersDueSource } from '../home/ordersDueSource';
@@ -53,6 +55,8 @@ export interface DataServices {
   pastries(locationId: string): PastriesSource;
   stocktake(locationId: string): StocktakeSource;
   foodcost(locationId: string): FoodcostSource;
+  // The costs register page of Food cost (Spese, 13 Dec 2026): the invoices of a month and the category of each supplier.
+  expenses(locationId: string): ExpensesSource;
   // Cakes (20 Nov 2026): the cakes and the reference grams, read live. A cake is SAVED through foodcost() (one batch with its card).
   cakes(locationId: string): CakesSource;
   calculator(locationId: string): CalculatorSource;
@@ -108,6 +112,7 @@ export function createDataServices(
     pastries: locationId => createFirestorePastriesSource(firestore, locationId),
     stocktake: locationId => createFirestoreStocktakeSource(firestore, locationId),
     foodcost: locationId => createFirestoreFoodcostSource(firestore, locationId),
+    expenses: locationId => createFirestoreExpensesSource(firestore, locationId),
     cakes: locationId => createFirestoreCakesSource(firestore, locationId),
     calculator: locationId => createFirestoreCalculatorSource(firestore, locationId),
     clientOrders: locationId => createFirestoreClientOrdersSource(firestore, locationId, {

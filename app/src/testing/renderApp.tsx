@@ -23,6 +23,7 @@ import { fakeFeedbackSource } from './fakeFeedbackSource';
 import { fakeCalculatorSource } from './fakeCalculatorSource';
 import { fakeClientOrdersSource } from './fakeClientOrdersSource';
 import { fakeCakesSource } from './fakeCakesSource';
+import { fakeExpensesSource } from './fakeExpensesSource';
 import { fakeFoodcostSource } from './fakeFoodcostSource';
 import { fakeOrdersSource } from './fakeOrdersSource';
 import { fakeRecipesSource } from './fakeRecipesSource';
@@ -70,7 +71,7 @@ export function renderApp(path: string, { lang = 'en', routes = appRoutes, sessi
   const messages = lang === 'it' ? italian : en;
   const store = fakeStore(session);
   const services: DataServices = { pastries: () => fakePastriesSource(), stocktake: () => fakeStocktakeSource(),
-    foodcost: () => fakeFoodcostSource(), cakes: () => fakeCakesSource(), calculator: () => fakeCalculatorSource(),
+    foodcost: () => fakeFoodcostSource(), expenses: () => fakeExpensesSource(), cakes: () => fakeCakesSource(), calculator: () => fakeCalculatorSource(),
     clientOrders: () => fakeClientOrdersSource(), recipes: () => fakeRecipesSource(),
     photo: () => ({ readRecipe: () => Promise.reject(new Error('no photo reader in this spec')), setRecipePhoto: () => Promise.reject(new Error('no photo switch in this spec')) }),
     suppliers: () => fakeSuppliersSource(), invoiceImport: () => fakeImportSource(),
