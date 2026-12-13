@@ -348,6 +348,11 @@ describe('the ingredients line written by hand', () => {
     await user.click(editor().getByRole('button', { name: 'Close' }));
     await answer(user, 'Discard changes?', 'Cancel');
     expect(values()[2]).toBe('sale fino');
+    // The question hands the focus back a frame after it closes; a key pressed before that goes to the page, not to the editor.
+    await waitFor(() => {
+      expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Ingredients on the label' }).contains(document.activeElement)).toBe(true);
+    });
     await user.keyboard('{Escape}');
     await answer(user, 'Discard changes?', 'Cancel');
     expect(values()[2]).toBe('sale fino');
