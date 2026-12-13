@@ -289,7 +289,7 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
 
   // ⚠️⚠️ «USE ON THE CARD» WRITES THE WORKING COPY ONLY, like typing — and NEVER the stamp or the «I have checked» box. The text goes
   // into the pack box and the proposal runs AT ONCE, through the same `propose()` a typed pause ends in (so the boxes are pre-ticked
-  // and a stored check lapses exactly as it does for typing); a nutrient not read leaves its box as it was; 0 is a real value.
+  // and a stored check lapses exactly as it does for typing); a nutrient not read empties its box (below); 0 is a real value.
   // Nothing is saved until the card's Save.
   function applyPhoto(choice: PackPhotoChoice) {
     const before = latest.current.packText;
