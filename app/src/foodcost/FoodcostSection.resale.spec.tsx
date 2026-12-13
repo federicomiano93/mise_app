@@ -72,7 +72,7 @@ describe('the Resale section', () => {
     expect(screen.queryByRole('region', { name: 'Packaging' })).not.toBeInTheDocument();
   });
 
-  it('adds a line with an EMPTY markup box, its example as the placeholder, and says what it costs', async () => {
+  it('adds a line with quantity 1 and an EMPTY markup box, its example as the placeholder, and says what it costs', async () => {
     const { user } = await open('/food-cost/product/Green', source([product('Green', ANCHORED)]));
     await user.click(within(resale()).getByRole('button', { name: '+ Add resale item' }));
     await user.click(within(await chooser()).getByRole('button', { name: /^Pistachio cream/ }));
@@ -82,7 +82,7 @@ describe('the Resale section', () => {
     const [markup] = markupBoxes();
     expect(markup).toHaveValue('');
     expect(markup).toHaveAttribute('placeholder', '2.5');
-    await user.type(pieces, '1');
+    expect(pieces).toHaveValue('1');
     expect(within(resale()).getByText('£3.35 each · this amount £3.35')).toBeInTheDocument();
     // The packaging section did not take the line.
     expect(within(packaging()).queryByRole('textbox', { name: 'Pieces' })).not.toBeInTheDocument();
@@ -92,7 +92,6 @@ describe('the Resale section', () => {
     const { user, fake } = await open('/food-cost/product/Green', source([product('Green', ANCHORED)]));
     await user.click(within(resale()).getByRole('button', { name: '+ Add resale item' }));
     await user.click(within(await chooser()).getByRole('button', { name: /^Pistachio cream/ }));
-    await user.type(within(resale()).getByRole('textbox', { name: 'Pieces' }), '1');
 
     await user.click(saveBar());
     const [markup] = markupBoxes();
@@ -109,11 +108,64 @@ describe('the Resale section', () => {
     expect(fake.saved).toEqual([]);
   });
 
+  it('blocks Save while the quantity is empty or zero: jumps to the box, marks it, says why, keeps what was typed', async () => {
+    const { user, fake } = await open('/food-cost/product/Green', source([product('Green', ANCHORED)]));
+    await user.click(within(resale()).getByRole('button', { name: '+ Add resale item' }));
+    await user.click(within(await chooser()).getByRole('button', { name: /^Pistachio cream/ }));
+    await user.type(markupBoxes()[0]!, '2.5');
+    const pieces = within(resale()).getByRole('textbox', { name: 'Pieces' });
+    await user.clear(pieces);
+
+    await user.click(saveBar());
+    expect(pieces).toHaveFocus();
+    expect(pieces).toHaveAttribute('aria-invalid', 'true');
+    expect(pieces).toHaveAccessibleDescription('Check the quantity: it must be more than 0.');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+
+    await user.type(pieces, '0');
+    expect(pieces).not.toHaveAttribute('aria-invalid');
+    await user.click(saveBar());
+    expect(within(resale()).getByRole('textbox', { name: 'Pieces' })).toHaveValue('0');
+    expect(within(resale()).getByRole('textbox', { name: 'Pieces' })).toHaveAttribute('aria-invalid', 'true');
+    expect(markupBoxes()[0]).toHaveValue('2.5');
+    expect(fake.saved).toEqual([]);
+  });
+
+  it('never asks that of ordinary packaging: an empty quantity there still opens the usual question', async () => {
+    const { user } = await open('/food-cost/product/Green', source([product('Green', ANCHORED)]));
+    await user.click(within(packaging()).getByRole('button', { name: /^\+ Add/ }));
+    await user.click(within(await chooser()).getByRole('button', { name: /^Box/ }));
+    await user.click(saveBar());
+    expect(await question()).toBeInTheDocument();
+  });
+
+  it('names the quantity as the packaging does, above the lines, and its help says it is per unit sold', async () => {
+    const { user } = await open('/food-cost/product/Green', source([product('Green', { ...ANCHORED, sellingMode: 'piece', piecesPerBatch: 10 })]));
+    await user.click(within(resale()).getByRole('button', { name: '+ Add resale item' }));
+    await user.click(within(await chooser()).getByRole('button', { name: /^Pistachio cream/ }));
+    expect(within(resale()).getByText('Quantity per piece')).toBeInTheDocument();
+    await user.click(within(resale()).getByRole('button', { name: 'Explanation: Resale' }));
+    expect(await screen.findByText(/The quantity is for each unit you sell\./)).toBeInTheDocument();
+  });
+
+  it('gives no suggested price, and no «Use this price», while a resale line has no markup; the price comes with it', async () => {
+    const { user } = await open('/food-cost/product/Green', source([product('Green', { ...ANCHORED, vatRate: 10, foodCostTarget: 25, sellingPrice: null })]));
+    const suggestion = () => screen.getByRole('group', { name: 'Suggested price' });
+    expect(within(suggestion()).getByRole('button', { name: 'Use this price' })).toBeInTheDocument();
+    await user.click(within(resale()).getByRole('button', { name: '+ Add resale item' }));
+    await user.click(within(await chooser()).getByRole('button', { name: /^Pistachio cream/ }));
+    expect(within(suggestion()).getByText('—')).toBeInTheDocument();
+    expect(within(suggestion()).queryByRole('button', { name: 'Use this price' })).not.toBeInTheDocument();
+    await user.type(markupBoxes()[0]!, '2.5');
+    expect(within(suggestion()).queryByText('—')).not.toBeInTheDocument();
+    expect(within(suggestion()).getByRole('button', { name: 'Use this price' })).toBeInTheDocument();
+    expect(within(suggestion()).getByText('With VAT at 10.00%, for a 25.00% food cost + resale.')).toBeInTheDocument();
+  });
+
   it('saves the line inside `packaging`, after the packaging, with its markup as a number — a comma counts as a point', async () => {
     const { user, fake } = await open('/food-cost/product/Green', source([product('Green', { ...ANCHORED, packaging: [{ ingredientId: 'box', qtyPcs: 1 }] })]));
     await user.click(within(resale()).getByRole('button', { name: '+ Add resale item' }));
     await user.click(within(await chooser()).getByRole('button', { name: /^Pistachio cream/ }));
-    await user.type(within(resale()).getByRole('textbox', { name: 'Pieces' }), '1');
     await user.type(markupBoxes()[0]!, '2,5');
     await user.click(saveBar());
     await confirmSave(user);
@@ -199,6 +251,59 @@ describe('«By the piece» starts the pieces at 1', () => {
     const { user } = await open('/food-cost/new', editorSource([]));
     await user.selectOptions(sold(), 'pack');
     expect(screen.queryByRole('textbox', { name: 'Pieces per batch' })).not.toBeInTheDocument();
+  });
+
+  // The 1 was the app's, not the person's: when the way of selling no longer asks for pieces, the box goes back to what it held (nothing).
+  it('takes its automatic 1 away again when the card is no longer sold by the piece', async () => {
+    const { user } = await open('/food-cost/new', editorSource([]));
+    await user.selectOptions(sold(), 'piece');
+    expect(pieces()).toHaveValue('1');
+    await user.selectOptions(sold(), 'pack');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'pcs');
+    expect(pieces()).toHaveValue('');
+    // …and fills it again for the piece, the person having typed nothing.
+    await user.selectOptions(sold(), 'piece');
+    expect(pieces()).toHaveValue('1');
+    await user.selectOptions(sold(), 'weight');
+    await user.selectOptions(sold(), 'piece');
+    expect(pieces()).toHaveValue('1');
+  });
+
+  it('takes it away when the pack stops being counted in pieces, and keeps it while it is', async () => {
+    const { user } = await open('/food-cost/new', editorSource([]));
+    await user.selectOptions(sold(), 'pack');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'pcs');
+    await user.selectOptions(sold(), 'piece');
+    expect(pieces()).toHaveValue('1');
+    await user.selectOptions(sold(), 'pack');
+    expect(pieces()).toHaveValue('1');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'g');
+    expect(screen.queryByRole('textbox', { name: 'Pieces per batch' })).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'pcs');
+    expect(pieces()).toHaveValue('');
+  });
+
+  it('keeps a number the person typed, and a number the card already held, through weight and back', async () => {
+    const { user } = await open('/food-cost/new', editorSource([]));
+    await user.selectOptions(sold(), 'piece');
+    await user.clear(pieces());
+    await user.type(pieces(), '12');
+    await user.selectOptions(sold(), 'pack');
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Unit' }), 'pcs');
+    expect(pieces()).toHaveValue('12');
+  });
+
+  it('leaves the stored pieces of an existing card alone when the person goes to weight and back', async () => {
+    const { user } = await open('/food-cost/product/Green', source([product('Green', { ...ANCHORED, sellingMode: 'piece', piecesPerBatch: 8 })]));
+    await user.selectOptions(sold(), 'weight');
+    await user.selectOptions(sold(), 'piece');
+    expect(pieces()).toHaveValue('8');
+    await user.selectOptions(sold(), 'weight');
+    await user.selectOptions(sold(), 'pack');
+    // The pack's own unit menu is the one with a «Choose» option (the recipe lines have menus of their own).
+    const packUnit = screen.getAllByRole('combobox', { name: 'Unit' }).find(menu => menu.querySelector('option[value=""]') !== null);
+    await user.selectOptions(packUnit!, 'pcs');
+    expect(pieces()).toHaveValue('8');
   });
 
   it('fills nothing when an existing card is opened', async () => {

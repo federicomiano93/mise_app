@@ -68,6 +68,18 @@ export function firstBadMarkup(working: Working): string | null {
   return bad ? bad.key : null;
 }
 
+// The key of the first resale line whose quantity is empty or zero (a resale item with none costs nothing and sells for nothing), or null.
+// Ordinary packaging is never asked: an empty box there has always meant «not said yet».
+export function firstBadResaleQty(working: Working): string | null {
+  if (working.kind === 'semi') return null;
+  const bad = working.packaging.find(line => line.markup !== undefined && !(readQty(line.qty) > 0));
+  return bad ? bad.key : null;
+}
+
+// A resale line is half typed (its markup or its quantity cannot be read yet). Then the price that would sell it is NOT worked out:
+// the models read such a line as ordinary packaging, and would answer with the old formula.
+export const resaleUnfinished = (working: Working): boolean => firstBadMarkup(working) !== null || firstBadResaleQty(working) !== null;
+
 export interface Working {
   name: string;
   // Model 4: finished or semi-finished, and the category the card sits in ('' = none). A new card starts finished, in none.
@@ -333,7 +345,9 @@ export function toProduct(working: Working, id: string, name: string = working.n
     components,
     packaging: working.packaging.map(line => ({
       ingredientId: line.ingredientId, qtyPcs: readQty(line.qty),
-      ...(line.markup === undefined ? {} : { markup: readMarkup(line.markup) }),
+      // A finished card keeps a half-typed markup as NaN (Save refuses it, the models read it as «not said»); a semi-finished card has no
+      // resale section, so it never writes a markup that is not a real one.
+      ...(line.markup === undefined || (working.kind === 'semi' && !markupAllowed(readMarkup(line.markup))) ? {} : { markup: readMarkup(line.markup) }),
     })),
     sellingMode: working.sellingMode === '' ? null : working.sellingMode,
     piecesPerBatch: readNumber(working.piecesPerBatch),

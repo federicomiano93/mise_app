@@ -26,6 +26,8 @@ type Props = {
   // into materials and labour. `cost` and `note` above are not used for it.
   semi?: SemiLineView;
   qty: string;
+  // A resale line whose quantity Save refused (empty or zero).
+  qtyInvalid?: boolean;
   // Ingredient lines (g, kg, pieces) and recipe lines (g, kg); packaging has none.
   unit?: LineUnit;
   // The units an ingredient line offers (lineUnits.ts: only those its price converts, plus its own). One alone is fixed text.
@@ -66,13 +68,14 @@ const REMOVE_LABEL = {
 // ⚠️ A QUANTITY TYPED IN IT NEVER REBUILDS THE ROW: the row is keyed by its own id, so the box under
 // the finger is the same box after every digit.
 export function LineRow({
-  rowKey, kind, name, supplier = '', cost, note, semi, qty, unit, units, registerQty, onPick, onQty, onUnit, onRecipeUnit, onRemove,
+  rowKey, kind, name, supplier = '', cost, note, semi, qty, qtyInvalid = false, unit, units, registerQty, onPick, onQty, onUnit, onRecipeUnit, onRemove,
   markup = '', markupInvalid = false, registerMarkup, onMarkup,
 }: Props) {
   const { t } = useT();
   const supplierId = useId();
   const markupId = useId();
   const markupErrorId = useId();
+  const qtyErrorId = useId();
   // POST-SWITCH (step 4 of the Food cost plan, 11 Nov 2026): only an ingredient line names its supplier. The kind is checked here
   // too, so a caller handing a name to a recipe or packaging line still draws none.
   const supplierShown = kind === 'ingredient' && supplier !== '' ? supplier : '';
@@ -113,6 +116,8 @@ export function LineRow({
           className={styles.qty}
           placeholder="0"
           aria-label={t(QTY_LABEL[kind])}
+          aria-invalid={qtyInvalid ? true : undefined}
+          aria-describedby={qtyInvalid ? qtyErrorId : undefined}
           value={qty}
           onChange={event => { onQty(event.target.value); }}
         />
@@ -155,6 +160,7 @@ export function LineRow({
           )
         ) : cost === '' ? null : <span className={styles.cost}>{cost}</span>}
       </div>
+      {qtyInvalid ? <p id={qtyErrorId} className={styles.markupError}>{t('fc.checkResaleQty')}</p> : null}
       {kind === 'semi' ? (semi === undefined || semi.note === '' ? null : <p className={styles.note}>{semi.note}</p>)
         : note === '' ? null : <p className={styles.note}>{note}</p>}
       {/* A resale line says what it sells for: its cost times this. Required, so Save stops here when it is empty or out of range. */}

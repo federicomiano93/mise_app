@@ -27,19 +27,21 @@ type Props = {
   // Null in the read view: nothing there can be changed, so there is no «Use this price» (the note that it is already the selling
   // price stays).
   onUse: ((price: number) => void) | null;
+  // A resale line has no markup or quantity yet: the price is «—» and cannot be used (the models would read the line as packaging).
+  held?: boolean;
 };
 
 // The price to sell it at, from the cost per unit, the VAT rate and the target: on the SAME screen as
 // the food cost of the price typed (his choice, 13 Sep 2026, over a switch between two modes).
 //
 // The cost and the food cost that used to sit beside it in a «Calculated costs» box are the summary's now (11 Nov 2026).
-export function SuggestedPrice({ product, tables, sellingPrice, onUse }: Props) {
+export function SuggestedPrice({ product, tables, sellingPrice, onUse, held = false }: Props) {
   const { t } = useT();
   const money = useMoney();
   const box = useRef<HTMLDivElement>(null);
   const cost = productionCost(product, tables);
   const target = effectiveTarget(product, tables);
-  const price = cost.unitCost === null
+  const price = cost.unitCost === null || held
     ? null
     : suggestedGrossPrice({ unitCost: cost.unitCost, vatRate: product.vatRate, targetPct: target, ...resaleFigures(product, tables) });
   const inUse = price !== null && sellingPrice !== null && Math.abs(sellingPrice - price) < 0.005;
@@ -48,7 +50,14 @@ export function SuggestedPrice({ product, tables, sellingPrice, onUse }: Props) 
     // and the focus must stay in the box that says so, not be lost to the page.
     <div ref={box} tabIndex={-1} aria-live="polite" className={styles.suggestionWrap}>
       {/* Nothing to suggest until the product has a cost per piece, kilo or pack. */}
-      {cost.unitCost === null ? null : price === null ? (
+      {cost.unitCost === null ? null : held ? (
+        <div className={styles.suggestion} role="group" aria-label={t('fc.suggestedPrice')}>
+          <div className={styles.head}>
+            <span className={styles.label}>{t('fc.suggestedPrice')}</span>
+            <span className={styles.value}><span className={styles.num}>—</span></span>
+          </div>
+        </div>
+      ) : price === null ? (
         <div className={styles.suggestion} role="group" aria-label={t('fc.suggestedPrice')}>
           <p className={styles.note}>{t('fc.suggestedPriceNeeds')}</p>
         </div>
@@ -62,7 +71,7 @@ export function SuggestedPrice({ product, tables, sellingPrice, onUse }: Props) 
             </span>
           </div>
           <p className={styles.basis}>
-            {t('fc.suggestedPriceBasis', {
+            {t(resaleFigures(product, tables).resaleCost > 0 ? 'fc.suggestedPriceBasisResale' : 'fc.suggestedPriceBasis', {
               vat: fcNumber(Number(product.vatRate), money),
               target: fcNumber(Number(target), money),
             })}

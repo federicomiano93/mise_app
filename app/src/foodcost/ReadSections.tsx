@@ -271,6 +271,8 @@ export function ReadLabour({ product, note, split = null }: { product: Product; 
 // ── Price ─────────────────────────────────────────────────────────────────────────────────────────
 // ⚠️ THE TARGET SHOWN IS THE ONE THE CARD IS MEASURED AGAINST (effectiveTarget): its own, or else its category's, and then the row says
 // whose it is. The tables carry the category's number; the category's name comes from the card's own category.
+// ⚠️ NOT THE LIGHT'S TARGET WHEN THE CARD HAS A RESALE ITEM: the summary above measures the food cost against the BLENDED target
+// (measuredTarget) and says "with resale"; this row is the number the person set, the one the suggested price starts from.
 export function ReadPrice({ product, tables }: { product: Product; tables: CostTables }) {
   const { t } = useT();
   const money = useMoney();
