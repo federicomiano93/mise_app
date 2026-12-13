@@ -4,6 +4,8 @@ import type { IngredientKind } from '@mise/shared/ingredient-kind';
 import type { SelectionItem } from '@mise/shared/invoice-zip/selection';
 import type { MessageKey } from '../../i18n/en';
 import { useT } from '../../i18n/useT';
+import { ExpensesLines } from './ExpensesLines';
+import type { ExpensesNote } from './expensesWrite';
 import { codeKeys } from './importWords';
 import type { FileVerdict } from './importLog';
 import type { ImportRun } from './importRun';
@@ -41,6 +43,8 @@ type Props = {
   // The import log (the top of the step) and what the file just read holds against it, or null.
   log: LogState;
   verdict: FileVerdict | null;
+  // What the costs register took from a file whose invoices were ALL imported before (the one case written without a confirmation).
+  expenses: ExpensesNote | null;
   // Which groups the person has opened.
   open: Readonly<Record<string, boolean>>;
   onToggle: (group: string, open: boolean) => void;
@@ -52,7 +56,7 @@ type Props = {
 
 // Step 1 of 3: choose the file. The explanation, the picker, and — once a zip is read — what the invoices held.
 export function FileStep({
-  headingRef, errorRef, resultRef, fileName, reading, error, run, log, verdict, open, onToggle, onFiles, onTick, onSupplierTick,
+  headingRef, errorRef, resultRef, fileName, reading, error, run, log, verdict, expenses, open, onToggle, onFiles, onTick, onSupplierTick,
 }: Props) {
   const { t, locale } = useT();
   const inputId = useId();
@@ -96,6 +100,7 @@ export function FileStep({
           {allOldWord(allOld, t, locale)}
         </p>
       ) : null}
+      {allOld ? <ExpensesLines note={expenses} /> : null}
       {mixed ? <p id={verdictId} className={styles.note}>{verdictWord(mixed, t, locale)}</p> : null}
       {/* The focus lands on the counts line after a read: it carries the verdict above as its description, so a screen reader also
           says how many invoices were set aside. */}

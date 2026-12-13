@@ -232,7 +232,8 @@ describe('«Done» with nothing to write', () => {
     await user.click(button('Done'));
     await waitFor(() => { expect(router.state.location.pathname).toBe('/suppliers'); });
     const after = importing.writes.slice(written);
-    expect(after.map(write => write.kind)).toEqual(['importLog']);
+    // «Done» also takes the file's invoices into the costs register (expensesWrite.ts), after the log entry.
+    expect(after.map(write => write.kind)).toEqual(['importLog', 'expenses']);
     expect(after[0]).toMatchObject({ record: { fileName: 'settembre.zip', invoiceIds: ['9000000001', '9000000002'] } });
   });
 
