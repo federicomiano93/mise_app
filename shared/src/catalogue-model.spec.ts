@@ -1712,3 +1712,18 @@ describe('the port against the original', () => {
     }
   });
 });
+
+// ⚠️ MISE 2 ONLY (two names, review of Dec 2026): after the names collapse the old wording lives in `invoiceName`, so it stays searchable.
+describe('catalogue-model: the invoice name is still found (Mise 2 only)', () => {
+  const ingredients = { f: { id: 'f', name: 'Farina', invoiceName: 'CAPUTO ROSSO SACCO KG 25', weight: '25kg' } };
+
+  test('the recipe link chooser and the suggestions find it', () => {
+    expect(ported.linkOptions({ ingredients, query: 'caputo' }).ingredients.map(o => o.id)).toStrictEqual(['f']);
+    expect(ported.suggestLinks({ ingredients, recipes: [], query: 'caputo rosso' }).items.map(o => o.refId)).toContain('f');
+  });
+
+  test('a typed name equal to the invoice name counts as taken, a blank one does not', () => {
+    expect(ported.nameTaken(ingredients, 'caputo rosso sacco kg 25')).toBe(true);
+    expect(ported.nameTaken({ f: { id: 'f', name: 'Farina', shortName: 'F' } }, '')).toBe(false);
+  });
+});

@@ -29,7 +29,7 @@ const optionNames = (menu: HTMLElement) => within(menu).getAllByRole('option').m
 describe('a new card, format not chosen', () => {
   it('⚠️ Save asks nothing, marks the menu, focuses it and says why', async () => {
     const { region, user, source } = await open('/suppliers/ingredient/new');
-    await user.type(region.getByRole('textbox', { name: 'Name in the message' }), 'Salt');
+    await user.type(region.getByRole('textbox', { name: 'Order list name' }), 'Salt');
     expect(formatMenu(region)).toHaveValue('');
     await user.click(region.getByRole('button', { name: 'Save' }));
     const menu = formatMenu(region);
@@ -43,7 +43,7 @@ describe('a new card, format not chosen', () => {
 
   it('choosing Single pack clears the message and Save goes on to its question', async () => {
     const { region, user } = await open('/suppliers/ingredient/new');
-    await user.type(region.getByRole('textbox', { name: 'Name in the message' }), 'Salt');
+    await user.type(region.getByRole('textbox', { name: 'Order list name' }), 'Salt');
     await user.click(region.getByRole('button', { name: 'Save' }));
     await user.selectOptions(formatMenu(region), 'single');
     expect(formatMenu(region)).toHaveValue('single');

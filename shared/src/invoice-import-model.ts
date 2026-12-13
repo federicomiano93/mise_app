@@ -350,12 +350,14 @@ function similarity(a: string, b: string): number {
 
 function bestSimilarity(
   fileNormalised: string,
-  record: { name?: unknown; shortName?: unknown } | null | undefined,
+  record: { name?: unknown; shortName?: unknown; invoiceName?: unknown } | null | undefined,
   normalize: (value: unknown) => string,
 ): number {
   return Math.max(
     similarity(fileNormalised, normalize(record?.name)),
     similarity(fileNormalised, normalize(record?.shortName)),
+    // Mise 2 (two names): the description an old name was kept as. Only this fuzzy step, which asks a question; never the exact match.
+    similarity(fileNormalised, normalize(record?.invoiceName)),
   );
 }
 
@@ -833,7 +835,7 @@ function invoiceNameRead(
   if (!isMain && !becomesMain && !codeless) return none;
   const stored = typeof existing.invoiceName === 'string' ? existing.invoiceName.trim() : '';
   if (!stored) return { write: file, rename: null };
-  if (!isMain || foldInvoiceName(stored) === foldInvoiceName(file)) return none;
+  if (foldInvoiceName(stored) === foldInvoiceName(file)) return none;
   if (newest && floor && newest < floor) return none;
   return { write: null, rename: { stored, file } };
 }

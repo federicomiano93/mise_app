@@ -81,6 +81,13 @@ both halves.
   one-tap allergen confirmation) is only a technical-sheet REMINDER: it never declares anything and never
   replaces `allergensCheckedAt`; the invoice import never writes it, the ingredient merge leaves A's as it is. Once production carries it, it
   stays whitelisted for good (a merged write is judged on the whole document).
+  **Names (Mise 2, Dec 2026 — two names, not three):** `invoiceName` («Nome in fattura», ≤1000, written by the import, read-only on the card)
+  is what the SUPPLIER reads in an order and what a sent order freezes (`supplierMessageName`: the invoice name when there is one, else
+  `name`); `name` («Nome lista ordini», the one editable box) is what every screen, label and internal request uses. `shortName` stays
+  whitelisted and searched for good: old documents still carry it, screens show it first, and a card whose name box was EDITED writes it
+  into `name`, `shortName: ''`, and — only when it had a list name, no invoice name and a different `name` — the old
+  `name` into `invoiceName`, so the supplier keeps reading what they read before (any other save leaves both names as stored). Saving an
+  ingredient under another supplier writes `invoiceName: ''` (the import matches per supplier). A line sent to another supplier reads `name`.
 - `ingredient-prices/{ingredientId}` — `{ priceUnit, pricePerUnit (NET), unitWeightKg,
   priceUpdatedAt, vatRate }`, behind `canManage(lid,'foodcost')`. `vatRate` ∈ 0/4/5/10/20/22 or
   null = «not stated», never read as 0. ⚠️ **`vatRate` lives ONLY here** — `splitPriceFields` drains

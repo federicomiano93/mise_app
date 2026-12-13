@@ -83,10 +83,13 @@ export function PickDialog({ mode, initialQuery = '', cardId = '', usedSemiIds =
 
   const options = useMemo(() => {
     const named = (item: (typeof ingredients)[string]): boolean => String(item.name ?? '').trim() !== '';
+    // The stored name and, since the two-names change, the real invoice name: both stay searchable.
+    const searchedNames = (item: (typeof ingredients)[string]): string =>
+      [String(item.name ?? '').trim(), String((item as { invoiceName?: unknown }).invoiceName ?? '').trim()].filter(Boolean).join(' ');
     const ingredientOption = (item: (typeof ingredients)[string]): Option => ({
       id: item.id,
       name: ingredientDisplayName(item).trim(),
-      invoiceName: String(item.name).trim(),
+      invoiceName: searchedNames(item),
       meta: String(item.weight ?? '').trim(),
       supplier: supplierOf(item, suppliers),
     });
@@ -95,7 +98,7 @@ export function PickDialog({ mode, initialQuery = '', cardId = '', usedSemiIds =
       const meta = each ? t('fc.priceEach', { price: fcMoney(each, money) })
         : pricePerKg(item) !== null ? t('fc.pricedByWeight')
           : t('fc.notPriced');
-      return { id: item.id, name: ingredientDisplayName(item).trim(), invoiceName: String(item.name).trim(), meta, supplier: '' };
+      return { id: item.id, name: ingredientDisplayName(item).trim(), invoiceName: searchedNames(item), meta, supplier: '' };
     };
     // ⚠️ AN ARCHIVED RECIPE IS NOT OFFERED (a NEW line); a line already made of one keeps costing and naming it elsewhere.
     const recipeOptions: Option[] = withoutArchived(Object.values(recipes))

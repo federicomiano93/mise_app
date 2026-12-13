@@ -509,19 +509,23 @@ describe.each([
     expect(row.patchInvoiceName).toBe('FARINA TIPO 00 SACCO KG 25');
   });
 
-  test('9 · M14: a rename is proposed only through the MAIN code, never on the first-code or the no-code paths', () => {
+  // ⚠️ MISE 2 DIFFERS ON PURPOSE (two names, Dec 2026): a card saved after the change may keep an old message name as `invoiceName`
+  // on an item with no code or no main code. The first-code and no-code paths then OFFER the rename (the person chooses), so the
+  // real description reaches the item; the current app proposes nothing there.
+  test('9 · M14: a rename is proposed through the MAIN code; on the first-code and no-code paths only Mise 2 offers it', () => {
     const different = 'ALTRO NOME DIVERSO';
+    const offered = _name.startsWith('shared') ? { stored: different, file: 'FARINA TIPO 00 SACCO KG 25' } : undefined;
     const first = planOne(rawIngredient({ name: 'Farina tipo 00' }), ctxOf({
       ingredients: [stored({ supplierCode: '', invoiceName: different, name: 'Farina tipo 00' })],
     }));
     expect(first.patchSupplierCode).toBe('F00-25');
-    expect(first.invoiceRename).toBe(undefined);
+    expect(first.invoiceRename).toStrictEqual(offered);
     expect(first.patchInvoiceName).toBe(null);
     const codeless = planOne(rawIngredient({ supplierCode: '', key: `${SUPPLIER_KEY}|name:farina`, name: 'Farina tipo 00' }), ctxOf({
       ingredients: [stored({ supplierCode: '', invoiceName: different, name: 'Farina tipo 00' })],
     }));
     expect(codeless.ingredientId).toBe('ing-1');
-    expect(codeless.invoiceRename).toBe(undefined);
+    expect(codeless.invoiceRename).toStrictEqual(offered);
     expect(codeless.patchInvoiceName).toBe(null);
   });
 

@@ -35,7 +35,7 @@ async function open(path: string, source = seeded(), options = {}) {
   return { ...view, source, region };
 }
 type Region = Awaited<ReturnType<typeof open>>['region'];
-const nameBox = (region: Region) => region.getByRole('textbox', { name: 'Name in the message' });
+const nameBox = (region: Region) => region.getByRole('textbox', { name: 'Order list name' });
 
 async function saveAndConfirm(view: { user: Awaited<ReturnType<typeof open>>['user']; region: Region }) {
   await view.user.click(view.region.getByRole('button', { name: 'Save' }));
@@ -161,7 +161,7 @@ describe('the question and the payload', () => {
     expect(view.router.state.location.pathname).toBe('/suppliers/ingredient/i-flour');
   });
 
-  it('⚠️ a rename writes the product data and the six drained nulls — no format key, no price, allergen or nutrition key, no invoice name', async () => {
+  it('⚠️ a rename writes the product data and the six drained nulls — no format key, no price, allergen or nutrition key, and the invoice name it already has is not touched', async () => {
     const view = await open('/suppliers/ingredient/i-flour');
     await view.user.clear(nameBox(view.region));
     await view.user.type(nameBox(view.region), '  Flour 000  ');
@@ -171,7 +171,7 @@ describe('the question and the payload', () => {
       op: 'ingredient-save',
       id: 'i-flour',
       data: {
-        name: 'Flour 000', shortName: 'Flour', supplierId: 's-alp', brand: 'Caputo', weight: '25 kg', category: 'Bakery', kind: 'ingredient',
+        name: 'Flour 000', shortName: '', supplierId: 's-alp', brand: 'Caputo', weight: '25 kg', category: 'Bakery', kind: 'ingredient',
         ...drained,
       },
       // The card of a person who may not write prices carries no money (step 3e-3: the fake records the money of the batch).
@@ -197,16 +197,90 @@ describe('the question and the payload', () => {
     expect(view.source.writes[0]).toMatchObject({ op: 'ingredient-save', id: 'i-flour', data: { active: false } });
   });
 
-  it('a blank short name is sent as an empty string, a blank category as «Other», the weight joined from its two boxes', async () => {
+  it('a blank category is sent as «Other», the weight joined from its two boxes, and the names stay as stored', async () => {
     const view = await open('/suppliers/ingredient/i-flour');
-    await view.user.clear(view.region.getByRole('textbox', { name: 'Name in lists' }));
     await view.user.selectOptions(view.region.getByRole('combobox', { name: 'Category' }), '— none —');
     await view.user.clear(view.region.getByRole('textbox', { name: 'Weight amount' }));
     await view.user.type(view.region.getByRole('textbox', { name: 'Weight amount' }), '2,5');
     await view.user.selectOptions(view.region.getByRole('combobox', { name: 'Weight unit' }), 'l');
     await saveAndConfirm(view);
     await waitFor(() => { expect(view.source.writes).toHaveLength(1); });
-    expect(view.source.writes[0]).toMatchObject({ data: { shortName: '', category: 'Other', weight: '2.5 l' } });
+    expect(view.source.writes[0]).toMatchObject({ data: { name: 'Flour 00', shortName: 'Flour', category: 'Other', weight: '2.5 l' } });
+  });
+
+  // ── Two names (Dec 2026) ─────────────────────────────────────────────────────────────────────────
+  const OLD_THREE = item('i-old', { name: 'Formaggio Esempio Filante Listarelle', shortName: 'Mozzarella', supplierId: 's-alp', weight: '2.5 kg', category: 'Bakery', unit: 'kg' });
+
+  it('⚠️ an old card with a list name and no invoice name: editing the name collapses the names and keeps the old message name as the invoice name', async () => {
+    const view = await open('/suppliers/ingredient/i-old', fakeSuppliersSource({ suppliers: SUPPLIERS, ingredients: [OLD_THREE] }));
+    expect(nameBox(view.region)).toHaveValue('Mozzarella');
+    expect(view.region.queryByText('Name on the invoice')).not.toBeInTheDocument();
+    await view.user.type(nameBox(view.region), ' fresca');
+    await saveAndConfirm(view);
+    await waitFor(() => { expect(view.source.writes).toHaveLength(1); });
+    expect(view.source.writes[0]).toMatchObject({ data: { name: 'Mozzarella fresca', shortName: '', invoiceName: 'Formaggio Esempio Filante Listarelle' } });
+  });
+
+  it('a card with an invoice name shows it read-only above the one name box, and its Save never rewrites it', async () => {
+    const view = await open('/suppliers/ingredient/i-flour');
+    expect(view.region.getByText('FARINA 00 25KG')).toBeInTheDocument();
+    expect(view.region.getByText('The supplier reads it in your order.')).toBeInTheDocument();
+    expect(view.region.queryByRole('textbox', { name: 'Name in lists' })).not.toBeInTheDocument();
+    await view.user.type(view.region.getByRole('textbox', { name: 'Brand' }), 'X');
+    await saveAndConfirm(view);
+    await waitFor(() => { expect(view.source.writes).toHaveLength(1); });
+    expect(view.source.writes[0]).toMatchObject({ data: { name: 'Flour 00', shortName: 'Flour' } });
+    expect(view.source.writes[0]).not.toMatchObject({ data: { invoiceName: expect.anything() } });
+  });
+
+  it('⚠️ a save for another reason leaves an old card\'s names and invoice name as they are', async () => {
+    const view = await open('/suppliers/ingredient/i-old', fakeSuppliersSource({ suppliers: SUPPLIERS, ingredients: [OLD_THREE] }));
+    await view.user.type(view.region.getByRole('textbox', { name: 'Brand' }), 'X');
+    await saveAndConfirm(view);
+    await waitFor(() => { expect(view.source.writes).toHaveLength(1); });
+    expect(view.source.writes[0]).toMatchObject({ data: { name: 'Formaggio Esempio Filante Listarelle', shortName: 'Mozzarella' } });
+    expect(view.source.writes[0]).not.toMatchObject({ data: { invoiceName: expect.anything() } });
+  });
+
+  it('the hint under the box is there only while the ingredient has no invoice name', async () => {
+    const none = await open('/suppliers/ingredient/i-old', fakeSuppliersSource({ suppliers: SUPPLIERS, ingredients: [OLD_THREE] }));
+    expect(nameBox(none.region)).toHaveAccessibleDescription('The supplier reads «Formaggio Esempio Filante Listarelle» in your order.');
+  });
+
+  it('the hint says the supplier reads the box when the item has one name only', async () => {
+    const one = await open('/suppliers/ingredient/i-old', fakeSuppliersSource({ suppliers: SUPPLIERS, ingredients: [{ ...OLD_THREE, shortName: '' }] }));
+    expect(nameBox(one.region)).toHaveAccessibleDescription('The supplier reads it too in your order.');
+  });
+
+  it('a card with an invoice name has no hint under the box', async () => {
+    const view = await open('/suppliers/ingredient/i-flour');
+    expect(view.region.queryByText('The supplier reads it too in your order.')).not.toBeInTheDocument();
+  });
+
+  it('⚠️ an invoice name an import wrote while the card was open is not overwritten by the kept one', async () => {
+    const view = await open('/suppliers/ingredient/i-old', fakeSuppliersSource({ suppliers: SUPPLIERS, ingredients: [OLD_THREE] }));
+    await view.user.type(nameBox(view.region), ' fresca');
+    view.source.ingredients.set('i-old', { ...OLD_THREE, invoiceName: 'FORM. ESEMPIOFILANTE KG.2,5' });
+    act(() => { view.source.push(); });
+    await saveAndConfirm(view);
+    await waitFor(() => { expect(view.source.writes).toHaveLength(1); });
+    expect(view.source.writes[0]).not.toMatchObject({ data: { invoiceName: expect.anything() } });
+  });
+
+  it('⚠️ saving with another supplier empties the invoice name: it is the old supplier\'s wording', async () => {
+    const view = await open('/suppliers/ingredient/i-flour');
+    await view.user.selectOptions(view.region.getByRole('combobox', { name: 'Supplier' }), 's-zed');
+    await saveAndConfirm(view);
+    await waitFor(() => { expect(view.source.writes).toHaveLength(1); });
+    expect(view.source.writes[0]).toMatchObject({ data: { supplierId: 's-zed', invoiceName: '' } });
+  });
+
+  it('opening the card is not a change, even when the old card had a list name', async () => {
+    const view = await open('/suppliers/ingredient/i-old', fakeSuppliersSource({ suppliers: SUPPLIERS, ingredients: [OLD_THREE] }));
+    await view.user.click(view.region.getByRole('button', { name: 'Back' }));
+    await waitFor(() => { expect(view.router.state.location.pathname).toBe('/suppliers'); });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(view.source.writes).toEqual([]);
   });
 
   it('a new category is saved as typed, trimmed', async () => {
@@ -439,7 +513,7 @@ describe('leaving the card', () => {
     expect(within(dialog).getByText(/What you typed on this card is not saved/)).toBeInTheDocument();
     await view.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(view.router.state.location.pathname).toBe('/suppliers/ingredient/i-flour');
-    expect(nameBox(view.region)).toHaveValue('Flour 00!');
+    expect(nameBox(view.region)).toHaveValue('Flour!');
     await view.user.click(view.region.getByRole('button', { name: 'Back' }));
     await view.user.click(within(await dialogOf('Discard changes?')).getByRole('button', { name: 'Discard' }));
     await waitFor(() => { expect(view.router.state.location.pathname).toBe('/suppliers'); });
@@ -464,7 +538,7 @@ describe('leaving the card', () => {
     view.source.ingredients.set('i-flour', { ...FLOUR, brand: 'Other', name: 'Renamed' });
     act(() => { view.source.push(); });
     expect(view.region.getByRole('textbox', { name: 'Brand' })).toHaveValue('Caputo!');
-    expect(nameBox(view.region)).toHaveValue('Flour 00');
+    expect(nameBox(view.region)).toHaveValue('Flour');
   });
 });
 
@@ -638,7 +712,7 @@ describe('⚠️ a food item that recipes use, turned into another kind', () => 
     expect(within(dialog).queryByText(/recipe/)).not.toBeInTheDocument();
     await view.user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => { expect(source.writes).toHaveLength(1); });
-    expect(source.writes[0]).toMatchObject({ data: { name: 'Flour 00 B', kind: 'ingredient' } });
+    expect(source.writes[0]).toMatchObject({ data: { name: 'Flour B', kind: 'ingredient' } });
   });
 
   it('⚠️ a way out taken while the count runs wins: «Discard changes?» stays, Save asks nothing', async () => {

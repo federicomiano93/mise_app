@@ -714,3 +714,24 @@ describe('the port against the original', () => {
     expect(ported.isUnitConflict(null)).toBe(false);
   });
 });
+
+// ⚠️ MISE 2 ONLY (two names, Dec 2026): what is frozen into a sent order is what the supplier read.
+describe('archive: the frozen label of a sent order (Mise 2 only)', () => {
+  const mozz = { id: 'm', name: 'Mozzarella', shortName: 'Mozz', invoiceName: 'FORM. ESEMPIOFILANTE KG.2,5', weight: '2.5kg', supplierId: 'alba', active: true };
+
+  test('ingredientLabel is the invoice name plus the weight when there is one', () => {
+    expect(ported.ingredientLabel(mozz)).toBe('FORM. ESEMPIOFILANTE KG.2,5 2.5kg');
+    expect(ported.ingredientLabel({ ...mozz, invoiceName: '' })).toBe('Mozzarella 2.5kg');
+  });
+
+  test('the screens keep the list name', () => {
+    expect(ported.ingredientDisplayLabel(mozz)).toBe('Mozz 2.5kg');
+  });
+
+  test('a record freezes what was sent, and a history screen shows the live list name while the ingredient exists', () => {
+    const record = ported.buildSupplierArchive({ supplier: { id: 'alba' }, ingredients: [mozz], entries: { m: { qty: 2, stock: 0 } }, date: '2026-12-13' });
+    expect(record?.names).toStrictEqual({ m: 'FORM. ESEMPIOFILANTE KG.2,5 2.5kg' });
+    expect(ported.recordedName('m', { m: mozz }, record?.names, 'deleted')).toBe('Mozz 2.5kg');
+    expect(ported.recordedName('m', {}, record?.names, 'deleted')).toBe('FORM. ESEMPIOFILANTE KG.2,5 2.5kg');
+  });
+});

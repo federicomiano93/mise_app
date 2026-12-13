@@ -407,6 +407,10 @@ const PORT_OWED = new Set<string>([
 // app is frozen and never writes them; Mise 2 lists four kinds and adds isResale, isOther and isFood.
 const MISE2_ADDITIONS: Readonly<Record<string, readonly string[]>> = {
   'ingredient-kind': ['isFood', 'isOther', 'isResale'],
+  // The name the supplier reads (two names, Dec 2026): the invoice name when there is one, else `name`. ingredient-name.spec.ts pins it.
+  'ingredient-name': ['supplierMessageName'],
+  // The rows of orderedItems with the ingredient behind each (the summary pairs by it), Mise 2 only; orderedItems itself differs on a clash of two names.
+  'order-text': ['orderedRows'],
   // The web-push key per host (phone push registration): the current app reads js/firebase.js VAPID_PUBLIC_KEY.
   'firebase-target': ['PRODUCTION_VAPID_KEY', 'vapidKeyForHost'],
   // The traces-only tree-nut family (30 Nov 2026): the question «is this code only ever a trace?».

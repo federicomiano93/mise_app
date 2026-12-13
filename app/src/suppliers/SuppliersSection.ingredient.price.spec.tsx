@@ -121,7 +121,7 @@ describe('Save and the money', () => {
 
   it('a new item prices itself and Save sends the price', async () => {
     const view = await open('/suppliers/ingredient/new');
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in the message' }), 'Butter');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Order list name' }), 'Butter');
     await view.user.selectOptions(view.region.getByRole('combobox', { name: 'How it is bought' }), 'kg');
     await view.user.type(rate(view.region), '8');
     await view.user.selectOptions(view.region.getByRole('combobox', { name: 'Comes as' }), 'single');

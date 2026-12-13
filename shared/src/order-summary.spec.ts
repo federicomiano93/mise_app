@@ -127,14 +127,16 @@ describe.each([
     expect(s.costLines[0]?.unitCost).toBeNull();
   });
 
-  test('two ingredients with the same label: the later one wins the match, and every field follows it', () => {
+  // ⚠️ MISE 2 DIFFERS ON PURPOSE (review of Dec 2026): the port pairs a line with ITS ingredient, so each keeps its own VAT; the current app
+  // matches by label and the later one wins.
+  test('two ingredients with the same label: the current app lets the later one win, Mise 2 keeps each its own', () => {
     const list = [
       { id: 'a', name: 'Flour', weight: '1kg', vatRate: 4 },
       { id: 'b', name: 'Flour', weight: '1kg', vatRate: 22 },
     ];
     const s = m.supplierSummary(SUPPLIER, list, { a: { qty: 1 }, b: { qty: 1 } });
     expect(s.lines.length).toBe(2);
-    expect(s.costLines.map(l => l.vatRate)).toStrictEqual([22, 22]);
+    expect(s.costLines.map(l => l.vatRate)).toStrictEqual(_name.startsWith('shared') ? [4, 22] : [22, 22]);
   });
 });
 
@@ -153,5 +155,47 @@ describe('order-summary: the package word (Mise 2 only)', () => {
     const s = ported.supplierSummary(SUPPLIER, typed, { p: { qty: 2, unit: 'cartone' } });
     expect(s.costLines[0]).toMatchObject({ label: 'Panna', qty: 2, unit: 'cartone' });
     expect('pack' in (s.costLines[0] as object)).toBe(false);
+  });
+});
+
+// ⚠️ MISE 2 ONLY (two names, Dec 2026): the match key follows the name the supplier reads, so an ingredient with an invoice name
+// keeps its price on the sheet, and the sheet shows the list name.
+describe('order-summary: an ingredient with an invoice name (Mise 2 only)', () => {
+  const priced = [{ id: 'm', name: 'Mozzarella', shortName: '', invoiceName: 'FORM. ESEMPIOFILANTE KG.2,5', weight: '2.5kg', priceUnit: 'kg', pricePerUnit: 8, vatRate: 4 }];
+
+  test('the lines are the message text and the price is found', () => {
+    const s = ported.supplierSummary(SUPPLIER, priced, { m: { qty: 2 } });
+    expect(s.lines).toStrictEqual([{ label: 'FORM. ESEMPIOFILANTE KG.2,5 2.5kg', qty: 2 }]);
+    expect(s.costLines[0]?.unitCost).not.toBeNull();
+    expect(s.costLines[0]?.vatRate).toBe(4);
+  });
+
+  test('the sheet shows the list name, not the invoice name', () => {
+    const s = ported.supplierSummary(SUPPLIER, priced, { m: { qty: 2 } });
+    expect(s.costLines[0]?.label).toBe('Mozzarella 2.5kg');
+    const withShort = ported.supplierSummary(SUPPLIER, [{ ...priced[0], shortName: 'Mozz' }], { m: { qty: 2 } });
+    expect(withShort.costLines[0]?.label).toBe('Mozz 2.5kg');
+  });
+});
+
+// ⚠️ MISE 2 ONLY (review of Dec 2026): a line is paired with ITS ingredient, never with the text of the label.
+describe('order-summary: two products with the same invoice text (Mise 2 only)', () => {
+  const A = { id: 'a', name: 'Cornetto crema', invoiceName: 'CORNETTO SURG. GR.80', weight: '80g', priceUnit: 'pcs', pricePerUnit: 0.5, vatRate: 4 };
+  const B = { id: 'b', name: 'Cornetto cioccolato', invoiceName: 'CORNETTO SURG. GR.80', weight: '80g', priceUnit: 'pcs', pricePerUnit: 0.7, vatRate: 10 };
+
+  test('each row keeps its own name and its own price', () => {
+    const s = ported.supplierSummary(SUPPLIER, [A, B], { a: { qty: 10 }, b: { qty: 10 } });
+    expect(s.lines.map(line => line.label)).toStrictEqual(['CORNETTO SURG. GR.80 (Cornetto cioccolato) 80g', 'CORNETTO SURG. GR.80 (Cornetto crema) 80g']);
+    expect(s.costLines.map(line => [line.label, line.unitCost, line.vatRate])).toStrictEqual([
+      ['Cornetto cioccolato 80g', 0.7, 10], ['Cornetto crema 80g', 0.5, 4],
+    ]);
+  });
+
+  test('the sheet is sorted by the label it shows, not the text of the message', () => {
+    const z = { id: 'z', name: 'Aaa first', invoiceName: 'ZZZ LAST', weight: '', priceUnit: 'pcs', pricePerUnit: 1, vatRate: 4 };
+    const y = { id: 'y', name: 'Mmm second', invoiceName: 'AAA FIRST IN MESSAGE', weight: '', priceUnit: 'pcs', pricePerUnit: 1, vatRate: 4 };
+    const s = ported.supplierSummary(SUPPLIER, [z, y], { z: { qty: 1 }, y: { qty: 1 } });
+    expect(s.lines.map(line => line.label)).toStrictEqual(['AAA FIRST IN MESSAGE', 'ZZZ LAST']);
+    expect(s.costLines.map(line => line.label)).toStrictEqual(['Aaa first', 'Mmm second']);
   });
 });

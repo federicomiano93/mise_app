@@ -66,7 +66,7 @@ describe('a new card', () => {
 
   it('⚠️ a type picked writes unit AND packUnit, and no unit selector is needed to order it', async () => {
     const { region, user, source } = await open('/suppliers/ingredient/new');
-    await user.type(region.getByRole('textbox', { name: 'Name in the message' }), 'Cream');
+    await user.type(region.getByRole('textbox', { name: 'Order list name' }), 'Cream');
     await user.selectOptions(formatMenu(region), 'single');
     await user.selectOptions(typeMenu(region), 'bottle');
     await confirmSave(user);
@@ -77,7 +77,7 @@ describe('a new card', () => {
 
   it('a new word through «+ New…» is saved, a blank box is refused, and a word that is a unit is refused', async () => {
     const { region, user, source } = await open('/suppliers/ingredient/new');
-    await user.type(region.getByRole('textbox', { name: 'Name in the message' }), 'Wine');
+    await user.type(region.getByRole('textbox', { name: 'Order list name' }), 'Wine');
     await user.selectOptions(formatMenu(region), 'single');
     await user.selectOptions(typeMenu(region), '+ New…');
     await user.click(screen.getAllByRole('button', { name: 'Save' })[0] as HTMLElement);
@@ -103,7 +103,7 @@ describe('a new card', () => {
 
   it('leaving the type on «— none —» writes no packUnit', async () => {
     const { region, user, source } = await open('/suppliers/ingredient/new');
-    await user.type(region.getByRole('textbox', { name: 'Name in the message' }), 'Salt');
+    await user.type(region.getByRole('textbox', { name: 'Order list name' }), 'Salt');
     await user.selectOptions(formatMenu(region), 'single');
     await confirmSave(user);
     await waitFor(() => { expect(source.writes.length).toBeGreaterThan(0); });

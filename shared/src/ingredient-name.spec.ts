@@ -95,3 +95,42 @@ describe.each([
     expect(m.ingredientDisplayName({ name: 0 })).toBe('');
   });
 });
+
+// ⚠️ MISE 2 ONLY (two names, Dec 2026): the name the supplier reads. The current app sends `name`, so this is not in the loop above.
+describe('supplierMessageName (Mise 2 only)', () => {
+  test('the invoice name wins, trimmed; else the name', () => {
+    expect(ported.supplierMessageName({ name: 'Mozzarella julienne', invoiceName: '  FORM. ESEMPIOFILANTE KG.2,5 ' })).toBe('FORM. ESEMPIOFILANTE KG.2,5');
+    expect(ported.supplierMessageName({ name: 'Mozzarella julienne', invoiceName: '' })).toBe('Mozzarella julienne');
+    expect(ported.supplierMessageName({ name: 'Mozzarella julienne', invoiceName: '   ' })).toBe('Mozzarella julienne');
+    expect(ported.supplierMessageName({ name: 'Mozzarella julienne' })).toBe('Mozzarella julienne');
+  });
+
+  test('the list name never reaches the supplier', () => {
+    expect(ported.supplierMessageName({ name: 'Mozzarella', shortName: 'Mozz', invoiceName: '' })).toBe('Mozzarella');
+  });
+
+  test('nothing, or odd values, give a string', () => {
+    expect(ported.supplierMessageName(null)).toBe('');
+    expect(ported.supplierMessageName(undefined)).toBe('');
+    expect(ported.supplierMessageName({ name: 42, invoiceName: 7 })).toBe('42');
+  });
+
+  test('the screens still show the short name first', () => {
+    const ing = { name: 'Mozzarella', shortName: 'Mozz', invoiceName: 'MOZZ KG 2' };
+    expect(ported.ingredientDisplayName(ing)).toBe('Mozz');
+    expect(ported.supplierMessageName(ing)).toBe('MOZZ KG 2');
+  });
+});
+
+describe('supplierMessageName: what WhatsApp and other suppliers would misread (Mise 2 only)', () => {
+  test('leading asterisks and spaces are dropped, so a pair of asterisks never makes the line bold', () => {
+    expect(ported.supplierMessageName({ name: 'Mozz', invoiceName: '** FORM. ESEMPIOFILANTE KG.2,5' })).toBe('FORM. ESEMPIOFILANTE KG.2,5');
+    expect(ported.supplierMessageName({ name: 'Mozz', invoiceName: '*  *' })).toBe('Mozz');
+  });
+
+  test('⚠️ a line sent to ANOTHER supplier (usualSupplierId) reads the name, not the usual supplier\'s invoice wording', () => {
+    const ing = { name: 'Mozzarella', invoiceName: 'FORM. ESEMPIOFILANTE KG.2,5', usualSupplierId: 's-usual' };
+    expect(ported.supplierMessageName(ing)).toBe('Mozzarella');
+    expect(ported.supplierMessageName({ ...ing, usualSupplierId: '' })).toBe('FORM. ESEMPIOFILANTE KG.2,5');
+  });
+});
