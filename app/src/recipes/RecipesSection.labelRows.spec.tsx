@@ -7,6 +7,7 @@ import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { LOAD, renderRecipes } from '../testing/renderRecipes';
 import type { StoredDoc } from './recipesSource';
 import { closePrintHost } from './printHost';
+import css from './LabelOverrideDialog.module.css?raw';
 
 // The hand-written ingredients line as one row per ingredient (13 Dec 2026): the dialog «Edit by hand» opens. The model of the rows is
 // label-override-rows.spec.ts; what is saved and asked on the way out is RecipesSection.printAnyway.spec.tsx. jsdom lays nothing out and has
@@ -104,12 +105,27 @@ describe('the rows', () => {
     expect(boxes()).toHaveLength(4);
   });
 
-  it('a paste with line breaks turns them into spaces', async () => {
+  it('a paste with line breaks makes one row per line, in place, with the focus on the last', async () => {
     const { user } = await openEditor(COMPLETE());
     await user.click(boxes()[1]!);
     await user.clear(boxes()[1]!);
-    await user.paste('burro\nzucchero\r\nsale');
-    expect(values()[1]).toBe('burro zucchero sale');
+    await user.paste('burro\nzucchero\r\n\nuova');
+    expect(values()).toEqual(['Farina di GRANO', 'burro', 'zucchero', 'uova', 'sale']);
+    await waitFor(() => { expect(document.activeElement).toBe(boxes()[3]); });
+  });
+
+  it('a focus asked for from script on a box, the first into the list, stays on that box', async () => {
+    await openEditor(COMPLETE());
+    act(() => { boxes()[1]!.focus(); });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 80)); });
+    expect(document.activeElement).toBe(boxes()[1]);
+  });
+
+  it('a bracket never closed is told beside the preview, and does not block Save', async () => {
+    const { user } = await openEditor(COMPLETE());
+    await user.type(boxes()[2]!, ' (latte');
+    expect(await editor().findByText('A bracket is missing in «sale (latte»')).toBeInTheDocument();
+    expect(editor().getByRole('button', { name: 'Save' })).toBeEnabled();
   });
 
   it('«+ Add ingredient» adds an empty row at the end and puts the focus in it', async () => {
@@ -142,7 +158,7 @@ describe('removing a row', () => {
     expect(values()).toEqual(['Farina di GRANO', 'sale']);
     expect(line()).toBe('Farina di GRANO, sale');
     expect(editor().getByText('Removed «LATTE»')).toBeInTheDocument();
-    await user.click(editor().getByRole('button', { name: 'Undo: remove «LATTE»' }));
+    await user.click(editor().getByRole('button', { name: 'Put back «LATTE»' }));
     expect(values()).toEqual(['Farina di GRANO', 'LATTE', 'sale']);
     expect(editor().queryByText('Removed «LATTE»')).not.toBeInTheDocument();
   });
@@ -168,10 +184,19 @@ describe('removing a row', () => {
     expect(regions.some(region => region.textContent?.includes('Removed «sale»'))).toBe(true);
   });
 
-  it('the focus goes to the row that took its place', async () => {
+  it('the focus goes to the × of the row that took its place, never to a box, and after Undo to the dots of the returned row', async () => {
     const { user } = await openEditor(COMPLETE());
     await user.click(editor().getByRole('button', { name: 'Remove «LATTE»' }));
-    await waitFor(() => { expect(document.activeElement).toBe(boxes()[1]); });
+    await waitFor(() => { expect(document.activeElement).toBe(editor().getByRole('button', { name: 'Remove «sale»' })); });
+    await user.click(editor().getByRole('button', { name: 'Put back «LATTE»' }));
+    await waitFor(() => { expect(document.activeElement).toBe(grip('LATTE')); });
+  });
+
+  it('a long name is cut to one line, and the button is on the same row', async () => {
+    const { user } = await openEditor(STORED('Farina di GRANO, crema pasticcera con tanto latte e burro e uova, sale'));
+    await user.click(editor().getByRole('button', { name: /^Remove «crema/ }));
+    const line = editor().getByText(/^Removed «crema/);
+    expect(line.parentElement).toContainElement(editor().getByRole('button', { name: /^Put back/ }));
   });
 });
 
@@ -189,7 +214,7 @@ describe('moving a row with the keyboard', () => {
     // The first row has nowhere to go up to.
     await user.keyboard('{ArrowUp}');
     expect(values()).toEqual(['LATTE', 'Farina di GRANO', 'sale']);
-    expect(line()).toBe('LATTE, Farina di GRANO, sale');
+    expect(line()).toBe('LATTE, farina di GRANO, sale');
   });
 
   it('Tab walks the dots, the box and the × of every row, then on to the next row', async () => {
@@ -276,9 +301,106 @@ describe('in Italian', () => {
     expect(editor('it').getByRole('button', { name: 'Sposta «LATTE»' })).toBeInTheDocument();
     await user.click(editor('it').getByRole('button', { name: 'Togli «LATTE»' }));
     expect(editor('it').getByText('Tolto «LATTE»')).toBeInTheDocument();
-    expect(editor('it').getByRole('button', { name: 'Annulla: togli «LATTE»' })).toBeInTheDocument();
+    expect(editor('it').getByRole('button', { name: 'Rimetti «LATTE»' })).toBeInTheDocument();
     expect(editor('it').getByRole('button', { name: '+ Aggiungi ingrediente' })).toBeInTheDocument();
     expect(line()).toBe('Farina di GRANO, sale');
     expect(editor('it').getByRole('button', { name: 'Salva' })).toBeInTheDocument();
+  });
+});
+
+describe('the line as one text, whatever the rows', () => {
+  it('a stored line untouched is held against the recipe as it is: no error it would not have outside the dialog', async () => {
+    await openEditor(STORED('Malto; farina di ORZO'));
+    expect(line()).toBe('Malto; farina di ORZO');
+    expect(editor().queryByText(/malt contain barley/)).not.toBeInTheDocument();
+  });
+
+  it('a line longer than the bound is previewed and checked whole: the end is not cut', async () => {
+    await openEditor(COMPLETE());
+    fireEvent.change(boxes()[0]!, { target: { value: 'a'.repeat(2005) } });
+    await waitFor(() => { expect(line()!.endsWith(', LATTE, sale')).toBe(true); });
+    expect(line()!.length).toBeGreaterThan(2000);
+  });
+
+  it('a row keeps its final stop as it was; a row moved to the middle keeps its «q.b.»', async () => {
+    const { user } = await openEditor(STORED('Aromi nat., vit. C., sale q.b'));
+    expect(values()).toEqual(['Aromi nat.', 'vit. C.', 'sale q.b.']);
+    grip('sale q.b.').focus();
+    await user.keyboard('{ArrowUp}');
+    expect(line()).toBe('Aromi nat., sale q.b., vit. C');
+  });
+
+  it('the row that was first is lowered when it is not any more, and moving it back gives the line back', async () => {
+    const { user } = await openEditor(COMPLETE());
+    grip('Farina di GRANO').focus();
+    await user.keyboard('{ArrowDown}');
+    expect(line()).toBe('LATTE, farina di GRANO, sale');
+    await user.keyboard('{ArrowUp}');
+    expect(line()).toBe('Farina di GRANO, LATTE, sale');
+  });
+});
+
+describe('the recipe changes while the dialog is open', () => {
+  const without = (source: Awaited<ReturnType<typeof openEditor>>['source']) => {
+    act(() => {
+      source.recipes.set('bread', { ...COMPLETE(), ingredients: [row('Flour', 'flour', 500), row('Salt', 'salt', 10)] });
+      source.push();
+    });
+  };
+
+  it('says so at the top, in a region that was there before', async () => {
+    const { source } = await openEditor(COMPLETE());
+    const dialog = screen.getByRole('dialog');
+    const regions = within(dialog).getAllByRole('status');
+    expect(editor().queryByText('The recipe changed while you were editing')).not.toBeInTheDocument();
+    without(source);
+    expect(await editor().findByText('The recipe changed while you were editing')).toBeInTheDocument();
+    expect(regions.some(region => region.textContent === 'The recipe changed while you were editing')).toBe(true);
+  });
+
+  it('nothing touched and nothing stored: Save writes nothing', async () => {
+    const { user, source } = await openEditor(COMPLETE());
+    without(source);
+    await editor().findByText('The recipe changed while you were editing');
+    await user.click(editor().getByRole('button', { name: 'Save' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(source.recipeWrites.filter(write => write.data !== undefined)).toEqual([]);
+  });
+
+  it('a save stores the fingerprint of the line the editor opened with, so the stale panel fires by itself', async () => {
+    const { user, source } = await openEditor(COMPLETE());
+    await user.type(boxes()[2]!, ' fino');
+    without(source);
+    await editor().findByText('The recipe changed while you were editing');
+    await user.click(editor().getByRole('button', { name: 'Save' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' }));
+    expect(source.recipeWrites.at(-1)!.data).toEqual({ labelIngredientsOverride: 'Farina di GRANO, LATTE, sale fino', labelIngredientsBasis: overrideBasisOf(AUTO()) });
+    expect(await within(screen.getByRole('main')).findByText('The recipe changed after your edit')).toBeInTheDocument();
+  });
+});
+
+describe('a refused save', () => {
+  it('gives back what was typed even when the rows were moved and the line reopened untouched meanwhile', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { user, source } = await openEditor(COMPLETE());
+    grip('LATTE').focus();
+    await user.keyboard('{ArrowUp}');
+    expect(values()).toEqual(['LATTE', 'Farina di GRANO', 'sale']);
+    const release = source.holdRecipeWrites();
+    source.refuseRecipeWrites.save = true;
+    await user.click(editor().getByRole('button', { name: 'Save' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Save' }));
+    await user.click(await within(screen.getByRole('main')).findByRole('button', { name: 'Edit by hand' }));
+    release();
+    await waitFor(() => { expect(values()).toEqual(['LATTE', 'Farina di GRANO', 'sale']); });
+    expect(within(screen.getByRole('dialog')).queryByText('Edited by hand')).not.toBeInTheDocument();
+  });
+});
+
+describe('the stylesheet', () => {
+  it('no live region of the dialog is ever display: none when empty', () => {
+    const rules = [...css.matchAll(/([^{}]*:empty[^{}]*)\{([^}]*)\}/gu)];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule[2]).not.toMatch(/display:\s*none/u);
   });
 });

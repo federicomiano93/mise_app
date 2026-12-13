@@ -1,16 +1,19 @@
-import { overrideRowsChanged, splitOverrideRows } from '@mise/shared/label-override-rows';
+import { cleanOverrideText } from '@mise/shared/label-override';
+import { composeOverrideRowsUncut, openingRows, overCount, overrideRowsChanged } from '@mise/shared/label-override-rows';
 
 // One ingredient of the hand-written line while it is edited. `key` never changes and is never reused, so a row keeps its identity (its focus, its
 // place in a drag) whatever is typed or moved.
 export type OverrideRow = { readonly key: number; readonly text: string };
 
-// What the dialog holds while it is open: the rows, and the LINE it opened with (`opened`, kept as it was stored: an untouched line is saved, or
-// not, exactly as it was, whatever composing would make of it). `nextKey` is the key the next added row takes.
-export type OverrideDraft = { readonly rows: readonly OverrideRow[]; readonly opened: string; readonly nextKey: number };
+// What the dialog holds while it is open: the rows, the LINE it opened with (`opened`, kept as it was stored: an untouched line is saved, or
+// not, exactly as it was, whatever composing would make of it) and the AUTOMATIC line as it was at that moment (`automatic`: the fingerprint a
+// save stores and the line it is compared with are THAT one, not whatever the recipe says by the time Save is pressed, so a recipe that
+// changed meanwhile shows as out of date afterwards). `nextKey` is the key the next added row takes.
+export type OverrideDraft = { readonly rows: readonly OverrideRow[]; readonly opened: string; readonly automatic: string; readonly nextKey: number };
 
-export function overrideDraftOf(line: string): OverrideDraft {
-  const rows = splitOverrideRows(line).map((text, key) => ({ key, text }));
-  return { rows, opened: line, nextKey: rows.length };
+export function overrideDraftOf(line: string, automatic: string): OverrideDraft {
+  const rows = openingRows(line).map((text, key) => ({ key, text }));
+  return { rows, opened: line, automatic, nextKey: rows.length };
 }
 
 export const rowTexts = (draft: OverrideDraft): string[] => draft.rows.map(row => row.text);
@@ -18,8 +21,32 @@ export const rowTexts = (draft: OverrideDraft): string[] => draft.rows.map(row =
 // Compared as ROWS, never as text: see label-override-rows.ts.
 export const draftChanged = (draft: OverrideDraft): boolean => overrideRowsChanged(rowTexts(draft), draft.opened);
 
-// The rows as one string, to tell whether two drafts hold the same thing.
-export const draftSignature = (draft: OverrideDraft): string => JSON.stringify(rowTexts(draft));
+// ⚠️ THE ONE FUNCTION FOR THE TEXT of a draft — what the preview shows, the check reads, the length counts and Save stores: an untouched line is
+// the line as it was opened, a changed one is its rows composed against the rows it opened with. NOT cut at the bound: the 2000 only counts
+// characters and blocks Save (draftOver), so the preview and the check never lose the end of a long line.
+export function draftLine(draft: OverrideDraft): string {
+  if (!draftChanged(draft)) return draft.opened.normalize('NFC').trim().replace(/\.$/u, '').trim();
+  return composeOverrideRowsUncut(rowTexts(draft), openingRows(draft.opened));
+}
+
+// What is stored: the line, never longer than the bound (a draft over it cannot be saved).
+export const draftText = (draft: OverrideDraft): string => cleanOverrideText(draftLine(draft));
+
+export const draftOver = (draft: OverrideDraft): number => overCount(draftLine(draft));
+
+// A paste with line breaks into a row: that row takes the first line, and every other line is a row after it, in place. The key of the last row
+// is where the focus goes.
+export function pastedRows(draft: OverrideDraft, key: number, raw: string): { readonly draft: OverrideDraft; readonly focusKey: number } {
+  const lines = raw.split(/\r\n|\r|\n/u).map(line => line.replace(/\s+/gu, ' ').trim()).filter(line => line !== '');
+  const at = draft.rows.findIndex(row => row.key === key);
+  if (at < 0) return { draft, focusKey: key };
+  const [first = '', ...rest] = lines;
+  let nextKey = draft.nextKey;
+  const added = rest.map(text => ({ key: nextKey++, text }));
+  const rows = [...draft.rows];
+  rows.splice(at, 1, { key, text: first }, ...added);
+  return { draft: { ...draft, rows, nextKey }, focusKey: added.length > 0 ? (added[added.length - 1] as OverrideRow).key : key };
+}
 
 export function withRows(draft: OverrideDraft, rows: readonly OverrideRow[]): OverrideDraft {
   return { ...draft, rows };
@@ -70,5 +97,3 @@ export function appendedRow(draft: OverrideDraft): { readonly draft: OverrideDra
   return { draft: { ...draft, rows: [...draft.rows, { key, text: '' }], nextKey: key + 1 }, key };
 }
 
-// Line breaks (a paste, a mobile keyboard) are spaces: a row is one line.
-export const singleLine = (text: string): string => text.replace(/\s*[\r\n]+\s*/gu, ' ');

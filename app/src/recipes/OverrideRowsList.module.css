@@ -102,3 +102,11 @@
 .indicator[data-drop-target] {
   border-top: 3px solid var(--accent);
 }
+
+/* ⚠️ A FOCUSED DOT, BOX OR × IS NEVER UNDER THE STICKY BARS: the browser scrolls it into view leaving room for the bar on top and for
+   Cancel / Save at the bottom. */
+.grip,
+.box,
+.remove {
+  scroll-margin-block: calc(var(--hit) * 2);
+}

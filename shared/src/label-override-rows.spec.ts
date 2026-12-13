@@ -1,7 +1,7 @@
 // The hand-written ingredients line as rows (13 Dec 2026). Made-up products only.
 import { describe, expect, test } from 'vitest';
 import { cleanOverrideText, OVERRIDE_TEXT_MAX } from './label-override';
-import { composeOverrideRows, overrideRowsChanged, overrideRowsOver, splitOverrideRows } from './label-override-rows';
+import { composeOverrideRows, hasUnbalancedBrackets, openingRows, overCount, overrideRowsChanged, splitOverrideRows } from './label-override-rows';
 import { composeIngredientLine } from './label-pack-text';
 import type { LabelIngredient } from './recipe-label-model';
 
@@ -97,11 +97,57 @@ describe('composeOverrideRows', () => {
   });
 });
 
-describe('overrideRowsOver', () => {
+describe('overCount', () => {
   test('counts the characters over the stored bound, and is 0 when the line fits', () => {
-    expect(overrideRowsOver(['a'.repeat(OVERRIDE_TEXT_MAX)])).toBe(0);
-    expect(overrideRowsOver(['a'.repeat(OVERRIDE_TEXT_MAX), 'b'])).toBe(3);
-    expect(overrideRowsOver(['x', ' ', ''])).toBe(0);
+    expect(overCount('a'.repeat(OVERRIDE_TEXT_MAX))).toBe(0);
+    expect(overCount('a'.repeat(OVERRIDE_TEXT_MAX + 3))).toBe(3);
+    expect(overCount('')).toBe(0);
+  });
+});
+
+describe('a line break', () => {
+  test('separates outside brackets, with or without commas, and not inside brackets', () => {
+    expect(splitOverrideRows('farina\nsale\r\nacqua')).toEqual(['farina', 'sale', 'acqua']);
+    expect(splitOverrideRows('farina, sale\nacqua')).toEqual(['farina', 'sale', 'acqua']);
+    expect(splitOverrideRows('crema (latte\nsale), acqua')).toEqual(['crema (latte sale)', 'acqua']);
+  });
+});
+
+describe('composing against the rows the line opened with', () => {
+  const opened = openingRows('Aromi nat., vit. C., sale q.b');
+
+  test('a row as it opened keeps its final stop, however it moves', () => {
+    expect(opened).toEqual(['Aromi nat.', 'vit. C.', 'sale q.b.']);
+    expect(composeOverrideRows(['sale q.b.', 'vit. C.', 'Aromi nat.'], opened)).toBe('Sale q.b., vit. C., aromi nat');
+    expect(composeOverrideRows(['vit. C.', 'sale q.b.', 'Aromi nat.'], opened)).toBe('Vit. C., sale q.b., aromi nat');
+  });
+
+  test('a retyped row loses its stop as any other', () => {
+    expect(composeOverrideRows(['Aromi', 'vit. D.'], opened)).toBe('Aromi, vit. D');
+  });
+
+  test('the row that was first and is not any more is lowered, unless its first word is an allergen in capitals; back on top the line is exact', () => {
+    const rows = openingRows('Farina di GRANO, LATTE, sale');
+    expect(composeOverrideRows(['LATTE', 'Farina di GRANO', 'sale'], rows)).toBe('LATTE, farina di GRANO, sale');
+    expect(composeOverrideRows(['sale', 'Farina di GRANO'], rows)).toBe('Sale, farina di GRANO');
+    const caps = openingRows('BURRO, sale');
+    expect(composeOverrideRows(['sale', 'BURRO'], caps)).toBe('Sale, BURRO');
+    expect(composeOverrideRows(rows, rows)).toBe('Farina di GRANO, LATTE, sale');
+  });
+
+  test('a retyped first row is left as typed', () => {
+    const rows = openingRows('Farina, sale');
+    expect(composeOverrideRows(['sale', 'Farina bianca'], rows)).toBe('Sale, Farina bianca');
+  });
+});
+
+describe('hasUnbalancedBrackets', () => {
+  test('tells a bracket never closed or never opened', () => {
+    expect(hasUnbalancedBrackets('crema (latte, sale)')).toBe(false);
+    expect(hasUnbalancedBrackets('crema (latte')).toBe(true);
+    expect(hasUnbalancedBrackets('latte)')).toBe(true);
+    expect(hasUnbalancedBrackets('a [b (c] d)')).toBe(true);
+    expect(hasUnbalancedBrackets('a [b (c) d]')).toBe(false);
   });
 });
 

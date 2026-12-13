@@ -3,12 +3,11 @@ import type { ChangeEvent, FocusEvent, KeyboardEvent, PointerEvent, DragEvent } 
 import { GripVertical, X } from 'lucide-react';
 import { Button, DropIndicator, GridList, GridListItem, I18nProvider, useDragAndDrop } from 'react-aria-components';
 import { useT } from '../i18n/useT';
-import { singleLine } from './labelOverrideDraft';
 import type { OverrideRow } from './labelOverrideDraft';
 import styles from './OverrideRowsList.module.css';
 
 // Where the focus is owed: a row's text box or its dots. An object, so asking twice for the same place asks twice.
-export type RowFocus = { readonly key: number; readonly part: 'box' | 'grip' };
+export type RowFocus = { readonly key: number; readonly part: 'box' | 'grip' | 'remove' };
 
 type Props = {
   rows: readonly OverrideRow[];
@@ -95,6 +94,23 @@ export function OverrideRowsList({ rows, label, onType, onRemove, onStep, onDrop
     return undefined;
   };
 
+  // ⚠️ A FOCUS ASKED FOR IS KEPT. The list hands the focus of anything that enters it to the first row (and from there to its dots): a text box
+  // focused from script (what a screen reader does) as the first focus into the list ended on the dots. What a child was given is put back
+  // a frame later, when the list has moved it somewhere else inside itself.
+  const asked = useRef<HTMLElement | null>(null);
+  const onFocusAsked = (event: FocusEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (![...nodes.current.values()].includes(target)) return;
+    asked.current = target;
+    requestAnimationFrame(() => {
+      const node = asked.current;
+      asked.current = null;
+      if (node === null || !node.isConnected || document.activeElement === node) return;
+      const now = document.activeElement;
+      if (now !== null && event.currentTarget.contains(now)) node.focus();
+    });
+  };
+
   const fromGrip = useRef(false);
   const onPointerDownCapture = (event: PointerEvent<HTMLDivElement>) => {
     fromGrip.current = [...nodes.current].some(([id, node]) => id.endsWith(':grip') && node.contains(event.target as Node));
@@ -144,7 +160,7 @@ export function OverrideRowsList({ rows, label, onType, onRemove, onStep, onDrop
 
   return (
     <I18nProvider locale={lang}>
-      <div onKeyDownCapture={onKeyCapture} onFocusCapture={onFocusRow} onPointerDownCapture={onPointerDownCapture} onDragStartCapture={onDragStartCapture}>
+      <div onKeyDownCapture={onKeyCapture} onFocusCapture={event => { onFocusAsked(event); onFocusRow(event); }} onPointerDownCapture={onPointerDownCapture} onDragStartCapture={onDragStartCapture}>
         <GridList
           aria-label={label}
           className={styles.list}
@@ -193,6 +209,15 @@ export function OverrideRowsList({ rows, label, onType, onRemove, onStep, onDrop
   );
 }
 
+// The nearest ancestor that scrolls.
+function scrollParent(node: HTMLElement): HTMLElement | null {
+  for (let parent = node.parentElement; parent !== null; parent = parent.parentElement) {
+    const overflow = getComputedStyle(parent).overflowY;
+    if ((overflow === 'auto' || overflow === 'scroll') && parent.scrollHeight > parent.clientHeight) return parent;
+  }
+  return null;
+}
+
 // A text box that grows with its text and never scrolls. ⚠️ `field-sizing` does not exist in Chrome 101 (the lab tablet's ceiling): the height is
 // taken from the content on every input, on open, when the width changes (a rotated tablet, a resized window) and when the fonts have arrived.
 function RowBox({ value, label, boxRef, onChange, onEnter }: {
@@ -207,8 +232,12 @@ function RowBox({ value, label, boxRef, onChange, onEnter }: {
   const fit = useCallback(() => {
     const node = own.current;
     if (node === null) return;
+    // ⚠️ `height: auto` shrinks the page for a moment, and the scrolling sheet jumps: its position is put back.
+    const scroller = scrollParent(node);
+    const top = scroller?.scrollTop ?? 0;
     node.style.height = 'auto';
     if (node.scrollHeight > 0) node.style.height = `${node.scrollHeight + (node.offsetHeight - node.clientHeight)}px`;
+    if (scroller !== null && scroller.scrollTop !== top) scroller.scrollTop = top;
   }, []);
   useLayoutEffect(fit, [value, fit]);
   useEffect(() => {
@@ -238,7 +267,7 @@ function RowBox({ value, label, boxRef, onChange, onEnter }: {
       value={value}
       aria-label={label}
       spellCheck={false}
-      onChange={(event: ChangeEvent<HTMLTextAreaElement>) => { onChange(singleLine(event.target.value)); }}
+      onChange={(event: ChangeEvent<HTMLTextAreaElement>) => { onChange(event.target.value); }}
       onKeyDown={event => {
         if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
         event.preventDefault();

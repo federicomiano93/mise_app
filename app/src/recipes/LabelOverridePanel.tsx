@@ -1,11 +1,10 @@
 import { useLayoutEffect, useRef } from 'react';
 import { cleanOverrideText, overrideBasisOf } from '@mise/shared/label-override';
-import { composeOverrideRows } from '@mise/shared/label-override-rows';
 import type { CheckIssue, CheckResult } from '@mise/shared/label-text-check';
 import { useT } from '../i18n/useT';
 import { Button } from '../ui/Button';
 import { useConfirm } from '../ui/useConfirm';
-import { draftChanged, draftSignature, overrideDraftOf, rowTexts } from './labelOverrideDraft';
+import { draftChanged, draftLine, draftText, overrideDraftOf } from './labelOverrideDraft';
 import type { OverrideDraft } from './labelOverrideDraft';
 import { LabelOverrideDialog } from './LabelOverrideDialog';
 import { useRecipesStore } from './RecipesContext';
@@ -63,7 +62,7 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, stale, can
   });
 
   const open = () => {
-    onDraftChange(overrideDraftOf(stored?.text ?? automaticLine));
+    onDraftChange(overrideDraftOf(stored?.text ?? automaticLine, automaticLine));
   };
 
   const ask = (removing: boolean) => confirm({
@@ -76,11 +75,13 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, stale, can
   const save = async () => {
     if (draft === null) return;
     const typed = draft;
-    // ⚠️ A LINE THAT WAS NOT TOUCHED IS SAVED AS IT WAS OPENED, not as the rows compose it.
-    const text = draftChanged(typed) ? composeOverrideRows(rowTexts(typed)) : cleanOverrideText(typed.opened);
+    // ⚠️ A LINE THAT WAS NOT TOUCHED IS SAVED AS IT WAS OPENED, not as the rows compose it (draftText: the one function for the text).
+    // ⚠️ THE AUTOMATIC LINE IS THE ONE THE EDITOR OPENED WITH (`typed.automatic`): a recipe that changed while the dialog was open is then out of
+    // date after this save, and the stale panel says so, instead of the save claiming to have been written from the new recipe.
+    const text = draftText(typed);
     // Nothing written, or exactly the automatic line: a hand-written line emptied (or set back to the automatic text) is a removal, as an
     // emptied box is for every label text. With no hand-written line before, there is nothing to keep or to ask.
-    const removing = text === '' || text === cleanOverrideText(automaticLine);
+    const removing = text === '' || text === cleanOverrideText(typed.automatic);
     if (removing && stored === null) {
       refocus.current = true;
       onDraftChange(null);
@@ -89,12 +90,12 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, stale, can
     if (!(await ask(removing))) return;
     refocus.current = true;
     // ⚠️ REFUSED: the editor opens again holding what was typed (the store has put the recipe back) — but only if it is closed or still holds
-    // the very text that was saved: whatever the person has typed since is newer and stays.
+    // the very text that was saved (the COMPOSED texts are compared, not the rows: a row moved and put back is the same text): whatever the person has typed since is newer and stays.
     const giveBack = () => {
       const now = draftRef.current;
-      if (now === null || draftSignature(now) === draftSignature(typed)) onDraftChange(typed);
+      if (now === null || draftLine(now) === draftLine(typed)) onDraftChange(typed);
     };
-    if (!store.saveLabelOverride(recipeId, removing ? null : { text, basis: overrideBasisOf(automaticLine) }, giveBack)) refocus.current = false;
+    if (!store.saveLabelOverride(recipeId, removing ? null : { text, basis: overrideBasisOf(typed.automatic) }, giveBack)) refocus.current = false;
     onDraftChange(null);
   };
 
@@ -157,6 +158,7 @@ export function LabelOverridePanel({ recipeId, stored, automaticLine, stale, can
           checkOf={checkOf}
           describe={describe}
           overridden={overridden}
+          recipeChanged={draft.automatic !== automaticLine}
         />
       ) : null}
       {dialog}

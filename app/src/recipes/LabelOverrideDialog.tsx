@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { composeOverrideRows, overrideRowsOver } from '@mise/shared/label-override-rows';
+import { hasUnbalancedBrackets } from '@mise/shared/label-override-rows';
 import { overrideRuns } from '@mise/shared/label-override';
 import type { CheckIssue, CheckResult } from '@mise/shared/label-text-check';
 import { useT } from '../i18n/useT';
@@ -7,7 +7,7 @@ import { Button } from '../ui/Button';
 import { FormBar } from '../ui/FormBar';
 import { SheetDialog } from '../ui/SheetDialog';
 import { LabelCheckCard } from './LabelCheckCard';
-import { appendedRow, insertedRow, movedRow, retyped, rowTexts, steppedRow, withoutRow } from './labelOverrideDraft';
+import { appendedRow, draftLine, draftOver, insertedRow, movedRow, pastedRows, retyped, steppedRow, withoutRow } from './labelOverrideDraft';
 import type { OverrideDraft, OverrideRow } from './labelOverrideDraft';
 import { OverrideRowsList } from './OverrideRowsList';
 import type { RowFocus } from './OverrideRowsList';
@@ -24,6 +24,8 @@ type Props = {
   describe: (issue: CheckIssue) => string;
   // «Print anyway» was chosen: the check card then stops saying the errors must be fixed first.
   overridden: boolean;
+  // The recipe's automatic line is not the one the dialog opened with: a short notice at the top says so (the save is then out of date, and says so).
+  recipeChanged: boolean;
 };
 
 // «Edit by hand» for the standard label's ingredients line: a dialog with one row per ingredient (13 Dec 2026, the owner's mockup).
@@ -35,7 +37,7 @@ type Props = {
 // and every move is announced politely too.
 // ⚠️ AN EMPTY ROW IS NEVER PRINTED (it is dropped when the rows are composed), and a line longer than the database accepts blocks Save with the
 // number of characters to take off, never a silent cut.
-export function LabelOverrideDialog({ draft, onChange, onSave, onCancel, checkOf, describe, overridden }: Props) {
+export function LabelOverrideDialog({ draft, onChange, onSave, onCancel, checkOf, describe, overridden, recipeChanged }: Props) {
   const { t } = useT();
   const titleId = useId();
   const previewId = useId();
@@ -45,10 +47,11 @@ export function LabelOverrideDialog({ draft, onChange, onSave, onCancel, checkOf
   const [focus, setFocus] = useState<RowFocus | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
 
-  const texts = rowTexts(draft);
-  const line = composeOverrideRows(texts);
-  const over = overrideRowsOver(texts);
+  // ⚠️ ONE TEXT FOR EVERYTHING (draftLine): the preview, the check and the length read the same, UNCUT, line.
+  const line = draftLine(draft);
+  const over = draftOver(draft);
   const check = checkOf(line);
+  const unbalanced = draft.rows.find(row => hasUnbalancedBrackets(row.text));
   const nameOf = (row: OverrideRow): string => {
     const text = row.text.trim();
     return text === '' ? t('label.edit.row', { n: draft.rows.findIndex(candidate => candidate.key === row.key) + 1 }) : text;
@@ -56,6 +59,13 @@ export function LabelOverrideDialog({ draft, onChange, onSave, onCancel, checkOf
 
   const type = (key: number, text: string) => {
     setRemoved(null);
+    // A paste with line breaks is one row per line, in place, the focus on the last.
+    if (/[\r\n]/u.test(text)) {
+      const pasted = pastedRows(draft, key, text);
+      onChange(pasted.draft);
+      setFocus({ key: pasted.focusKey, part: 'box' });
+      return;
+    }
     onChange(retyped(draft, key, text));
   };
 
@@ -65,17 +75,18 @@ export function LabelOverrideDialog({ draft, onChange, onSave, onCancel, checkOf
     if (row === undefined) return;
     setRemoved({ row, index });
     onChange(withoutRow(draft, key));
-    // The focus goes to the row that took its place (or the one before it), and to «Add» when none is left.
+    // ⚠️ THE FOCUS GOES TO THE × OF THE ROW THAT TOOK ITS PLACE (or of the one before it), and to «Add» when none is left: never to a text box,
+    // whose focus raises the keyboard over the undo line on a phone.
     const near = draft.rows[index + 1] ?? draft.rows[index - 1];
     if (near === undefined) addRef.current?.focus();
-    else setFocus({ key: near.key, part: 'box' });
+    else setFocus({ key: near.key, part: 'remove' });
   };
 
   const undo = () => {
     if (removed === null) return;
     setRemoved(null);
     onChange(insertedRow(draft, removed.row, removed.index));
-    setFocus({ key: removed.row.key, part: 'box' });
+    setFocus({ key: removed.row.key, part: 'grip' });
   };
 
   const add = () => {
@@ -125,6 +136,10 @@ export function LabelOverrideDialog({ draft, onChange, onSave, onCancel, checkOf
       <div className={styles.sheet}>
         <FormBar backLabel={t('label.edit.close')} backIcon="close" onBack={onCancel} title={t('label.edit.title')} titleId={titleId} />
         <div className={styles.body}>
+          {/* ⚠️ ALWAYS IN THE PAGE, EMPTY OR NOT: only a region that already exists announces what is put into it. */}
+          <div role="status" className={styles.notice}>
+            {recipeChanged ? <p>{t('label.edit.recipeChanged')}</p> : null}
+          </div>
           <OverrideRowsList
             rows={draft.rows}
             label={t('label.edit.title')}
@@ -141,7 +156,7 @@ export function LabelOverrideDialog({ draft, onChange, onSave, onCancel, checkOf
             {removed === null ? null : (
               <>
                 <span className={styles.removed}>{t('label.edit.removed', { name: nameOf(removed.row) })}</span>
-                <Button variant="quiet" aria-label={t('label.edit.undoFor', { name: nameOf(removed.row) })} onPress={undo}>{t('label.edit.undo')}</Button>
+                <Button variant="quiet" className={styles.undo} aria-label={t('label.edit.putBack', { name: nameOf(removed.row) })} onPress={undo}>{t('label.edit.undo')}</Button>
               </>
             )}
           </div>
@@ -154,6 +169,9 @@ export function LabelOverrideDialog({ draft, onChange, onSave, onCancel, checkOf
                 <span key={index} className={run.bold ? styles.allergen : undefined}>{run.text}</span>
               ))}
             </p>
+            <div role="status" className={styles.bracket}>
+              {unbalanced === undefined ? null : <p>{t('label.edit.bracketMissing', { name: unbalanced.text.trim() })}</p>}
+            </div>
           </section>
           {check === null ? null : <LabelCheckCard id={checkId} check={check} describe={describe} overridden={overridden} action={null} />}
         </div>
