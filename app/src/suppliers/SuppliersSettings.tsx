@@ -1,9 +1,11 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import { Trash2 } from 'lucide-react';
 import { outputLanguage } from '@mise/shared/market';
 import { allergensOn, nutritionOn } from '@mise/shared/venue-features';
+import { useDataServices } from '../data/DataContext';
 import { useT } from '../i18n/useT';
+import { packPhotoOn } from '../records/packPhotoGate';
 import { markBusy } from '../session/busy';
 import { useSession, useSessionStore } from '../session/SessionContext';
 import { FormBar } from '../ui/FormBar';
@@ -23,8 +25,8 @@ type Props = {
 };
 
 // Settings of «Ingredients & suppliers», for whoever runs the place (the section decides who gets here): whether this venue
-// tracks allergens and nutrition, and the ingredient categories. A port of js/orders/registry-settings.js. The pack-photo
-// switch is the third of the current app's and arrives with the pack photo (step 3e-8).
+// tracks allergens and nutrition, whether a packet can be read from a photo, and the ingredient categories. A port of
+// js/orders/registry-settings.js.
 //
 // ⚠️ IT LIVES ON THIS SCREEN, NOT THE RECIPE CATALOGUE'S: a venue can have Orders and no Catalogue, and switching allergens
 // off must be possible there (parity S105).
@@ -69,6 +71,7 @@ function IngredientCard() {
       </div>
       <PanelRow panel="showAllergens" asksBeforeOff />
       <PanelRow panel="showNutrition" />
+      <PackPhotoRow />
     </section>
   );
 }
@@ -163,6 +166,110 @@ function PanelRow({ panel, asksBeforeOff = false }: { panel: PanelKey; asksBefor
       <span className={styles.text}>
         <span id={`${ids}-title`} className={styles.title}>{label}</span>
         <span id={`${ids}-sub`} className={styles.sub}>{note}</span>
+      </span>
+      <span role="status" className={saved ? styles.saved : styles.quiet}>{saved ? t('settings.saved') : ''}</span>
+      <SettingSwitch
+        selected={on}
+        onChange={next => { void change(next); }}
+        labelledBy={`${ids}-title`}
+        describedBy={`${ids}-sub`}
+        isDisabled={running}
+      />
+    </div>
+    {confirmDialog}
+    {alertDialog}
+    </>
+  );
+}
+
+// The pack reader's switch (step 3e-8, parity C118): whether a packet can be read from a photograph on the ingredient card.
+// Drawn from what the SESSION says (ONLY a literal true counts, records/packPhotoGate.ts) and moved when the server has done it.
+//
+// ⚠️ IT ASKS ON THE WAY IN, NEVER ON THE WAY OUT, and the question says what it costs: the opposite of the allergen switch, for
+// the opposite reason. Switching it on starts something billable on an account nobody in the venue owns; switching it off can only
+// save money. A cancelled question leaves the switch exactly as it was.
+//
+// ⚠️ A FAILED CALL MAY STILL HAVE CHANGED IT (a phone that stopped waiting does not stop the server): the venue is read again in
+// every case, so the switch shows what the server holds — never «off» while staff can already spend money on reads.
+function PackPhotoRow() {
+  const { t } = useT();
+  const { location, locationId } = useSession();
+  const sessionStore = useSessionStore();
+  const services = useDataServices();
+  const source = useMemo(() => services.packPhoto(locationId as string), [services, locationId]);
+  const [confirm, confirmDialog] = useConfirm();
+  const [alert, alertDialog] = useAlert();
+  const ids = useId();
+  const row = useRef<HTMLDivElement>(null);
+
+  const fromSession = packPhotoOn(location);
+  const [held, setHeld] = useState<boolean | null>(null);
+  useEffect(() => { if (held !== null && held === fromSession) setHeld(null); }, [held, fromSession]);
+  const on = held ?? fromSession;
+
+  const [running, setRunning] = useState(false);
+  const working = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const [saved, showSaved] = useSavedChip();
+
+  // ⚠️ A SWITCH THAT IS DISABLED WHILE THE CALL RUNS LOSES THE FOCUS: it goes back to it when the call is over.
+  const refocus = useRef(false);
+  useEffect(() => {
+    if (running || !refocus.current) return;
+    refocus.current = false;
+    row.current?.querySelector('input')?.focus();
+  }, [running]);
+
+  async function change(next: boolean): Promise<void> {
+    if (working.current) return;
+    working.current = true;
+    try {
+      if (next) {
+        const ok = await confirm({
+          title: t('sup.settings.packPhotoOnTitle'),
+          message: t('sup.settings.packPhotoOnBody'),
+          okLabel: t('sup.settings.packPhotoTurnOn'),
+          cancelLabel: t('common.cancel'),
+        });
+        if (!ok || !mounted.current) return;
+      }
+      setRunning(true);
+      refocus.current = true;
+      // ⚠️ HELD BY THE CALL, NOT BY THE SCREEN: a reload the app starts by itself waits for the answer even if Settings is left.
+      const release = markBusy();
+      try {
+        await source.setPackPhoto(next);
+        await sessionStore.refreshLocation();
+        if (mounted.current) {
+          setHeld(next);
+          showSaved();
+        }
+      } catch (error) {
+        console.error('Pack photo switch not saved:', error);
+        await sessionStore.refreshLocation().catch(() => undefined);
+        const code = String((error as { code?: unknown } | null)?.code ?? '');
+        if (mounted.current) {
+          await alert({ message: t(/permission-denied$/.test(code) ? 'cat.photo.switchNotAllowed' : 'cat.photo.switchFailed'), okLabel: t('common.ok') });
+        }
+      } finally {
+        release();
+        if (mounted.current) setRunning(false);
+      }
+    } finally {
+      working.current = false;
+    }
+  }
+
+  return (
+    <>
+    <div ref={row} className={styles.row} aria-busy={running ? true : undefined}>
+      <span className={styles.text}>
+        <span id={`${ids}-title`} className={styles.title}>{t('sup.settings.packPhoto')}</span>
+        <span id={`${ids}-sub`} className={styles.sub}>{t('sup.settings.packPhotoNote')}</span>
       </span>
       <span role="status" className={saved ? styles.saved : styles.quiet}>{saved ? t('settings.saved') : ''}</span>
       <SettingSwitch
