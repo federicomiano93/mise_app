@@ -1,37 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { barShare } from '@mise/shared/expenses-model';
+import { barShare, categoryOf } from '@mise/shared/expenses-model';
 import type { CategoryTotal, ExpenseCategory, ExpenseEntry } from '@mise/shared/expenses-model';
 import { fcMoney } from '@mise/shared/fc-number';
 import type { Money } from '@mise/shared/currency';
 import { isMonthId, nextMonth, previousMonth } from '@mise/shared/inventory-model';
 import { useDataServices } from '../data/DataContext';
-import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
 import { useMoney } from '../session/useMoney';
 import { KEEP_FOCUS } from '../shell/Page';
 import { Button } from '../ui/Button';
+import { useStatusMessage } from '../ui/StatusMessage';
 import { FormBar } from '../ui/FormBar';
 import { SPLIT_QUERY } from '../ui/split';
 import { useMediaQuery } from '../ui/useMediaQuery';
+import { CATEGORY_TEXT, CategoryDialog } from './CategoryDialog';
 import { FOODCOST_PATH } from './foodcostPath';
 import { cameFromList, useLeave } from './foodcostNav';
 import { EXPENSES_OPENER, useHandBack } from './handBack';
 import { useExpenses } from './useExpenses';
 import styles from './ExpensesPage.module.css';
-
-// Resolved when drawn: a `t()` here at module load would freeze the language the page booted in.
-const CATEGORY_TEXT = {
-  ingredients: 'fc.exp.cat.ingredients',
-  packaging: 'fc.exp.cat.packaging',
-  resale: 'fc.exp.cat.resale',
-  energy: 'fc.exp.cat.energy',
-  maintenance: 'fc.exp.cat.maintenance',
-  services: 'fc.exp.cat.services',
-  other: 'fc.exp.cat.other',
-} as const satisfies Record<ExpenseCategory, MessageKey>;
 
 // «October 2026» in the interface language's own words (day 1 at midday keeps the date clear of both clock changes).
 function monthLabel(month: string, locale: string): string {
@@ -52,7 +42,8 @@ function signedMoney(amount: number, money: Money): string {
 }
 
 // «Expenses» (13 Dec 2026; NEW in Mise 2, not a port — docs/parity/foodcost.md «Expenses — as built»): what the venue spent, month by
-// month, from the invoices the import filed. Reads only what it shows (the month and the one before it) and writes nothing.
+// month, from the invoices the import filed. Reads only what it shows (the month and the one before it);
+// its one write is the category of a supplier, chosen by hand (CategoryDialog).
 //
 // ⚠️ THE MONTH LIVES IN THE ADDRESS (`?month=YYYY-MM`, written with replace), so a reload keeps it and Back leaves the page in ONE step.
 export function ExpensesPage() {
@@ -66,13 +57,14 @@ export function ExpensesPage() {
   const { locationId } = useSession();
   if (!locationId) throw new Error('Expenses needs an open venue.');
   const source = useMemo(() => services.expenses(locationId), [services, locationId]);
+  const say = useStatusMessage();
   const wide = useMediaQuery(SPLIT_QUERY);
   const title = useRef<HTMLHeadingElement>(null);
   const previousArrow = useRef<HTMLButtonElement>(null);
   const nextArrow = useRef<HTMLButtonElement>(null);
 
   const asked = new URLSearchParams(search).get('month');
-  const { state: view, retry } = useExpenses(source, asked !== null && isMonthId(asked) ? asked : null);
+  const { state: view, retry, choose } = useExpenses(source, asked !== null && isMonthId(asked) ? asked : null);
 
   const onLeaving = useCallback(() => { handBack.expect(EXPENSES_OPENER); }, [handBack]);
   const leave = useLeave(FOODCOST_PATH, onLeaving);
@@ -83,6 +75,16 @@ export function ExpensesPage() {
 
   // Which category's invoices are open: beside the categories from 1000px (the largest at first), under the tapped one below it.
   const [picked, setPicked] = useState<ExpenseCategory | null>(null);
+
+  // The invoice whose supplier's category is being chosen.
+  const [editing, setEditing] = useState<ExpenseEntry | null>(null);
+  const close = () => {
+    setEditing(null);
+    // The row that opened the dialog may have moved to another category: the focus must not fall to the page.
+    requestAnimationFrame(() => {
+      if (document.activeElement === null || document.activeElement === document.body) title.current?.focus();
+    });
+  };
 
   const goTo = (month: string) => {
     setPicked(null);
@@ -118,13 +120,15 @@ export function ExpensesPage() {
     const rowsOf = (entries: readonly ExpenseEntry[]) => (
       <ul className={styles.rows}>
         {entries.map(entry => (
-          <li key={entry.id} className={styles.row}>
-            <span className={styles.supplier}>{entry.supplierName}</span>
-            <span className={styles.day}>
-              {dayLabel(entry.date, locale)}
-              {entry.net < 0 ? <span className={styles.credit}>{t('fc.exp.credit')}</span> : null}
-            </span>
-            <span className={styles.amount}>{fcMoney(entry.net, money)}</span>
+          <li key={entry.id}>
+            <button type="button" className={styles.row} onClick={() => { setEditing(entry); }}>
+              <span className={styles.supplier}>{entry.supplierName}</span>
+              <span className={styles.day}>
+                {dayLabel(entry.date, locale)}
+                {entry.net < 0 ? <span className={styles.credit}>{t('fc.exp.credit')}</span> : null}
+              </span>
+              <span className={styles.amount}>{fcMoney(entry.net, money)}</span>
+            </button>
           </li>
         ))}
       </ul>
@@ -220,6 +224,21 @@ export function ExpensesPage() {
         )}
         {body}
       </div>
+      {editing === null || view.kind !== 'ready' ? null : (
+        <CategoryDialog
+          supplier={editing.supplierName}
+          current={categoryOf(editing, view.choices)}
+          onCancel={close}
+          onSave={category => {
+            const was = categoryOf(editing, view.choices);
+            close();
+            if (category === was) return;
+            // Shown at once, put back if the save is refused (useExpenses.choose).
+            setPicked(category);
+            void choose(editing.supplierKey, category).then(saved => { if (!saved) say(t('fc.exp.notSaved')); });
+          }}
+        />
+      )}
     </section>
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { expense, fakeExpensesSource } from '../testing/fakeExpensesSource';
 import type { FakeExpensesSource } from '../testing/fakeExpensesSource';
 import { renderWithSession } from '../testing/renderWithSession';
@@ -216,5 +216,85 @@ describe('in Italian', () => {
     expect(screen.getByText('novembre 2026')).toBeTruthy();
     expect(screen.getByText(/rispetto a ottobre 2026/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Ingredienti/ })).toBeTruthy();
+  });
+});
+
+describe('the category of a supplier, by hand', () => {
+  // The invoices of November, the ingredients category opened, the first invoice tapped.
+  async function openDialog() {
+    const view = await open(undefined, '/food-cost/expenses?month=2026-11');
+    await within(page()).findByText('115,00 €', { selector: 'p' }, LOAD);
+    await view.user.click(within(page()).getByRole('button', { name: /Ingredients/ }));
+    await view.user.click(within(page()).getByRole('button', { name: /Mills Ltd/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Category for Mills Ltd' });
+    return { ...view, dialog };
+  }
+  const totals = () => within(page()).getAllByRole('button', { name: /€/ }).filter(button => button.hasAttribute('aria-expanded')).map(button => button.textContent?.replace(/\s/g, ' '));
+
+  it('offers the seven categories with the current one chosen', async () => {
+    const { dialog } = await openDialog();
+    const radios = within(dialog).getAllByRole('radio').map(radio => (radio as HTMLInputElement).labels?.[0]?.textContent);
+    expect(radios).toEqual(['Ingredients', 'Packaging', 'Resale', 'Energy and water', 'Maintenance', 'Services', 'Other']);
+    expect((within(dialog).getByRole('radio', { name: 'Ingredients' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('files every invoice of the supplier under the new category with one write, the past ones and the later ones', async () => {
+    const { user, dialog, fake } = await openDialog();
+    await user.click(within(dialog).getByRole('radio', { name: 'Packaging' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(fake.saves).toHaveLength(1);
+    expect(fake.saves[0]).toMatchObject({ supplierKey: 'mills-ltd', category: 'packaging' });
+    expect(fake.saves[0]?.updatedAt).toMatch(/^\d{4}-\d\d-\d\dT/);
+    // November: the flour moved with the boxes.
+    expect(totals()).toEqual(['Packaging130,00 €', 'Resale-15,00 €']);
+    // December, the month after, which holds another invoice of the same supplier.
+    await user.click(within(page()).getByRole('button', { name: 'The month after' }));
+    await within(page()).findByText('December 2026', undefined, LOAD);
+    await waitFor(() => { expect(totals()).toEqual(['Packaging40,00 €']); });
+  });
+
+  it('keeps the choice for a later visit: a new invoice of the supplier follows it', async () => {
+    const { user, dialog, fake } = await openDialog();
+    await user.click(within(dialog).getByRole('radio', { name: 'Services' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(fake.saves).toHaveLength(1); });
+    cleanup();
+    fake.entries.push(expense('d2', '2026-12-09', 'Mills Ltd', 25, 'ingredients'));
+    await open(fake, '/food-cost/expenses?month=2026-12');
+    await within(page()).findByText('65,00 €', { selector: 'p' }, LOAD);
+    expect(totals()).toEqual(['Services65,00 €']);
+  });
+
+  it('writes nothing on Cancel, or when the same category is saved again', async () => {
+    const { user, dialog, fake } = await openDialog();
+    await user.click(within(dialog).getByRole('radio', { name: 'Resale' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(fake.saves).toHaveLength(0);
+    await user.click(within(page()).getByRole('button', { name: /Mills Ltd/ }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    expect(fake.saves).toHaveLength(0);
+  });
+
+  it('puts the old category back and says so when the save is refused', async () => {
+    const { user, dialog, fake } = await openDialog();
+    fake.fail.save = true;
+    await user.click(within(dialog).getByRole('radio', { name: 'Packaging' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('Category not saved. Try again.', undefined, LOAD)).toBeTruthy();
+    expect(fake.saves).toHaveLength(0);
+    await waitFor(() => { expect(totals()).toEqual(['Ingredients100,00 €', 'Packaging30,00 €', 'Resale-15,00 €']); });
+  });
+
+  it('is named in Italian', async () => {
+    const fake = fakeExpensesSource({ entries: ENTRIES });
+    const { user } = renderFoodcost('/food-cost/expenses?month=2026-11', { lang: 'it', session: IT_MANAGER, data: { expenses: () => fake } });
+    await user.click(await screen.findByRole('button', { name: /Ingredienti/ }, LOAD));
+    await user.click(screen.getByRole('button', { name: /Mills Ltd/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Categoria di Mills Ltd' });
+    expect(within(dialog).getByRole('radio', { name: 'Energia e acqua' })).toBeTruthy();
+    expect(within(dialog).getByRole('button', { name: 'Salva' })).toBeTruthy();
   });
 });

@@ -200,13 +200,25 @@
   grid-template-areas: "supplier amount" "day amount";
   column-gap: var(--s3);
   align-items: center;
+  width: 100%;
   min-height: var(--hit);
   padding: var(--s2) var(--s3);
-  border-top: 1px solid var(--line);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.row:first-child {
-  border-top: 0;
+.row:hover {
+  background: var(--bg);
+}
+
+/* A line between two invoices, none above the first. */
+.rows > li + li > .row {
+  border-top: 1px solid var(--line);
 }
 
 .supplier {
