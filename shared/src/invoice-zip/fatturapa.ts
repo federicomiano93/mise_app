@@ -242,6 +242,20 @@ export interface InvoiceDocument {
   sdiId: string;
   receptionDate: string;
   lines: InvoiceLine[];
+  // MISE 2 ONLY (`LoadOptions.withNet`, the costs register): the invoice's amount before VAT. Absent without the option.
+  net?: number;
+}
+
+// The amount of an invoice before VAT, in euros: the sum of every DatiRiepilogo/ImponibileImporto (it includes what the lines do
+// not carry, such as a professional fund's charge on a parcel), and the sum of the line totals when the invoice has no summary.
+// Withholding changes what is PAID, not what the invoice COSTS, so it is not looked at. Summed in cents, rounded once.
+function netOf(body: TreeNode, lines: readonly InvoiceLine[]): number {
+  const summary = findAll(body, 'DatiBeniServizi/DatiRiepilogo')
+    .map((el) => number(text(el, 'ImponibileImporto')))
+    .filter((value): value is number => value !== null);
+  const parts = summary.length > 0 ? summary : lines.map((line) => line.total).filter((value): value is number => value !== null);
+  const cents = parts.reduce((sum, value) => sum + Math.round(value * 100), 0);
+  return Number.isFinite(cents) ? cents / 100 : 0;
 }
 
 // One FatturaElettronica tree -> one document per body.
@@ -249,7 +263,7 @@ export interface InvoiceDocument {
 // there is none, plus «-2», «-3» for further invoices in one file. It is never written to the import file:
 // a document with no SDI id is excluded, and the price points carry `sdiId`.
 export function parseInvoice(root: TreeNode, base: unknown, sdiId: string, reception: unknown,
-  noVatKeyOf: NoVatKeyOf): InvoiceDocument[] {
+  noVatKeyOf: NoVatKeyOf, withNet = false): InvoiceDocument[] {
   const { key, name, vat, taxCode } = supplierOf(root, noVatKeyOf);
   const shown = redact(base, taxCode);
   const buyerVat = buyerVatOf(root);
@@ -257,6 +271,7 @@ export function parseInvoice(root: TreeNode, base: unknown, sdiId: string, recep
     const general = find(body, 'DatiGenerali/DatiGeneraliDocumento');
     let docId = sdiId || shown;
     if (i) docId = `${docId}-${i + 1}`;
+    const lines = linesOf(body, i * LINE_BLOCK);
     return {
       file: shown, // shown to the owner; a sole trader's tax code is blanked out of it
       docId,
@@ -270,7 +285,8 @@ export function parseInvoice(root: TreeNode, base: unknown, sdiId: string, recep
       total: number(text(general, 'ImportoTotaleDocumento')),
       sdiId,
       receptionDate: isoDate(reception),
-      lines: linesOf(body, i * LINE_BLOCK),
+      lines,
+      ...(withNet ? { net: netOf(body, lines) } : {}),
     };
   });
 }
@@ -357,6 +373,8 @@ export interface LoadOptions {
   parseXml?: ParseXml;
   noVatKey?: NoVatKeyOf;
   salt?: string;
+  // Mise 2 only: every document also carries its `net` (the costs register).
+  withNet?: boolean;
 }
 
 export interface LoadResult {
@@ -418,7 +436,7 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
         });
         continue;
       }
-      for (const doc of parseInvoice(root, base, sdiIds.get(base) || '', receptions.get(base) || '', noVatKeyOf)) {
+      for (const doc of parseInvoice(root, base, sdiIds.get(base) || '', receptions.get(base) || '', noVatKeyOf, options.withNet === true)) {
         // The same invoice is in several archives; the SDI id is what tells.
         if (seen.has(doc.docId)) {
           result.duplicates += 1;

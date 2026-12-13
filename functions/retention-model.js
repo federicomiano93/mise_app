@@ -67,12 +67,20 @@ export const KINDS = Object.freeze([
   Object.freeze({ kind: 'devices', collection: 'devices', field: 'lastSeen', type: 'timestamp', keepDays: 90 }),
   Object.freeze({ kind: 'errors', collection: 'errors', field: 'createdAt', type: 'timestamp', keepDays: 30 }),
   Object.freeze({ kind: 'usage', collection: 'usage', field: 'updatedAt', type: 'timestamp', keepDays: 400 }),
+  // The costs register (Mise 2, «Spese»): one document per invoice, dated by the invoice's own day. Two years, the period the
+  // register shows and the app's writer never goes beyond (shared/src/expenses-model.ts, KEEP_MONTHS). A document dated exactly
+  // 24 months ago is kept; one with a missing or malformed date is never touched (decide() says 'skip').
+  Object.freeze({ kind: 'expenses', collection: 'expenses', field: 'date', type: 'day', keepMonths: 24 }),
 ]);
 
 // ⚠️⚠️ THE SWITCH. Every kind ships OFF: the function still runs every night, queries and logs
 // `{ kind, wouldDelete, skipped }`, and deletes nothing. The owner reads the first week of those
 // lines in production, then switches kinds on one by one with a one-line PR here (plus its pin
 // in tests/retention-model.test.mjs, which fails until it is changed on purpose).
+// ⚠️ THE ONE EXCEPTION IS `expenses` (the costs register, decided with the plan): it ships ON, because
+// reloading his old invoice zips adds invoices from the edge of the two years, which would expire within
+// weeks. It is the safest kind to run unwatched: a record whose date cannot be read is skipped, the
+// cap stops a wrong cutoff after 500, and the zips under 24 months refill the register.
 export const ENABLED = Object.freeze({
   clientOrders: false,
   orderRequests: false,
@@ -88,6 +96,7 @@ export const ENABLED = Object.freeze({
   devices: false,
   errors: false,
   usage: false,
+  expenses: true,
 });
 
 const DAY_SHAPE = /^(\d{4})-(\d{2})-(\d{2})$/;

@@ -25,6 +25,8 @@
 // classify.spec.ts, keywords.spec.ts, products.spec.ts and parity.spec.ts).
 
 import type { IngredientKind } from '../ingredient-kind';
+import { buildExpenseEntries } from '../expenses-model';
+import type { ExpenseEntry } from '../expenses-model';
 import { formatPackSize, invoiceNameOf, parsePack } from './classify';
 import type { LineType } from './classify';
 import { loadInvoices } from './fatturapa';
@@ -188,6 +190,10 @@ export interface ImportResult {
   otherXml: number;
   // Only when the option `alreadyImported` was given (Mise 2): the invoices it set aside, in the order they were read.
   alreadyImported?: AlreadyImportedDocument[];
+  // Only with the option `expenses` (Mise 2): one entry per distinct invoice, and how many documents were left out of it
+  // (a p7m file, an unreadable file, another document type, no readable date, a month to come).
+  expenses?: ExpenseEntry[];
+  expensesUnread?: number;
 }
 
 // options: { parseXml (required: text -> tree), now (Date | ms | ISO text), salt, noVatKey(taxCode, name),
@@ -199,6 +205,11 @@ export interface BuildOptions extends LoadOptions, ConfigOptions {
   alreadyImported?: ReadonlySet<string>;
   // Mise 2 only: every readable product is imported, with its kind (see the head of this file).
   everyKind?: boolean;
+  // Mise 2 only (the costs register): the result also carries `expenses` and `expensesUnread`. Built from EVERY invoice the reader
+  // found, BEFORE `alreadyImported` sets any aside (a venue's old zips are how its register is filled). The venue id that makes the
+  // register's ids is `salt` (the screen passes the venue's id there for the suppliers without a VAT number); `now` sets how far back
+  // the register goes. Without the option the result has neither key.
+  expenses?: boolean;
 }
 
 // What one product looks like in the result and, when it can be imported, in the file.
@@ -379,9 +390,12 @@ const rowOrder = (_catalogue: Catalogue) => (a: ProductRow, b: ProductRow): numb
 //            eggWeightG (default 50), excludedSuppliers }
 // -> { importFile, products, excluded, skippedFiles, p7mCount, documents, duplicates, otherXml }
 export function buildImportFromRead(read: InvoiceRead, options: BuildOptions = {}): ImportResult {
-  const loaded = loadInvoices(read, options);
+  const loaded = loadInvoices(read, options.expenses === true ? { ...options, withNet: true } : options);
   // ⚠️ SET ASIDE AFTER loadInvoices, never before: it is what drops the duplicates and the owner's own sales invoices, and an
   // invoice imported before must still count as a duplicate of its twin in the same file.
+  const costs = options.expenses === true
+    ? buildExpenseEntries(loaded.documents, { venueId: options.salt || '', now: options.now })
+    : null;
   const skip = options.alreadyImported;
   const setAside = skip ? loaded.documents.filter((doc) => skip.has(doc.docId)) : [];
   const load = skip ? { ...loaded, documents: loaded.documents.filter((doc) => !skip.has(doc.docId)) } : loaded;
@@ -438,5 +452,6 @@ export function buildImportFromRead(read: InvoiceRead, options: BuildOptions = {
     duplicates: load.duplicates,
     otherXml: load.otherXml,
     ...(skip ? { alreadyImported: setAside.map((doc) => ({ docId: doc.docId, sdiId: doc.sdiId, date: doc.date })) } : {}),
+    ...(costs ? { expenses: costs.entries, expensesUnread: costs.unread + loaded.p7mCount + loaded.skipped.length } : {}),
   };
 }
