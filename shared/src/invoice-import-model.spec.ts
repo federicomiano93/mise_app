@@ -1084,6 +1084,8 @@ describe.each([
     for (const spec of imports) {
       // The reason codes of the zip reader (a pure constants file of this same feature) are the one sibling allowed.
       if (spec === (isPort ? './invoice-zip/reasons' : './invoice-zip/reasons.js')) continue;
+      // MISE 2 ONLY (13 Dec 2026): the pure lot-and-expiry stripper of the same feature (no imports but py-compat), for foldInvoiceName.
+      if (isPort && spec === './invoice-zip/lot-text') continue;
       // The pure piece-weight comparison, shared with the price-changes model (no imports of its own but a date helper).
       if (spec === (isPort ? './price-changes-model' : './price-changes-model.js')) continue;
       // Only the root of the shared base: `./x` here, `../x.js` in js/.
@@ -1372,5 +1374,47 @@ describe.each([
   test('extraCodesOf cleans the list: texts only, trimmed, no repeats, never the main code', () => {
     expect(extraCodesOf({ supplierCode: 'A', supplierCodes: ['a', ' B ', 'b', 4, '', 'C'] })).toStrictEqual(['B', 'C']);
     expect(extraCodesOf({})).toStrictEqual([]);
+  });
+});
+
+// ── MISE 2 only: the «Uguale a» option speaks the invoice's words ───────────────────
+describe('shared/ (TypeScript) — the label of a candidate ingredient', () => {
+  const SUP = 'sup-1';
+  const labelFor = (stored: Loose): string => {
+    const parsed = ported.parseImportFile(JSON.stringify({
+      format: 'mise-invoice-import', version: 1, generatedAt: '2026-10-03T10:00:00Z',
+      suppliers: [{ key: 'IT00000000001', vatNumber: 'IT00000000001', name: 'FORNITORE ESEMPIO SRL' }],
+      ingredients: [{
+        key: 'IT00000000001|code:CODE-B', supplierKey: 'IT00000000001', mergeWith: '', name: 'Farina 00', brand: '', category: '',
+        supplierCode: 'CODE-B', weight: '25 kg', packUnit: 'sacco', packCount: null, priceUnit: 'kg', unitWeightKg: null, vatRate: 4,
+        prices: [{ invoiceId: '18000000001', line: 5, invoiceDate: '2026-08-31', pricePerUnit: 0.57, qty: 25 }],
+      }],
+    })) as Loose;
+    expect(parsed.ok).toBe(true);
+    const file = parsed.file;
+    const ctx = {
+      supplierIdByKey: { IT00000000001: SUP }, pricesById: new Map(), invoicePointIds: new Map(),
+      ingredients: [{ id: 'i1', name: 'Farina 00', shortName: '', supplierId: SUP, supplierCode: 'CODE-A', kind: 'ingredient', active: true, ...stored }],
+    };
+    const row = (ported.planIngredients as Loose)(file.ingredients, ctx)[0];
+    expect(row.status).toBe('maybe-duplicate');
+    return row.candidates[0].label;
+  };
+
+  test('CHECK_REASONS is the original\'s plus exactly the two doubt reasons', () => {
+    const { WEIGHT_DOUBT, PRICE_DOUBT, ...rest } = ported.CHECK_REASONS;
+    expect(rest).toStrictEqual((legacy as Loose).CHECK_REASONS);
+    expect([WEIGHT_DOUBT, PRICE_DOUBT]).toStrictEqual(['weight-doubt', 'price-doubt']);
+  });
+
+  test('the invoice name leads, the list name follows in brackets', () => {
+    expect(labelFor({ name: 'Farina 00', invoiceName: 'FARINA ESEMPIO TIPO 00 KG 25' })).toBe('FARINA ESEMPIO TIPO 00 KG 25 (Farina 00)');
+    expect(labelFor({ name: 'Farina 00', shortName: 'Farina', invoiceName: ' FARINA ESEMPIO ' })).toBe('FARINA ESEMPIO (Farina)');
+  });
+
+  test('no invoice name: the list name alone; the same words in another case or spacing: once', () => {
+    expect(labelFor({ name: 'Farina 00' })).toBe('Farina 00');
+    expect(labelFor({ name: 'Farina 00', invoiceName: '   ' })).toBe('Farina 00');
+    expect(labelFor({ name: 'Farina 00', invoiceName: 'FARINA  00' })).toBe('Farina 00');
   });
 });

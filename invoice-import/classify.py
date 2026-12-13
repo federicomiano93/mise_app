@@ -13,11 +13,21 @@ from decimal import ROUND_HALF_UP, Decimal
 # ── product key ───────────────────────────────────────────────────────────────
 
 
+# Mise 2 (13 Dec 2026): the lot and expiry text written INSIDE the description, with no braces. Never a bare «L.» or «SC.»: a lot needs
+# the word LOT or LOTTO and a code with a digit in it, an expiry SCAD, SCADENZA, EXP or TMC and a date.
+_LOT_RE = re.compile(r"\bLOT(?:TO)?\b\.?[\s:]*(?:N[.°]?\s*)?(?=[A-Z0-9/\-]*[0-9])[A-Z0-9][A-Z0-9/\-]*", re.I)
+_EXPIRY_RE = re.compile(r"\b(?:SCAD(?:ENZA)?|EXP|TMC)\b\.?[\s:]*[0-9]{1,2}(?:[/.\-][0-9]{1,4}){1,2}", re.I)
+
+
+def _strip_lot(text: str) -> str:
+    return _EXPIRY_RE.sub(" ", _LOT_RE.sub(" ", text or ""))
+
+
 def normalise_name(description: str) -> str:
     """NFD, accents stripped, lower case, `{lot/expiry}` removed, leading `*` removed,
     punctuation -> space, spaces collapsed. The key must survive the supplier changing
     the lot text on every delivery."""
-    s = re.sub(r"\{.*?\}", " ", description or "")
+    s = _strip_lot(re.sub(r"\{.*?\}", " ", description or ""))
     s = s.strip().lstrip("*")
     s = unicodedata.normalize("NFD", s)
     s = "".join(c for c in s if not unicodedata.combining(c)).lower()
@@ -91,6 +101,50 @@ BEVERAGE_RE = re.compile(
     re.I,
 )
 
+# Mise 2 (13 Dec 2026): five more patterns, the twins of those in shared/src/invoice-zip/keywords.ts (the spec compares them).
+# Bills that are not goods at all. START OF THE LINE only: «SHOPPER … CONTRIBUTO CONAI ASSOLTO» is a shop bag.
+NOT_GOODS_RE = re.compile(
+    r"^\W*(canone|conai|contributo conai|componente\s+(?:ui|fognatura|energia|acquedotto|depurazione)"
+    r"|quota\s+(?:fissa|variabile|potenza)|oneri di sistema|accise|deposito cauzionale|manodopera"
+    r"|diritto di chiamata|servizio\s+(?:idrico|tecnico)|buoni pasto|ricarica\s+sim)",
+    re.I,
+)
+# Not food, looked at BEFORE the food words.
+NONFOOD_FIRST_RE = re.compile(
+    r"deodorant|shampoo|bagnoschiuma|b\.sch|sh\. ml|detergent|repellent|ombrellon|saccapoche|puly|black nitro",
+    re.I,
+)
+# «spugna», «griglia» and «pul.» only at the START of the line, and only when the line names no food and has no weight with a unit.
+NONFOOD_START_RE = re.compile(
+    r"^\W*(?:pul\.|spugn[ae]\b|grigli[ae]\b)",
+    re.I,
+)
+# Packaging also when a food word stands in the line («PIROTTINI CIOCCOLATO»). «nastro» but not the beer «nastro azzurro».
+PACKAGING_FIRST_RE = re.compile(
+    r"pirott|laccett|\blacc\.|nastro(?! azz)|porta colomba|porta panettone|tovagliol|cannucc|cont\. ?allum",
+    re.I,
+)
+# The shape words, only at the start of the line, after an optional count, and only when the line has NO weight with a unit.
+PACKAGING_START_RE = re.compile(
+    r"^\W*(?:[0-9]+\s*(?:x|pz|nr)?\s*)?(?:scatol(?!ett)|vassoi|cest[ae]\b|forc\.|forchett|piatti(?! pront))",
+    re.I,
+)
+# Food-like words that carry a box size in their description: with one of them a box size alone does not make the line packaging.
+FOODISH_BOX_RE = re.compile(
+    r"ciald|pizz|pasta|pane\b|biscott|wafer|sfogli|focacc",
+    re.I,
+)
+# Food words the original list lacks. «sgrassatore» (the degreaser) is not «sgrassata».
+FOOD_MORE_RE = re.compile(
+    r"\b(perciasacch\w*|sgrassat[aoie]|setteveli)\b",
+    re.I,
+)
+# Drinks whose other words look like food: «SUCCO MIRTILLO». «succo» only at the start of the line.
+DRINK_FIRST_RE = re.compile(
+    r"^\W*(?:succo|succhi)|coca[\s.\-]*cola",
+    re.I,
+)
+
 
 def is_unattributed_discount(description: str, quantity: float | None, total: float | None) -> bool:
     """A discount that names no product cannot be shared out among the products."""
@@ -112,16 +166,30 @@ def classify(description: str, quantity: float | None, total: float | None) -> t
         return "excluded", "riga informativa"
     if not quantity and not (total or 0):
         return "excluded", "riga informativa"
-    if COSTS_RE.search(low):
+    if COSTS_RE.search(low) or NOT_GOODS_RE.search(low):
         return "excluded", "spese/trasporto"
+    # Mise 2 (13 Dec 2026): not food, packaging and drinks that the food words below would claim.
+    if NONFOOD_FIRST_RE.search(low) or PACKAGING_FIRST_RE.search(low):
+        return "packaging", ""
+    # The start-of-line words only apply when the line has no weight with a unit; «spugna», «griglia» and «pul.» also give way to a food word.
+    if parse_pack(d) is None:
+        if NONFOOD_START_RE.search(low) and not (FOOD_RE.search(low) or FOOD_MORE_RE.search(low)):
+            return "packaging", ""
+        if PACKAGING_START_RE.search(low):
+            return "packaging", ""
+    if DRINK_FIRST_RE.search(low):
+        return "rivendita", ""
     if READY_RE.search(low):
         return "rivendita", ""
-    if FOOD_RE.search(low):
+    if FOOD_RE.search(low) or FOOD_MORE_RE.search(low):
         return "ingrediente", ""
     if PACKAGING_RE.search(low):
         return "packaging", ""
     if BEVERAGE_RE.search(low):
         return "rivendita", ""
+    # Mise 2 (13 Dec 2026): a box size, no food word and no weight: a box, a tray, a holder.
+    if _without_box_size(_with_fractions(d)) != _with_fractions(d) and parse_pack(d) is None and not FOODISH_BOX_RE.search(low):
+        return "packaging", ""
     return "ingrediente", ""
 
 
@@ -173,11 +241,31 @@ def _with_fractions(description: str) -> str:
                   lambda m: str(round(int(m.group(1)) / int(m.group(2)), 3)), (description or "").upper())
 
 
+# Mise 2 (13 Dec 2026): a BOX SIZE is not a weight. Three numbers joined by X (or two, the first with a decimal) are taken out before the
+# size is read, unless a real unit sits right after them («6X4X100G») or right before them («LT 1,5X6»). «G.» followed by a letter is the
+# start of a name, not grams. The same rule in shared/src/invoice-zip/classify.ts (`withoutBoxSize`).
+_BOX_NUM = r"[0-9]+(?:[.,][0-9]+)?"
+_BOX_RE = re.compile(
+    r"(?<![0-9.,/])(" + _BOX_NUM + r")\s*[X×]\s*(" + _BOX_NUM + r")(?:\s*[X×]\s*(" + _BOX_NUM + r"))?(?![0-9]|[.,][0-9])")
+_UNIT_AFTER_RE = re.compile(r"^\s*(?:KG|GR|G|LT|ML|CL|L)\b(?!\.[A-Z])")
+_UNIT_BEFORE_RE = re.compile(r"(?:^|[^A-Z])(?:KG|GR?|LT|L|ML|CL)\.?\s*$")
+
+
+def _without_box_size(d: str) -> str:
+    def swap(m: re.Match) -> str:
+        if m.group(3) is None and not re.search(r"[.,]", m.group(1)):
+            return m.group(0)
+        if _UNIT_AFTER_RE.search(d[m.end():]) or _UNIT_BEFORE_RE.search(d[: m.start()]):
+            return m.group(0)
+        return " "
+    return _BOX_RE.sub(swap, d)
+
+
 _P_KG_X = _NUM + r"\s*(KG|" + _BARE_K + r"|GR|G)\.?\s*[*X]\s*(\d+)(?!\d)"
 
 
 def parse_pack(description: str) -> PackInfo | None:
-    d = _with_fractions(description)
+    d = _without_box_size(_with_fractions(description))
 
     # "2,5kg* 4pz", "85gr* 50pz", "2,5 KG X 4", "1kgx6", "7gx80"
     m = re.search(_P_KG_X, d)
@@ -238,9 +326,10 @@ def parse_pack(description: str) -> PackInfo | None:
     m = re.search(r"\bML\.?\s*(\d+)|(\d+)\s*ML\b", d)
     if m:
         return PackInfo(float(m.group(1) or m.group(2)), "ml")
-    m = re.search(r"(\d+)\s*CL\b", d)
+    # Mise 2 (13 Dec 2026): «CL.75» (the unit first, a dot, two or three digits) is 75 cl too.
+    m = re.search(r"(\d+)\s*CL\b|\bCL\.?\s*(\d{2,3})(?!\d)", d)
     if m:
-        return PackInfo(float(m.group(1)) * 10, "ml")
+        return PackInfo(float(m.group(1) or m.group(2)) * 10, "ml")
     return None
 
 
@@ -386,7 +475,7 @@ _DANGLING_RE = re.compile(r"(?:^|\s)(?:DA|IN|DI|CON|X)\s*$", re.I)
 def clean_name(description: str, article_code: str = "") -> str:
     """The proposed «Nome in Mise»: sizes, pack words, codes and lot text taken away,
     only the first letter in capitals."""
-    original = re.sub(r"\s+", " ", re.sub(r"\{.*?\}", " ", description or "")).strip().lstrip("*").strip()
+    original = re.sub(r"\s+", " ", _strip_lot(re.sub(r"\{.*?\}", " ", description or ""))).strip().lstrip("*").strip()
     s = original
     for rx in _CLEAN_RES:
         s = rx.sub(" ", s)

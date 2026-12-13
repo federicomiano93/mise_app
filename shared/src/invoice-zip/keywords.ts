@@ -58,3 +58,41 @@ export const BEVERAGE_RE = new RegExp(
     `${B_START}limonata${B_END}`, `${B_START}tonica${B_END}`, `${B_START}gassosa${B_END}`, `${B_START}spuma${B_END}`,
     `${B_START}cedrata${B_END}`, `${B_START}ginger\\s+(?:ale|beer)${B_END}`, `${B_START}gingerino${B_END}`,
     'prosecco', `${B_START}vino${B_END}`].join('|'), 'iu');
+
+// ── MISE 2 ONLY (13 Dec 2026): what a real year of invoices showed the reader got wrong ─────────────────────────────────────
+// Five patterns after the original seven, in classify.ts's order. They are also in invoice-import/classify.py (which files the
+// «altro» ones as packaging, as it always did) and keywords.spec.ts compares each with its twin there. Never in the frozen
+// current app. `[0-9]` and not `\d`, because the spec's converter reads Python's `\d` as an error.
+
+// Bills that are not goods at all: the utility bill's components, the packaging levy, labour, a top-up. START OF THE LINE only:
+// «SHOPPER … CONTRIBUTO CONAI ASSOLTO» is a shop bag, «SERVIZIO PIATTI» is a dish service, «RICARICA SIFONE» a soda siphon refill.
+export const NOT_GOODS_RE = new RegExp(
+  '^[^\\p{L}\\p{N}_]*(canone|conai|contributo conai|componente\\s+(?:ui|fognatura|energia|acquedotto|depurazione)'
+  + '|quota\\s+(?:fissa|variabile|potenza)|oneri di sistema|accise|deposito cauzionale|manodopera'
+  + '|diritto di chiamata|servizio\\s+(?:idrico|tecnico)|buoni pasto|ricarica\\s+sim)', 'iu');
+// Looked at BEFORE the food words: not food, whatever else the line says. Never a bare «gel».
+export const NONFOOD_FIRST_RE = new RegExp(
+  'deodorant|shampoo|bagnoschiuma|b\\.sch|sh\\. ml|detergent|repellent|ombrellon|saccapoche|puly|black nitro', 'iu');
+// «spugna», «griglia» and «pul.» only at the START of the line, and only when the line names no food and has no weight with a unit
+// («PAN DI SPUGNA», «POLLO GRIGLIA» are food, «SPUGNA AL CACAO KG 1» is a cake, «CALAMARI PUL.» is cleaned squid).
+export const NONFOOD_START_RE = new RegExp(
+  '^[^\\p{L}\\p{N}_]*(?:pul\\.|spugn[ae]' + B_END + '|grigli[ae]' + B_END + ')', 'iu');
+// Packaging also when a food word stands in the line («PIROTTINI CIOCCOLATO»). «nastro» but not the beer «nastro azzurro».
+export const PACKAGING_FIRST_RE = new RegExp(
+  `pirott|laccett|${B_START}lacc\\.|nastro(?! azz)|porta colomba|porta panettone|tovagliol|cannucc|cont\\. ?allum`, 'iu');
+// The shape words, only at the start of the line, after an optional count, and only when the line has NO weight with a unit
+// (classify.ts): «BISCOTTI IN SCATOLA», «LASAGNE VASSOIO», «TONNO SCATOLA» are food, so are «SCATOLA CIOCCOLATINI KG 1» and
+// «VASSOIO CORNETTI MISTI KG 2». «scatolette» are tins of food.
+export const PACKAGING_START_RE = new RegExp(
+  '^[^\\p{L}\\p{N}_]*(?:[0-9]+\\s*(?:x|pz|nr)?\\s*)?(?:scatol(?!ett)|vassoi|cest[ae]' + B_END + '|forc\\.|forchett|piatti(?! pront))', 'iu');
+// Food-like words of a bakery or a café that carry a box size in their description («CIALDE 2,5X10», «DISCHI PIZZA 30X40X2»):
+// with one of them, a box size alone does not make the line packaging.
+export const FOODISH_BOX_RE = new RegExp('ciald|pizz|pasta|pane' + B_END + '|biscott|wafer|sfogli|focacc', 'iu');
+// Food words the original list lacks, looked at together with FOOD_RE. «sgrassat[aoie]» is degreased meat, never the degreaser
+// «sgrassatore» (the whole word is required).
+export const FOOD_MORE_RE = new RegExp(
+  `${B_START}(perciasacch${WORD}*|sgrassat[aoie]|setteveli)${B_END}`, 'iu');
+// Drinks whose other words look like food: «SUCCO MIRTILLO». Fruit «al succo» («ANANAS AL SUCCO») is food, so «succo» counts
+// only at the start of the line.
+export const DRINK_FIRST_RE = new RegExp(
+  '^[^\\p{L}\\p{N}_]*(?:succo|succhi)|coca[\\s.\\-]*cola', 'iu');

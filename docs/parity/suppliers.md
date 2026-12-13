@@ -1565,3 +1565,41 @@ Found by code review and by driving a real drinks supplier's zip on the emulator
   on that save. Acceptable for a rollback only.
 - **Specs:** `allergen-model.spec`, `allergen-match.spec`, `allergen-terms.spec`, `market.spec`, `nuts-unspecified-label.spec`,
   `allergenCardModel.spec`, `toComplete.spec`, `SuppliersSection.toComplete.spec`, `SuppliersSection.ingredient.allergens.spec`.
+
+## Invoice reader fixes — as built (13 Dec 2026)
+
+Mise 2 only; the current app and `tests/*.mjs` are unchanged. Found by running the reader on a real year of invoices and comparing
+before and after each step (counts and families only; no real line is kept in the repo).
+
+- **«Uguale a»** (`invoice-import-model.ts` `ingredientLabel`): the option shows the stored invoice name first, the list name in
+  brackets; one name when the two are equal ignoring case and spaces. The archive's own `ingredientLabel` is not touched.
+- **Types** (`keywords.ts`, twins in `invoice-import/classify.py`, order in `classify`): five new patterns after `BEVERAGE_RE`:
+  `NOT_GOODS_RE` (utility, levy and labour bills, start of line, excluded as costs), `NONFOOD_FIRST_RE` (cleaning and personal-care
+  goods, before the food words), `PACKAGING_FIRST_RE` (pirottini, ribbons, napkins, trays… anywhere; scatola, vassoi, piatti… only at
+  the start of the line), `FOOD_MORE_RE` (a pasta, a degreased ham, a cake), `DRINK_FIRST_RE` (a juice at the start of the line, cola
+  in any spelling). `keywords.spec.ts` compares each with its Python twin; the seven original patterns are untouched. `nastro` is
+  not caught before «azzurro» (a beer). A box size (`N×N×N`, or two numbers with a decimal) is taken out before the size is read
+  (`withoutBoxSize`), unless a real unit follows or precedes it; no food word and no weight left means packaging.
+- **Weights and prices:** `CL.75`; the capsule count is multiplied in again for packs in grams (`singleBottles` is for litres only);
+  `loose-pack.ts` reads doubtful weights for food sold by the piece (`G850`, `L1`, `4x2.5` with a decimal, a trailing 50–5000 as
+  grams, never a range end or a code word); `price-doubt.ts` marks prices outside 0.30–100 €/kg-l for food (salt, water, ice exempt
+  from the floor), drinks above 12 €/l (not wine), a carton of a small piece with no count, and a price 5× from the product's own
+  median. The mark is `doubt: 'weight' | 'price'` on the price point (never saved); the model turns it into the check reasons
+  `weight-doubt` / `price-doubt` (`CHECK_REASONS`, a Mise 2 difference in `parity.spec.ts`), skipped when the stored price in the same
+  unit is within 30 %. ⚠️ A NEW row with such a reason is shown under «Da controllare» but, like the older-invoice reason, is created
+  by «import all» unless the person answers «Do not import»; a matched row writes nothing until confirmed.
+- **Names:** `lot-text.ts` `stripLot` takes «LOTTO code» and «SCAD./EXP/TMC date» out of `normaliseName`, `invoiceNameOf`, `cleanName`
+  and `foldInvoiceName` (both sides of a comparison, so items saved with such text still match). Packaging names keep sizes and the
+  word «Scatola» (`packaging-name.ts`, with `everyKind`); a leading code is dropped only when it is digits plus one or two letters that
+  are not a unit, or four digits and more.
+- **Specs:** `keywords.spec`, `classify.spec` («Mise 2 only»), `lot-text.spec`, `every-kind.spec`, `parity.spec`,
+  `invoice-import-model.spec`, `importWords.spec`, `IngredientRow.spec`; Python `test_classify.py` mirrors the classifier tests by hand.
+- **After the review (13 Dec 2026):** a NEW row with a doubted weight or price is held like a matched one (`needsConfirmation`): «Use this
+  price» creates it, «Leave it for now» leaves it for the next import. Every doubted point is tried against the stored price, not only the
+  newest. Loose weights run after `stripLot`, refuse a code word before the number (LOT, PZ, CF, X, DIAM, MIS, MOD …) and anything above
+  25 kg or l, and are dropped when they leave no price to look at. The start-of-line words (`scatol`, `vassoi`, `spugna`, `griglia`, `pul.`)
+  split into `PACKAGING_START_RE` / `NONFOOD_START_RE` and give way to a real weight (and, for the cleaning ones, to a food word);
+  `FOODISH_BOX_RE` keeps a box size from making wafers or pizza discs packaging. `foldInvoiceName` trims the separators lot text leaves, and
+  a remembered «do not import» is also looked up under the key the name had before lot text was removed (`legacyNormaliseName`).
+  `price-doubt.ts` leaves «da verificare» prices out of the median.
+

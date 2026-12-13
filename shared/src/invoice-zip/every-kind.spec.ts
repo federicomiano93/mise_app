@@ -4,16 +4,17 @@
 // invented invoices → build → selection → plan → writes. Invented invoices only (testing/invoice-builders.ts), never real ones.
 
 import { describe, expect, test } from 'vitest';
-import { ingredientWrites, parseImportFile, planIngredients } from '../invoice-import-model';
+import { CHECK_REASONS, ingredientWrites, parseImportFile, planIngredients } from '../invoice-import-model';
 import type { FileIngredient } from '../invoice-import-model';
 import { selectImport, decisionId, supplierDecisionKey } from './selection';
+import { legacyNormaliseName } from './lot-text';
 import { computeDocument, params } from './pricing';
 import { ported } from './testing/implementations';
 import { makeCase } from './testing/invoice-builders';
 import type { LineSpec } from './testing/invoice-builders';
 import type { ImportResult } from './build-import';
 import { changesFromPoints } from '../price-changes-model';
-import { planPriceChanges, priceChange, replanRow } from '../invoice-import-plan';
+import { applyDecisions, bucketOf, importTotals, needsConfirmation, planPriceChanges, priceChange, replanRow, rowToWrite } from '../invoice-import-plan';
 
 const SUPPLIER = 'IT00000000001';
 const FLOUR: LineSpec = { desc: 'FARINA TIPO 00 SACCO KG 25', code: 'F00', qty: 25, unit: 'KG', total: 14.25 };
@@ -420,5 +421,210 @@ describe('packaging counted in pieces with a size in the description is priced p
   test('packaging bought by weight keeps its price per kilo', () => {
     const film = built([FILM]).importFile.ingredients[0];
     expect(film).toMatchObject({ kind: 'packaging', priceUnit: 'kg' });
+  });
+});
+
+// 13 Dec 2026: what a real year of invoices showed about weights and prices. Every line is INVENTED.
+describe('capsules, «CL.75», loose weights and doubtful prices', () => {
+  const SUPPLIER_ID = 's-esempio';
+  const ctx = (ingredients: readonly Record<string, unknown>[] = [], pricesById: Record<string, Record<string, unknown>> = {}) => ({
+    supplierIdByKey: { [SUPPLIER]: SUPPLIER_ID }, ingredients, pricesById, invoicePointIds: {}, everyKind: true,
+  });
+  const only = (lines: LineSpec[]) => built(lines).importFile.ingredients[0];
+
+  test('«7GX80» capsules billed in pieces: the count of 80 IS multiplied in (2 pieces, 30.00 = 26.79 per kilo)', () => {
+    const caps = only([{ desc: 'CAPS ESEMPIO 7GX80', code: 'CP', qty: 2, unit: 'PZ', total: 30 }]);
+    expect(caps).toMatchObject({ kind: 'resale', priceUnit: 'kg' });
+    expect(caps?.prices.map(p => p.pricePerUnit)).toStrictEqual([26.7857]);
+  });
+
+  test('bottles are still counted single when the pack is in litres', () => {
+    const cola: LineSpec = { desc: 'COCA COLA ESEMPIO ML 450 X24', code: 'CB', qty: 12, unit: 'PZ', total: 8.98 };
+    expect(only([cola])?.prices.map(p => p.pricePerUnit)).toStrictEqual([1.6630]);
+  });
+
+  test('«CL.75» is 750 ml', () => {
+    expect(only([{ desc: 'BIRRA ESEMPIO CL.75', code: 'BR', qty: 6, unit: 'PZ', total: 9 }])).toMatchObject({ kind: 'resale', weight: '750 ml', priceUnit: 'l' });
+  });
+
+  test('a loose weight («PROVOLA ESEMPIO 250», pieces) is read as 250 g and every price made from it is marked «weight»', () => {
+    const provola = only([{ desc: 'PROVOLA ESEMPIO 250', code: 'PV', qty: 4, unit: 'PZ', total: 10 }]);
+    expect(provola).toMatchObject({ kind: 'ingredient', priceUnit: 'kg', weight: '250 g' });
+    expect(provola?.prices.map(p => [p.pricePerUnit, p.doubt])).toStrictEqual([[10, 'weight']]);
+  });
+
+  test('the loose spellings: «G850», «L1», «4x2.5» (a decimal is required); a code word, a year and a length are never a weight', () => {
+    const weightOf = (desc: string) => only([{ desc, code: 'XX', qty: 2, unit: 'PZ', total: 20 }])?.weight ?? null;
+    expect(weightOf('SALSA ESEMPIO G850')).toBe('850 g');
+    expect(weightOf('OLIO ESEMPIO L1')).toBe('1 l');
+    expect(weightOf('SALAME ESEMPIO 4x2.5')).toBe('2.5 kg');
+    for (const desc of ['SALAME ESEMPIO 4x2', 'FARINA ESEMPIO TIPO 00', 'PASTA ESEMPIO W 260', 'PASTA ESEMPIO COD 1234', 'LISTINO ESEMPIO 2026', 'ESEMPIO 4x2.5CM', 'PASTA ESEMPIO 40', 'QUOTA ESEMPIO da 300 a 900', 'ESEMPIO tra 2 e 150']) {
+      expect(weightOf(desc), desc).toBe(null);
+    }
+  });
+
+  test('the loose spellings are never read after a code word, a lot, or as a size above 25 kilos or litres', () => {
+    const weightOf = (desc: string) => only([{ desc, code: 'XX', qty: 2, unit: 'PZ', total: 20 }])?.weight ?? null;
+    for (const desc of ['SALSA ESEMPIO LOTTO L24123', 'OLIO ESEMPIO L30', 'SALSA ESEMPIO G30000', 'PASTA ESEMPIO CF 250', 'PASTA ESEMPIO PZ 250',
+      'PASTA ESEMPIO X 200', 'PASTA ESEMPIO CONF 250', 'TUBO ESEMPIO DIAM 120', 'PASTA ESEMPIO MIS 300', 'PASTA ESEMPIO MOD 120',
+      'PASTA ESEMPIO REF 150', 'PASTA ESEMPIO RIF 150', 'PASTA ESEMPIO CAL 80', 'PASTA ESEMPIO CT 250', 'PASTA ESEMPIO LOTTO 250', 'PASTA ESEMPIO NR 250']) {
+      expect(weightOf(desc), desc).toBe(null);
+    }
+    expect(weightOf('SALSA ESEMPIO LOTTO A1 G850')).toBe('850 g');
+  });
+
+  test('a loose weight that leaves no price to look at is not kept: the product stays unreadable, as before', () => {
+    const result = built([{ desc: 'PROVOLA ESEMPIO 250', code: 'PV', qty: 4, unit: 'PZ', total: -10 }]);
+    expect(result.importFile.ingredients).toStrictEqual([]);
+    expect(result.products[0]).toMatchObject({ canImport: false, weight: '' });
+  });
+
+  test('«4X1.5 KG.2»: the reading parsePack gives is kept, but every price is marked «weight»', () => {
+    const conflict = only([{ desc: 'FORMAGGIO ESEMPIO 4X1.5 KG.2', code: 'FE', qty: 2, unit: 'PZ', total: 20 }]);
+    expect(conflict?.prices.map(p => p.doubt)).toStrictEqual(['weight']);
+  });
+
+  test('a loose weight is read only for food sold by the piece, and only with everyKind', () => {
+    expect(built([{ desc: 'PROVOLA ESEMPIO 250', code: 'PV', qty: 4, unit: 'PZ', total: 10 }], false).importFile.ingredients).toStrictEqual([]);
+    expect(only([{ desc: 'PROVOLA ESEMPIO 250', code: 'PV', qty: 4, unit: 'KG', total: 40 }])?.prices.map(p => p.doubt)).toStrictEqual([undefined]);
+  });
+
+  test('doubtful prices: food outside 0.30–100 per kilo, a drink above 12 a litre, a small carton piece, a price 5 times its own median', () => {
+    const doubtOf = (line: LineSpec) => only([line])?.prices.map(p => p.doubt);
+    expect(doubtOf({ desc: 'PASTICCIOTTO ESEMPIO 110G', code: 'PA', qty: 1, unit: 'CT', total: 30 })).toStrictEqual(['price']);
+    expect(doubtOf({ desc: 'ZAFFERANO ESEMPIO KG 1', code: 'ZA', qty: 1, unit: 'KG', total: 150 })).toStrictEqual(['price']);
+    expect(doubtOf({ desc: 'FARINA ESEMPIO KG 1', code: 'FA', qty: 1, unit: 'KG', total: 0.1 })).toStrictEqual(['price']);
+    expect(doubtOf({ desc: 'SALE ESEMPIO KG 1', code: 'SA', qty: 1, unit: 'KG', total: 0.2 })).toStrictEqual([undefined]);
+    expect(doubtOf({ desc: 'FARINA ESEMPIO KG 1', code: 'FB', qty: 10, unit: 'KG', total: 12 })).toStrictEqual([undefined]);
+    expect(doubtOf({ desc: 'SUCCO ESEMPIO CL 20X24', code: 'SU', qty: 1, unit: 'CT', total: 80 })).toStrictEqual(['price']);
+    expect(doubtOf({ desc: 'VINO ESEMPIO CL 75X6', code: 'VI', qty: 6, unit: 'PZ', total: 150 })).toStrictEqual([undefined]);
+    const c = makeCase(ported.caseImpl);
+    const farina = { desc: 'FARINA ESEMPIO KG 25', code: 'FM', qty: 25, unit: 'KG' };
+    c.add([{ ...farina, total: 25 }]);
+    c.add([{ ...farina, total: 25.5 }]);
+    c.add([{ ...farina, total: 24.5 }]);
+    c.add([{ ...farina, total: 250 }]);
+    const prices = c.build({ everyKind: true }).importFile.ingredients[0]?.prices ?? [];
+    expect(prices.map(p => p.doubt)).toStrictEqual([undefined, undefined, undefined, 'price']);
+  });
+
+  describe('the model: a doubted price waits for a look', () => {
+    const doubtedFile = (): FileIngredient[] => fileOf(built([{ desc: 'PROVOLA ESEMPIO 250', code: 'PV', qty: 4, unit: 'PZ', total: 10 }]));
+    const item = { id: 'p1', supplierId: SUPPLIER_ID, name: 'Provola', supplierCode: 'PV', kind: 'ingredient' };
+
+    test('a NEW row says why; the doubt is never saved', () => {
+      const file = doubtedFile();
+      const row = planIngredients(file, ctx())[0];
+      expect(row).toMatchObject({ status: 'new', checkReason: 'weight-doubt' });
+      const ops = ingredientWrites(row, file[0], '2026-12-13T10:00:00.000Z', { language: 'it' }).flat();
+      expect(JSON.stringify(ops)).not.toContain('doubt');
+    });
+
+    test('a matched row waits for a confirmation, with no price in force and with one far away', () => {
+      const file = doubtedFile();
+      const stored = { priceUnit: 'kg', pricePerUnit: 30, unitWeightKg: null, priceUpdatedAt: '2020-01-01T12:00:00.000Z' };
+      const far = planIngredients(file, ctx([item], { p1: stored }))[0];
+      expect(far).toMatchObject({ status: 'update-price', checkReason: 'weight-doubt' });
+      const none = planIngredients(file, ctx([item]))[0];
+      expect(none?.checkReason).toBe('weight-doubt');
+    });
+
+    test('a stored price in the same unit within 30% vouches for it; another unit does not', () => {
+      const file = doubtedFile();
+      const near = planIngredients(file, ctx([item], { p1: { priceUnit: 'kg', pricePerUnit: 8, unitWeightKg: null, priceUpdatedAt: '2020-01-01T12:00:00.000Z' } }))[0];
+      expect(near?.checkReason).toBeUndefined();
+      const otherUnit = planIngredients(file, ctx([item], { p1: { priceUnit: 'pcs', pricePerUnit: 10, unitWeightKg: 0.25, priceUpdatedAt: '2020-01-01T12:00:00.000Z' } }))[0];
+      expect(otherUnit?.checkReason).toBe('weight-doubt');
+    });
+
+    test('every doubted point is tried: a stored price vouches for the newest one only, the older one still waits for a look', () => {
+      const c = makeCase(ported.caseImpl);
+      const line = { desc: 'PROVOLA ESEMPIO 250', code: 'PV', qty: 4, unit: 'PZ' };
+      c.add([{ ...line, total: 240 }]);
+      c.add([{ ...line, total: 10 }]);
+      const file = fileOf(c.build({ everyKind: true }));
+      expect(file[0]?.prices.map(p => p.pricePerUnit)).toStrictEqual([240, 10]);
+      const stored = { priceUnit: 'kg', pricePerUnit: 10, unitWeightKg: null, priceUpdatedAt: '2020-01-01T12:00:00.000Z' };
+      expect(planIngredients(file, ctx([item], { p1: stored }))[0]?.checkReason).toBe('weight-doubt');
+    });
+
+    test('an old price point in the file is still marked after a re-read of the file', () => {
+      const parsed = parseImportFile(JSON.stringify({ ...built([{ desc: 'PROVOLA ESEMPIO 250', code: 'PV', qty: 4, unit: 'PZ', total: 10 }]).importFile }));
+      expect(parsed.ok && parsed.file.ingredients[0]?.prices[0]?.doubt).toBe('weight');
+    });
+
+    test('⚠️ a NEW row with a doubted weight or price is HELD by default: nothing is written until «Use this price»', () => {
+      const file = doubtedFile();
+      const planned = planIngredients(file, ctx())[0] as NonNullable<ReturnType<typeof planIngredients>[number]>;
+      expect(needsConfirmation(planned)).toBe(true);
+      const held = applyDecisions([planned], {}, ctx(), new Set(), new Set())[0];
+      expect(held).toMatchObject({ row: { status: 'skipped', held: true }, waiting: false });
+      expect(bucketOf(held as never)).toBe('check');
+      expect(importTotals([held as never])).toMatchObject({ rows: 0, newIngredients: 0 });
+      expect(rowToWrite(planned, {})).toBeNull();
+      const used = applyDecisions([planned], {}, ctx(), new Set(), new Set([planned.key]))[0];
+      expect(used?.row.status).toBe('new');
+      expect(importTotals([used as never])).toMatchObject({ rows: 1, newIngredients: 1 });
+      expect(rowToWrite(planned, { confirmed: true })).not.toBeNull();
+    });
+
+    test('a question answered «create new» is held too; the older-invoice reason of a new row is not', () => {
+      const file = doubtedFile();
+      const near = { id: 'p9', supplierId: SUPPLIER_ID, name: 'Provola', supplierCode: 'OTHER', kind: 'ingredient' };
+      const asked = planIngredients(file, ctx([near]))[0] as NonNullable<ReturnType<typeof planIngredients>[number]>;
+      expect(asked.status).toBe('maybe-duplicate');
+      const answered = applyDecisions([asked], { [asked.key]: { createNew: true } }, ctx([near]), new Set(), new Set())[0];
+      expect(answered?.row).toMatchObject({ status: 'skipped', held: true });
+      expect(needsConfirmation({ status: 'new', checkReason: 'older-invoice' } as never)).toBe(false);
+    });
+
+    test('the original reasons plus exactly the two new ones', () => {
+      expect(Object.values(CHECK_REASONS).sort()).toStrictEqual(
+        ['older-invoice', 'price-doubt', 'price-jump', 'weight-doubt', 'weight-rescaled', 'weight-unreadable']);
+    });
+  });
+});
+
+describe('names and the lot text (13 Dec 2026)', () => {
+  const SUPPLIER_ID = 's-esempio';
+  const ctx = (ingredients: readonly Record<string, unknown>[]) => ({
+    supplierIdByKey: { [SUPPLIER]: SUPPLIER_ID }, ingredients, pricesById: {}, invoicePointIds: {}, everyKind: true,
+  });
+
+  test('⚠️ a «do not import» remembered under the key the name had before the lot text was taken out is still found', () => {
+    const lines: LineSpec[] = [{ desc: 'SALSA ESEMPIO LOTTO A123 SCAD. 01/27', code: '', qty: 3, unit: 'KG', total: 9 }];
+    const result = built(lines);
+    const oldKey = `${SUPPLIER}|name:${legacyNormaliseName(lines[0]?.desc)}`;
+    expect(oldKey).not.toBe(result.products[0]?.key);
+    const selection = selectImport(result, { everyKind: true, decisions: [{ id: decisionId(oldKey), decision: 'skip' }] });
+    expect(selection.groups.skippedByYou.map(g => g.name)).toHaveLength(1);
+    expect(selection.importFile.ingredients).toStrictEqual([]);
+  });
+
+  test('a packaging product is proposed with its size; food is not', () => {
+    const items = built([
+      { desc: 'SCATOLA 33X33X5', code: 'SC', qty: 10, unit: 'PZ', total: 20 },
+      { desc: 'FARINA ESEMPIO SACCO KG 25', code: 'F00', qty: 25, unit: 'KG', total: 14.25 },
+    ]).importFile.ingredients;
+    expect(items.find(i => i.key === key('SC'))?.name).toBe('Scatola 33x33x5');
+    expect(items.find(i => i.key === key('F00'))?.name).toBe('Farina esempio');
+  });
+
+  test('⚠️ a product already imported is still recognised: by its code, and by its invoice name with the lot text folded away', () => {
+    const lines: LineSpec[] = [{ desc: 'SALSA ESEMPIO LOTTO A123 SCAD. 01/27', code: '', qty: 3, unit: 'KG', total: 9 }];
+    const file = fileOf(built(lines));
+    expect(file[0]?.invoiceName).toBe('SALSA ESEMPIO');
+    const saved = { id: 's1', supplierId: SUPPLIER_ID, name: 'Salsa esempio', supplierCode: '', kind: 'ingredient', invoiceName: 'SALSA ESEMPIO LOTTO B999 SCAD. 05/28' };
+    const row = planIngredients(file, ctx([saved]))[0];
+    expect(row).toMatchObject({ ingredientId: 's1' });
+    expect(row?.status).not.toBe('new');
+    // The separator the lot text leaves is not part of the name on either side.
+    const dashed = { id: 's3', supplierId: SUPPLIER_ID, name: 'Altro nome', supplierCode: '', kind: 'ingredient', invoiceName: 'SALSA ESEMPIO - LOTTO A123' };
+    const again = planIngredients(file, ctx([dashed]))[0];
+    expect(again).toMatchObject({ ingredientId: 's3' });
+    expect(again?.status).not.toBe('new');
+    const byCode = fileOf(built([{ ...(lines[0] as LineSpec), code: 'SE1' }]));
+    const coded = { id: 's2', supplierId: SUPPLIER_ID, name: 'Salsa', supplierCode: 'SE1', kind: 'ingredient', invoiceName: 'SALSA ESEMPIO LOTTO Z1 SCAD. 02/26' };
+    expect(planIngredients(byCode, ctx([coded]))[0]).toMatchObject({ ingredientId: 's2' });
   });
 });
