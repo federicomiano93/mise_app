@@ -1,6 +1,8 @@
-// expenses-model.ts — the costs register («Spese» / «Expenses»): what one invoice becomes in the register, which category it
-// is guessed to be, and the totals of a month. NEW in Mise 2 (not a port: the old app has no costs register).
-// Pure: no DOM, no Firebase, no clock (`now` is always handed in).
+// expenses-model.ts — the costs register («Spese» / «Expenses»): its categories, what is stored, and the totals of a month. NEW in
+// Mise 2 (not a port: the old app has no costs register). Pure: no DOM, no Firebase, no clock (`now` is always handed in).
+//
+// ⚠️ IT IMPORTS NOTHING FROM THE INVOICE READER: this file is part of the app's first load (DataContext), the reader is not. What turns
+// an invoice into an entry, the first guess included, is expenses-build.ts, which only the import loads.
 //
 // ONE DOCUMENT PER INVOICE, `locations/{lid}/expenses/{id}` = { bakery, date, supplierKey, supplierName, net, guess } and
 // NOTHING else (firestore.rules lists exactly these keys). Never stored: a VAT number, a tax code, an address, the invoice
@@ -8,12 +10,6 @@
 //
 // ⚠️ THE CATEGORY A PERSON CHOOSES IS NOT HERE. `guess` is only the first guess; the venue's choice per supplier lives in
 // `expense-settings/main` and is applied when READING (`categoryOf`), so one write moves past and future invoices alike.
-
-import { classify } from './invoice-zip/classify';
-import { B_END, B_START } from './invoice-zip/py-compat';
-import { FOOD_MORE_RE, FOOD_RE } from './invoice-zip/keywords';
-import type { InvoiceDocument, InvoiceLine } from './invoice-zip/fatturapa';
-import { sha256Hex } from './invoice-zip/sha256';
 
 export const EXPENSE_CATEGORIES = ['ingredients', 'packaging', 'resale', 'energy', 'maintenance', 'services', 'other'] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
@@ -32,13 +28,6 @@ export interface ExpenseDoc {
 }
 
 export interface ExpenseEntry extends ExpenseDoc { id: string }
-
-// The document types that are costs. TD04 (a credit note) is a cost with the opposite sign; anything else (TD16 and the like
-// repeat an invoice already counted) is skipped and counted.
-export const COST_TYPES: ReadonlySet<string> = new Set([
-  'TD01', 'TD02', 'TD03', 'TD05', 'TD06', 'TD17', 'TD18', 'TD19', 'TD24', 'TD25', 'TD26', 'TD28',
-]);
-export const CREDIT_NOTE = 'TD04';
 
 // The register keeps two years (the nightly retention, functions/retention-model.js: `expenses`, 24 months).
 export const KEEP_MONTHS = 24;
@@ -60,20 +49,6 @@ export function fromCents(cents: number): number {
   if (!Number.isFinite(cents)) return 0;
   const value = Math.round(cents) / 100;
   return Math.max(-MAX_NET, Math.min(MAX_NET, value));
-}
-
-// ── ids ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-const hex40 = (text: string): string => sha256Hex(text).slice(0, 40);
-
-// The supplier as the register knows it: a hash that carries the venue, so the key says nothing outside this venue.
-export function expenseSupplierKey(venueId: string, readerKey: string): string {
-  return hex40(`${venueId}|${readerKey}`);
-}
-
-// ⚠️ NOT THE SDI ID: a copy downloaded without its metadata file still counts once, and an invoice with no SDI id still counts.
-export function expenseId(venueId: string, readerKey: string, docType: string, date: string, number: string): string {
-  return hex40(`${venueId}|${readerKey}|${docType}|${date}|${number}`);
 }
 
 // ── dates ────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -124,111 +99,6 @@ export function monthsBefore(day: string, months: number): string {
 export function oldestKept(now: unknown): string {
   const today = retentionDay(now);
   return today ? monthsBefore(today, KEEP_MONTHS) : '';
-}
-
-// ── the first guess ──────────────────────────────────────────────────────────────────────────────────────────────────
-
-const ENERGY_UNITS: ReadonlySet<string> = new Set(['kwh', 'mwh', 'smc', 'sm3', 'mc', 'm3', 'gj']);
-const ENERGY_WORDS = new RegExp(
-  `${B_START}(?:energia|kwh|smc|luce|gas|metano|acquedotto|fognatura|depurazione|servizio\\s+idrico|consumo\\s+acqua|fornitura\\s+acqua)${B_END}`
-  + '|componente\\s+(?:ui|fognatura|energia|acquedotto|depurazione)|quota\\s+(?:fissa|variabile|potenza)|oneri di sistema|accise', 'iu');
-const MAINTENANCE_WORDS = new RegExp(`${B_START}(?:manutenzion|riparazion|ricambi|ricambio|intervento|interventi)`, 'iu');
-const SERVICE_WORDS = new RegExp(`${B_START}(?:canone|consulen|noleggio|telefon|commission|smaltiment)`, 'iu');
-
-const unitKey = (unit: string): string => String(unit || '').replace(/[\s.]+/g, '').toLowerCase();
-const hasFoodWord = (low: string): boolean => FOOD_RE.test(low) || FOOD_MORE_RE.test(low);
-
-// The category one line stands for.
-function lineCategory(line: InvoiceLine): ExpenseCategory {
-  const low = String(line.description || '').trim().toLowerCase();
-  const food = hasFoodWord(low);
-  if (ENERGY_UNITS.has(unitKey(line.unit)) || (!food && ENERGY_WORDS.test(low))) return 'energy';
-  if (!food && MAINTENANCE_WORDS.test(low)) return 'maintenance';
-  if (!food && SERVICE_WORDS.test(low)) return 'services';
-  const [type] = classify(line.description, line.quantity, line.total);
-  if (type === 'packaging') return 'packaging';
-  if (type === 'rivendita') return 'resale';
-  if (type === 'ingrediente') {
-    // classify() files every unknown word as an ingredient; a bill at 22 % VAT with no food word in it is not one.
-    return !food && line.vatRate === 22 ? 'other' : 'ingredients';
-  }
-  return 'other';
-}
-
-// ⚠️ ONE CATEGORY PER INVOICE: the type with the most money (a split would show amounts nobody finds on the paper invoice).
-// A tie goes to the category listed first in EXPENSE_CATEGORIES, so the answer never depends on the order of the lines.
-export function guessCategory(lines: readonly InvoiceLine[], docType = ''): ExpenseCategory {
-  if (docType === 'TD06') return 'services';
-  const sums = new Map<ExpenseCategory, number>();
-  for (const line of lines) {
-    const category = lineCategory(line);
-    sums.set(category, (sums.get(category) ?? 0) + toCents(line.total));
-  }
-  let best: ExpenseCategory = 'other';
-  let bestSum = 0;
-  for (const category of EXPENSE_CATEGORIES) {
-    const sum = sums.get(category) ?? 0;
-    if (sum > bestSum) {
-      best = category;
-      bestSum = sum;
-    }
-  }
-  return best;
-}
-
-// ── the invoices of a file → the register's entries ─────────────────────────────────────────────────────────────────
-
-// The net of an invoice as the register counts it: a credit note is minus, whatever sign the file gave it.
-export function signedNet(docType: string, net: unknown): number {
-  const cents = toCents(net);
-  return fromCents(docType === CREDIT_NOTE ? -Math.abs(cents) : cents);
-}
-
-export interface ExpensesBuild {
-  entries: ExpenseEntry[];
-  // Invoices that were NOT counted: another document type, no readable date, or dated in a month to come.
-  unread: number;
-}
-
-export interface ExpensesOptions {
-  venueId: string;
-  // The clock: invoices older than the retention period are never written.
-  now: unknown;
-}
-
-// The documents the reader found (all of them, BEFORE the import log sets any aside) → one entry per distinct invoice.
-export function buildExpenseEntries(documents: readonly InvoiceDocument[], options: ExpensesOptions): ExpensesBuild {
-  const { venueId, now } = options;
-  const oldest = oldestKept(now);
-  const thisMonth = monthOf(retentionDay(now));
-  const entries = new Map<string, ExpenseEntry>();
-  let unread = 0;
-  for (const doc of documents) {
-    const credit = doc.docType === CREDIT_NOTE;
-    if (!credit && !COST_TYPES.has(doc.docType)) {
-      unread += 1;
-      continue;
-    }
-    if (!isDay(doc.date) || (thisMonth && monthOf(doc.date) > thisMonth)) {
-      unread += 1;
-      continue;
-    }
-    if (oldest && doc.date < oldest) continue;
-    const id = expenseId(venueId, doc.supplierKey, doc.docType, doc.date, doc.number);
-    if (entries.has(id)) continue;
-    const lineSum = fromCents(doc.lines.reduce((sum, line) => sum + toCents(line.total), 0));
-    const name = String(doc.supplierName || '').replace(/\s+/g, ' ').trim().slice(0, MAX_NAME);
-    entries.set(id, {
-      id,
-      bakery: venueId,
-      date: doc.date,
-      supplierKey: expenseSupplierKey(venueId, doc.supplierKey),
-      supplierName: name || UNNAMED,
-      net: signedNet(doc.docType, typeof doc.net === 'number' ? doc.net : lineSum),
-      guess: guessCategory(doc.lines, doc.docType),
-    });
-  }
-  return { entries: [...entries.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)), unread };
 }
 
 // The fields of an entry that are stored, and only those (the rules refuse any other key).

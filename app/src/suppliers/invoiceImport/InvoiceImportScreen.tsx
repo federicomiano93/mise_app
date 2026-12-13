@@ -310,8 +310,17 @@ export default function InvoiceImportScreen() {
       // ⚠️ THE ONE WRITE MADE WITHOUT A CONFIRMATION, AND WHY IT IS SAFE: the log proves these invoices belong to THIS venue, and the
       // costs register is the only thing touched — no product, no price, no log entry. It is how his old zips fill the register.
       if (verdictNow.newCount === 0 && verdictNow.oldCount > 0) {
-        const written = await writeExpenses(source, built);
-        if (mounted.current) setFileExpenses(written);
+        // Two years of invoices are many batches: the app's own reload and a tap on Back wait for the last one, or the register would
+        // stay half filled with nobody told.
+        busyRef.current = true;
+        if (mounted.current) setBusy(true);
+        try {
+          const written = await writeExpenses(source, built);
+          if (mounted.current) setFileExpenses(written);
+        } finally {
+          busyRef.current = false;
+          if (mounted.current) setBusy(false);
+        }
         return;
       }
       let stored: StoredDoc[];

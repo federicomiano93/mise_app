@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import { fakeSuppliersSource } from '../../testing/fakeSuppliersSource';
 import { supplier } from '../../testing/renderSuppliers';
+import { isBusy } from '../../session/busy';
 import { fakeImportSource } from './testing/fakeImportSource';
 import type { FakeImportSource } from './testing/fakeImportSource';
 import type { StoredDoc } from '../suppliersSource';
@@ -258,6 +259,21 @@ describe('a file whose invoices were ALL imported before', () => {
     expect(screen.getByText(/^These 3 invoices were already imported on /)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument();
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('⚠️ while the register fills, the app\'s own reload waits (two years of invoices are many batches)', async () => {
+    const importing = fakeImportSource({ suppliers: [SUPPLIER], importLog: [record()] });
+    const release = importing.hold('saveExpenses');
+    const { user } = await open(importing);
+    expect(isBusy()).toBe(false);
+    // Not awaited to the end: the file box comes back only when the register has answered.
+    const chosen = chooseFiles(user, zip());
+    await waitFor(() => { expect(importing.countOf('saveExpenses')).toBe(1); }, LOAD);
+    await waitFor(() => { expect(isBusy()).toBe(true); });
+    release();
+    await chosen;
+    await screen.findByText('3 invoices in Expenses.', undefined, LOAD);
+    await waitFor(() => { expect(isBusy()).toBe(false); });
   });
 
   it('choosing the same file twice writes the same three documents', async () => {

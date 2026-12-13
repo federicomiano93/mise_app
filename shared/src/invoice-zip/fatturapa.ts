@@ -384,6 +384,11 @@ export interface LoadResult {
   duplicates: number;
   otherXml: number;
   salesSkipped: number;
+  // MISE 2 ONLY (`withNet`, the costs register). `costOnly`: invoices dropped as duplicates that are not — with no SDI id the check
+  // goes by the file name, whose tax code is blanked, so two suppliers' files can look the same. The import never takes an invoice
+  // without an SDI id, so for it nothing changes; for the register each is a cost. `simplified`: simplified invoices, not read.
+  costOnly?: InvoiceDocument[];
+  simplified?: number;
 }
 
 // `read` is what readInvoiceArchives() returns: { containers: [{ entries: { name: bytes } }], p7mCount, skipped }.
@@ -408,6 +413,10 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
   };
 
   const seen = new Set<string>();
+  const withNet = options.withNet === true;
+  const seenCosts = new Set<string>();
+  let costOnly: InvoiceDocument[] = [];
+  let simplified = 0;
   for (const { entries } of read.containers) {
     const { sdi: sdiIds, reception: receptions } = readMetadata(entries, parseXml);
     for (const name of Object.keys(entries).sort()) {
@@ -428,6 +437,7 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
       }
       if (root.name !== 'FatturaElettronica') {
         result.otherXml += 1;
+        if (root.name === 'FatturaElettronicaSemplificata') simplified += 1;
         continue;
       }
       if (findAll(root, 'FatturaElettronicaBody').length > MAX_BODIES) {
@@ -436,13 +446,17 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
         });
         continue;
       }
-      for (const doc of parseInvoice(root, base, sdiIds.get(base) || '', receptions.get(base) || '', noVatKeyOf, options.withNet === true)) {
+      for (const doc of parseInvoice(root, base, sdiIds.get(base) || '', receptions.get(base) || '', noVatKeyOf, withNet)) {
+        const costKey = JSON.stringify([doc.docId, doc.supplierKey, doc.docType, doc.date, doc.number]);
         // The same invoice is in several archives; the SDI id is what tells.
         if (seen.has(doc.docId)) {
           result.duplicates += 1;
+          if (withNet && !doc.sdiId && !seenCosts.has(costKey)) costOnly.push(doc);
+          seenCosts.add(costKey);
           continue;
         }
         seen.add(doc.docId);
+        seenCosts.add(costKey);
         result.documents.push(doc);
       }
     }
@@ -452,6 +466,11 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
     const kept = result.documents.filter((doc) => doc.vatNumber !== owner);
     result.salesSkipped = result.documents.length - kept.length;
     result.documents = kept;
+    costOnly = costOnly.filter((doc) => doc.vatNumber !== owner);
+  }
+  if (withNet) {
+    result.costOnly = costOnly;
+    result.simplified = simplified;
   }
   return result;
 }

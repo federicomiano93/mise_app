@@ -164,6 +164,49 @@ describe('reading', () => {
     expect(await within(page()).findByText('December 2026', undefined, LOAD)).toBeTruthy();
   });
 
+  it('a month before that cannot be read only leaves the difference out: the month shown stays', async () => {
+    const fake = fakeExpensesSource({ entries: ENTRIES });
+    fake.failMonths.add('2026-10');
+    await open(fake, '/food-cost/expenses?month=2026-11');
+    await within(page()).findByText('115,00 €', { selector: 'p' }, LOAD);
+    expect(within(page()).queryByRole('alert')).toBeNull();
+    expect(within(page()).queryByText(/compared with/)).toBeNull();
+  });
+
+  it('a month that cannot be read says so under its arrows, which still lead to the months that can', async () => {
+    const fake = fakeExpensesSource({ entries: ENTRIES });
+    fake.failMonths.add('2026-10');
+    const { user } = await open(fake, '/food-cost/expenses?month=2026-11');
+    await within(page()).findByText('115,00 €', { selector: 'p' }, LOAD);
+    await user.click(within(page()).getByRole('button', { name: 'The month before' }));
+    expect((await within(page()).findByRole('alert', undefined, LOAD)).textContent).toBe('Expenses could not be read. Check the connection.');
+    expect(within(page()).getByText('October 2026')).toBeTruthy();
+    expect(within(page()).queryByText('No invoices this month.')).toBeNull();
+    // Back to the month that was read: it is there, without asking again.
+    await user.click(within(page()).getByRole('button', { name: 'The month after' }));
+    await within(page()).findByText('115,00 €', { selector: 'p' }, LOAD);
+    expect(fake.asked.filter(month => month === '2026-11')).toHaveLength(1);
+    // October again, once the connection is back.
+    await user.click(within(page()).getByRole('button', { name: 'The month before' }));
+    await within(page()).findByRole('alert', undefined, LOAD);
+    fake.failMonths.clear();
+    await user.click(within(page()).getByRole('button', { name: 'Try again' }));
+    await within(page()).findByText('50,00 €', { selector: 'p' }, LOAD);
+    expect(within(page()).queryByRole('alert')).toBeNull();
+  });
+
+  it('⚠️ never draws a total of 0 while the month is still on its way', async () => {
+    const fake = fakeExpensesSource({ entries: ENTRIES });
+    let release: () => void = () => undefined;
+    fake.wait.month = new Promise<void>(resolve => { release = resolve; });
+    await open(fake, '/food-cost/expenses?month=2026-11');
+    await within(page()).findByText('November 2026', undefined, LOAD);
+    expect(within(page()).queryByText(/0,00/)).toBeNull();
+    expect(within(page()).queryByText('Total excl. VAT')).toBeNull();
+    release();
+    expect(await within(page()).findByText('115,00 €', { selector: 'p' }, LOAD)).toBeTruthy();
+  });
+
   it('says there are no expenses yet, with a way to the import, only when the server holds none', async () => {
     const { user, router } = await open(fakeExpensesSource());
     expect(await within(page()).findByText('No expenses yet', undefined, LOAD)).toBeTruthy();
@@ -266,16 +309,68 @@ describe('the category of a supplier, by hand', () => {
     expect(totals()).toEqual(['Services65,00 €']);
   });
 
-  it('writes nothing on Cancel, or when the same category is saved again', async () => {
+  it('writes nothing on Cancel, and the focus goes back to the invoice', async () => {
     const { user, dialog, fake } = await openDialog();
     await user.click(within(dialog).getByRole('radio', { name: 'Resale' }));
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     expect(fake.saves).toHaveLength(0);
+    await waitFor(() => { expect(document.activeElement).toBe(within(page()).getByRole('button', { name: /Mills Ltd/ })); });
+  });
+
+  it('after a change that moved the invoice away the focus is on the page, never lost', async () => {
+    const { user, dialog } = await openDialog();
+    await user.click(within(dialog).getByRole('radio', { name: 'Packaging' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    await waitFor(() => { expect(page().contains(document.activeElement)).toBe(true); });
+  });
+
+  it('Save on a guessed category settles it for every invoice of the supplier; on a chosen one it writes nothing', async () => {
+    const { user, dialog, fake } = await openDialog();
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(fake.saves).toHaveLength(1); });
+    expect(fake.saves[0]).toMatchObject({ supplierKey: 'mills-ltd', category: 'ingredients' });
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
     await user.click(within(page()).getByRole('button', { name: /Mills Ltd/ }));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' }));
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
-    expect(fake.saves).toHaveLength(0);
+    expect(fake.saves).toHaveLength(1);
+  });
+
+  // Two choices for the same supplier, the second made before the first is answered; `answers` says which of the two is refused.
+  async function chooseTwice(answers: readonly ('saved' | 'refused')[]) {
+    const { user, dialog, fake } = await openDialog();
+    const release: (() => void)[] = [];
+    const queue = [...answers];
+    fake.wait.save = async () => {
+      const answer = queue.shift();
+      await new Promise<void>(resolve => { release.push(resolve); });
+      if (answer === 'refused') throw new Error('permission-denied');
+    };
+    await user.click(within(dialog).getByRole('radio', { name: 'Packaging' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    await user.click(within(page()).getByRole('button', { name: /Mills Ltd/ }));
+    const again = await screen.findByRole('dialog');
+    await user.click(within(again).getByRole('radio', { name: 'Services' }));
+    await user.click(within(again).getByRole('button', { name: 'Save' }));
+    await waitFor(() => { expect(release).toHaveLength(2); });
+    release.forEach(go => { go(); });
+    return fake;
+  }
+
+  it('a refused choice never undoes the later one that was saved', async () => {
+    const fake = await chooseTwice(['refused', 'saved']);
+    await waitFor(() => { expect(fake.saves).toHaveLength(1); });
+    expect(totals()).toEqual(['Services100,00 €', 'Packaging30,00 €', 'Resale-15,00 €']);
+    expect(screen.queryByText('Category not saved. Try again.')).toBeNull();
+  });
+
+  it('when both are refused, what the database holds comes back, not the first refused choice', async () => {
+    await chooseTwice(['refused', 'refused']);
+    expect(await screen.findByText('Category not saved. Try again.', undefined, LOAD)).toBeTruthy();
+    await waitFor(() => { expect(totals()).toEqual(['Ingredients100,00 €', 'Packaging30,00 €', 'Resale-15,00 €']); });
   });
 
   it('puts the old category back and says so when the save is refused', async () => {

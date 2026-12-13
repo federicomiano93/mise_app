@@ -103,7 +103,7 @@ both halves.
   supplierName (1–200), net (number, −10 000 000…10 000 000, before VAT; a credit note TD04 is stored negative), guess
   ('ingredients'|'packaging'|'resale'|'energy'|'maintenance'|'services'|'other') }` and NOTHING else (a closed whitelist,
   every key required): never a VAT number, tax code, address, invoice number, line text, file name or who imported it (P13).
-  The id is the first 40 hex of a SHA-256 of `venueId|supplierKey|docType|date|number` (`shared/src/expenses-model.ts`), never the SDI
+  The id is the first 40 hex of a SHA-256 of `venueId|supplierKey|docType|date|number` (`shared/src/expenses-build.ts`), never the SDI
   id, so a file loaded twice rewrites the same documents (whole `set`s) and an invoice with no SDI id still counts. Written by the
   invoice import (batches of 20) under `managesPrices(lid)` (so the kitchen's owner, who loads the invoices, fills it); READ and
   deleted only with `cardAccess(lid,'foodcost','foodcost') == 'manage'` (owner, manager, owner-sales; an employee never, even where

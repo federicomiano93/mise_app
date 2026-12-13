@@ -7,6 +7,10 @@ export type FakeExpensesSource = ExpensesSource & {
   entries: ExpenseEntry[];
   choices: Record<string, string>;
   fail: { read: boolean; save: boolean };
+  // Months that cannot be read, while they are in the set.
+  failMonths: Set<string>;
+  // While set, a month (or a save) waits for it before it answers: a spec holds an answer back and lets it go.
+  wait: { month: Promise<void> | null; save: (() => Promise<void>) | null };
   saves: { supplierKey: string; category: ExpenseCategory; updatedAt: string }[];
   // The months asked for, in order (a spec proves how much was read).
   asked: string[];
@@ -18,6 +22,8 @@ export function fakeExpensesSource(init: { entries?: ExpenseEntry[]; choices?: R
     entries: [...(init.entries ?? [])],
     choices: { ...(init.choices ?? {}) },
     fail: { read: false, save: false },
+    failMonths: new Set<string>(),
+    wait: { month: null, save: null },
     saves: [],
     asked: [],
     newestAsked: 0,
@@ -28,7 +34,8 @@ export function fakeExpensesSource(init: { entries?: ExpenseEntry[]; choices?: R
     },
     async listMonth(month) {
       source.asked.push(month);
-      if (source.fail.read) throw new Error('expenses:no-answer');
+      if (source.wait.month) await source.wait.month;
+      if (source.fail.read || source.failMonths.has(month)) throw new Error('expenses:no-answer');
       return source.entries.filter(entry => entry.date.startsWith(`${month}-`)).map(entry => ({ ...entry }));
     },
     async readChoices(): Promise<CategoryChoices> {
@@ -36,6 +43,7 @@ export function fakeExpensesSource(init: { entries?: ExpenseEntry[]; choices?: R
       return { ...source.choices };
     },
     async saveCategory(supplierKey, category, updatedAt) {
+      if (source.wait.save) await source.wait.save();
       if (source.fail.save) throw new Error('permission-denied');
       source.saves.push({ supplierKey, category, updatedAt });
       source.choices[supplierKey] = category;

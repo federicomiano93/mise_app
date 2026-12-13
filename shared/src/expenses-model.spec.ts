@@ -1,13 +1,13 @@
-// The costs register's model (expenses-model.ts) and the two reader options behind it (`withNet`, `expenses`). NEW in Mise 2, so
+// The costs register's model (expenses-model.ts, expenses-build.ts) and the two reader options behind it (`withNet`, `expenses`). NEW in Mise 2, so
 // there is no js/ original to run against. Every invoice here is invented: the repository is public.
 
 import { describe, expect, test } from 'vitest';
 import { ported } from './invoice-zip/testing/implementations';
 import { bytesOf, dump, invoiceXml, makeCase, metadataXml } from './invoice-zip/testing/invoice-builders';
 import type { InvoiceCase, InvoiceSpec, LineSpec } from './invoice-zip/testing/invoice-builders';
+import { buildExpenseEntries, expenseId, expenseSupplierKey, guessCategory, looksLikeSales, signedNet } from './expenses-build';
 import {
-  EXPENSE_CATEGORIES, barShare, buildExpenseEntries, categoryOf, expenseId, expenseSupplierKey, fromCents, guessCategory,
-  monthOf, monthTotals, monthsBefore, oldestKept, retentionDay, signedNet, storedFields, toCents,
+  EXPENSE_CATEGORIES, barShare, categoryOf, fromCents, monthOf, monthTotals, monthsBefore, oldestKept, retentionDay, storedFields, toCents,
 } from './expenses-model';
 import type { ExpenseEntry } from './expenses-model';
 import type { InvoiceLine } from './invoice-zip/fatturapa';
@@ -232,6 +232,60 @@ describe('the entries of a file', () => {
     expect(expensesOf(c).expenses).toHaveLength(2);
   });
 
+  test('a file of sales alone is not a file of costs: nothing enters, every invoice is counted as not read', () => {
+    const c = newCase();
+    c.add([FLOUR], { vat: '99999999999', buyerVat: '11111111111', number: '1' });
+    c.add([FLOUR], { vat: '99999999999', buyerVat: '22222222222', number: '2' });
+    c.add([FLOUR], { vat: '99999999999', buyerVat: '33333333333', number: '3' });
+    const { expenses, expensesUnread } = expensesOf(c);
+    expect(expenses).toEqual([]);
+    expect(expensesUnread).toBe(3);
+    // Even when one client holds most of them, and so looks like the owner of the file.
+    c.add([FLOUR], { vat: '99999999999', buyerVat: '11111111111', number: '4' });
+    c.add([FLOUR], { vat: '99999999999', buyerVat: '11111111111', number: '5' });
+    expect(expensesOf(c).expenses).toEqual([]);
+  });
+
+  test('one supplier alone, or a buyer nobody named, is a file of costs', () => {
+    const c = newCase();
+    c.add([FLOUR], { buyerVat: '11111111111', number: '1' });
+    c.add([FLOUR], { buyerVat: '11111111111', number: '2' });
+    c.add([FLOUR], { number: '3' });
+    expect(expensesOf(c).expenses).toHaveLength(3);
+    expect(looksLikeSales([])).toBe(false);
+  });
+
+  test('⚠️ two suppliers whose files read the same once the tax code is blanked are two costs (no SDI id)', () => {
+    const c = newCase();
+    const spec = { date: '2026-11-03', number: '7' };
+    c.writeInvoice('ITRSSMRA80A01H501U_00001', invoiceXml([FLOUR], { ...spec, name: 'PRIMO ESEMPIO', vat: '', taxCode: 'RSSMRA80A01H501U' }), null);
+    c.writeInvoice('ITVRDLGI75B02F205X_00001', invoiceXml([FLOUR], { ...spec, name: 'SECONDO ESEMPIO', vat: '', taxCode: 'VRDLGI75B02F205X' }), null);
+    const result = expensesOf(c);
+    expect((result.expenses ?? []).map((e) => e.supplierName).sort()).toEqual(['PRIMO ESEMPIO', 'SECONDO ESEMPIO']);
+    // For the import of the products nothing changes: the second is still set aside, as before.
+    const plain = c.build({ salt: VENUE, now: NOW });
+    expect(result.duplicates).toBe(plain.duplicates);
+    expect(result.documents).toEqual(plain.documents);
+    expect(result.products).toEqual(plain.products);
+  });
+
+  test('a simplified invoice is counted as not read', () => {
+    const c = newCase();
+    c.add([FLOUR]);
+    c.files.push({ name: 'semplificata.xml', bytes: bytesOf('<?xml version="1.0"?><p:FatturaElettronicaSemplificata xmlns:p="urn:x"></p:FatturaElettronicaSemplificata>') });
+    expect(expensesOf(c)).toMatchObject({ expensesUnread: 1 });
+  });
+
+  test('⚠️ an error while the register is worked out never stops the import', () => {
+    const c = newCase();
+    c.add([FLOUR]);
+    const plain = c.build({ salt: VENUE, now: NOW });
+    const result = expensesOf(c, { salt: { toString() { throw new Error('boom'); } } as unknown as string, noVatKey: () => 'k' });
+    expect(result.expensesFailed).toBe(true);
+    expect(result.expenses).toEqual([]);
+    expect(result.importFile).toEqual(plain.importFile);
+  });
+
   test('a lone document without metadata still reads a metadata file when it has one', () => {
     const c = newCase();
     c.writeInvoice('m', invoiceXml([FLOUR]), null);
@@ -287,6 +341,11 @@ describe('the first guess', () => {
     expect(guessCategory([box, food])).toBe('ingredients');
     expect(guessCategory([line('SCATOLA TORTA 30X30X12', 300), line('FARINA TIPO 00', 300, { vatRate: 4 })])).toBe('ingredients');
     expect(guessCategory([line('FARINA TIPO 00', 300, { vatRate: 4 }), line('SCATOLA TORTA 30X30X12', 300)])).toBe('ingredients');
+  });
+
+  test('a credit note with negative lines is filed with what it gives back', () => {
+    expect(guessCategory([line('FARINA TIPO 00', -40, { vatRate: 4 })], 'TD04')).toBe('ingredients');
+    expect(guessCategory([line('FARINA TIPO 00', 40, { vatRate: 4 })], 'TD04')).toBe('ingredients');
   });
 
   test('no lines, or no money, is other', () => {

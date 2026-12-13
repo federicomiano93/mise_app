@@ -10,7 +10,7 @@ export const MONTHS_SHOWN = 24;
 export type ExpensesState =
   // The newest invoice and the venue's choices are being read.
   | { readonly kind: 'loading' }
-  // Something could not be read: the connection, NEVER «no invoices» (an empty cache answer is a rejection, expensesSource.ts).
+  // The register could not be opened: the connection, NEVER «no invoices» (an empty cache answer is a rejection, expensesSource.ts).
   | { readonly kind: 'failed' }
   // The server says the register holds nothing yet.
   | { readonly kind: 'none' }
@@ -20,8 +20,11 @@ export type ExpensesState =
     readonly current: string;
     // The oldest month the arrows reach.
     readonly oldest: string;
-    // null while the month is being read.
+    // null while the month is being read, and when it could not be (`monthFailed`).
     readonly totals: MonthTotals | null;
+    // The month SHOWN could not be read: the page says so under its arrows, which stay. A month before that could not be read only
+    // leaves the difference out.
+    readonly monthFailed: boolean;
     // The month before's total; null when that month is empty, not read yet, or this month is the unfinished current one.
     readonly previousTotal: number | null;
     readonly previousMonth: string | null;
@@ -31,8 +34,8 @@ export type ExpensesState =
 export interface Expenses {
   readonly state: ExpensesState;
   readonly retry: () => void;
-  // One supplier's category, for the whole venue. The page shows it at once; resolves false when the save was refused (and the old
-  // category is back).
+  // One supplier's category, for the whole venue. The page shows it at once; resolves false when the save was refused and the category
+  // the database holds is back on screen (true when a later choice for the same supplier has taken its place: that one answers).
   readonly choose: (supplierKey: string, category: ExpenseCategory) => Promise<boolean>;
 }
 
@@ -49,12 +52,18 @@ export function useExpenses(source: ExpensesSource, requested: string | null, no
   const [attempt, setAttempt] = useState(0);
   const [start, setStart] = useState<{ newest: string | null; choices: CategoryChoices } | 'failed' | null>(null);
   const [months, setMonths] = useState<Readonly<Record<string, readonly ExpenseEntry[]>>>({});
-  const [monthFailed, setMonthFailed] = useState(false);
+  // The months whose last read failed. One of them is asked again when it is shown again, or on «Try again».
+  const [failed, setFailed] = useState<Readonly<Record<string, true>>>({});
+  const [again, setAgain] = useState(0);
   // The choices after the person's own changes; null until they are read.
   const [mine, setMine] = useState<CategoryChoices | null>(null);
   const mineNow = useRef<CategoryChoices | null>(null);
   const put = (next: CategoryChoices | null) => { mineNow.current = next; setMine(next); };
-  // The months asked for since the last start, so a month is never asked twice while its answer is on the way.
+  // What the database is known to hold for each supplier, and the newest save of each: a refused save puts back the first, and only
+  // when no later one is on its way.
+  const confirmed = useRef<Record<string, string | undefined>>({});
+  const newestSave = useRef<Record<string, number>>({});
+  // The months in hand or on their way since the last start, so a month is never asked twice; one that failed leaves the list.
   const asked = useRef(new Set<string>());
   const generation = useRef(0);
 
@@ -64,10 +73,11 @@ export function useExpenses(source: ExpensesSource, requested: string | null, no
     asked.current = new Set();
     setStart(null);
     setMonths({});
-    setMonthFailed(false);
+    setFailed({});
     Promise.all([source.newestDay(), source.readChoices()]).then(
       ([newestDay, choices]) => {
         if (!live) return;
+        confirmed.current = { ...choices };
         put(choices);
         setStart({ newest: newestDay === null ? null : monthOf(newestDay), choices });
       },
@@ -92,22 +102,31 @@ export function useExpenses(source: ExpensesSource, requested: string | null, no
     for (const id of [month, ...(before !== null ? [before] : [])]) {
       if (asked.current.has(id)) continue;
       asked.current.add(id);
+      setFailed(({ [id]: was, ...rest }) => (was ? rest : { ...rest }));
       source.listMonth(id).then(
         entries => { if (generation.current === mine2) setMonths(held => ({ ...held, [id]: entries })); },
-        () => { if (generation.current === mine2) setMonthFailed(true); },
+        () => {
+          if (generation.current !== mine2) return;
+          asked.current.delete(id);
+          setFailed(held => ({ ...held, [id]: true }));
+        },
       );
     }
-  }, [ready, month, before, source]);
+  }, [ready, month, before, source, again]);
 
   // Local-first: the new category shows at once and is put back only if the save is refused.
   const choose = useCallback(async (supplierKey: string, category: ExpenseCategory): Promise<boolean> => {
-    const held = mineNow.current?.[supplierKey];
+    const turn = (newestSave.current[supplierKey] ?? 0) + 1;
+    newestSave.current[supplierKey] = turn;
     put({ ...(mineNow.current ?? {}), [supplierKey]: category });
     try {
       await source.saveCategory(supplierKey, category, new Date().toISOString());
+      confirmed.current[supplierKey] = category;
       return true;
     } catch (err) {
       console.warn('The category was not saved:', err instanceof Error ? err.message : 'refused');
+      if (newestSave.current[supplierKey] !== turn) return true;
+      const held = confirmed.current[supplierKey];
       const back = { ...(mineNow.current ?? {}) };
       if (held === undefined) delete back[supplierKey];
       else back[supplierKey] = held;
@@ -116,10 +135,14 @@ export function useExpenses(source: ExpensesSource, requested: string | null, no
     }
   }, [source]);
 
-  const retry = useCallback(() => { setAttempt(n => n + 1); }, []);
+  // The whole start again when it failed; otherwise only the months that are missing.
+  const retry = useCallback(() => {
+    if (start === 'failed') setAttempt(n => n + 1);
+    else setAgain(n => n + 1);
+  }, [start]);
 
   const state = useMemo<ExpensesState>(() => {
-    if (start === 'failed' || monthFailed) return { kind: 'failed' };
+    if (start === 'failed') return { kind: 'failed' };
     if (start === null || mine === null) return { kind: 'loading' };
     if (start.newest === null) return { kind: 'none' };
     const here = months[month];
@@ -128,8 +151,8 @@ export function useExpenses(source: ExpensesSource, requested: string | null, no
     const previous = before2 === undefined ? null : monthTotals(before2, before ?? '', mine);
     // ⚠️ NO DIFFERENCE for the unfinished current month, or when the month before holds nothing.
     const previousTotal = month === current || previous === null || previous.categories.length === 0 ? null : previous.total;
-    return { kind: 'ready', month, current, oldest, totals, previousTotal, previousMonth: before, choices: mine };
-  }, [start, monthFailed, mine, months, month, before, current, oldest]);
+    return { kind: 'ready', month, current, oldest, totals, monthFailed: failed[month] === true, previousTotal, previousMonth: before, choices: mine };
+  }, [start, failed, mine, months, month, before, current, oldest]);
 
   return { state, retry, choose };
 }

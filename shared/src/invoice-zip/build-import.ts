@@ -25,12 +25,12 @@
 // classify.spec.ts, keywords.spec.ts, products.spec.ts and parity.spec.ts).
 
 import type { IngredientKind } from '../ingredient-kind';
-import { buildExpenseEntries } from '../expenses-model';
+import { buildExpenseEntries } from '../expenses-build';
 import type { ExpenseEntry } from '../expenses-model';
 import { formatPackSize, invoiceNameOf, parsePack } from './classify';
 import type { LineType } from './classify';
 import { loadInvoices } from './fatturapa';
-import type { InvoiceLine, InvoiceRead, LoadOptions, SkippedFile } from './fatturapa';
+import type { InvoiceLine, InvoiceRead, LoadOptions, LoadResult, SkippedFile } from './fatturapa';
 import { PIECES, params as makeParams, roundHalfUp, unitClass } from './pricing';
 import { readLoosePack } from './loose-pack';
 import { doubtfulPrices } from './price-doubt';
@@ -194,6 +194,8 @@ export interface ImportResult {
   // (a p7m file, an unreadable file, another document type, no readable date, a month to come).
   expenses?: ExpenseEntry[];
   expensesUnread?: number;
+  // The entries could not be worked out (a bug, never a reason to refuse the file): the screen says the register was not updated.
+  expensesFailed?: true;
 }
 
 // options: { parseXml (required: text -> tree), now (Date | ms | ISO text), salt, noVatKey(taxCode, name),
@@ -385,6 +387,16 @@ const rowOrder = (_catalogue: Catalogue) => (a: ProductRow, b: ProductRow): numb
   || cmp(a.key, b.key)
 );
 
+// The costs register's half of a file. ⚠️ IT NEVER THROWS: whatever goes wrong here, the import of the products goes on as it was.
+function costsOf(loaded: LoadResult, options: BuildOptions): Pick<ImportResult, 'expenses' | 'expensesUnread' | 'expensesFailed'> {
+  try {
+    const { entries, unread } = buildExpenseEntries([...loaded.documents, ...(loaded.costOnly ?? [])], { venueId: options.salt || '', now: options.now });
+    return { expenses: entries, expensesUnread: unread + loaded.p7mCount + loaded.skipped.length + (loaded.simplified ?? 0) };
+  } catch {
+    return { expenses: [], expensesUnread: 0, expensesFailed: true };
+  }
+}
+
 // read: what the zip reader returned for the files the owner picked (app/src/suppliers/invoiceImport/zipRead.ts).
 // options: { parseXml (required: text -> tree), now (Date | ms | ISO text), salt, noVatKey(taxCode, name),
 //            eggWeightG (default 50), excludedSuppliers }
@@ -393,9 +405,7 @@ export function buildImportFromRead(read: InvoiceRead, options: BuildOptions = {
   const loaded = loadInvoices(read, options.expenses === true ? { ...options, withNet: true } : options);
   // ⚠️ SET ASIDE AFTER loadInvoices, never before: it is what drops the duplicates and the owner's own sales invoices, and an
   // invoice imported before must still count as a duplicate of its twin in the same file.
-  const costs = options.expenses === true
-    ? buildExpenseEntries(loaded.documents, { venueId: options.salt || '', now: options.now })
-    : null;
+  const costs = options.expenses === true ? costsOf(loaded, options) : null;
   const skip = options.alreadyImported;
   const setAside = skip ? loaded.documents.filter((doc) => skip.has(doc.docId)) : [];
   const load = skip ? { ...loaded, documents: loaded.documents.filter((doc) => !skip.has(doc.docId)) } : loaded;
@@ -452,6 +462,6 @@ export function buildImportFromRead(read: InvoiceRead, options: BuildOptions = {
     duplicates: load.duplicates,
     otherXml: load.otherXml,
     ...(skip ? { alreadyImported: setAside.map((doc) => ({ docId: doc.docId, sdiId: doc.sdiId, date: doc.date })) } : {}),
-    ...(costs ? { expenses: costs.entries, expensesUnread: costs.unread + loaded.p7mCount + loaded.skipped.length } : {}),
+    ...(costs ?? {}),
   };
 }

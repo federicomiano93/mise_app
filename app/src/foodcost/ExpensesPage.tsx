@@ -9,6 +9,7 @@ import { isMonthId, nextMonth, previousMonth } from '@mise/shared/inventory-mode
 import { useDataServices } from '../data/DataContext';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
+import { visibleSectionIds } from '../session/visibility';
 import { useMoney } from '../session/useMoney';
 import { KEEP_FOCUS } from '../shell/Page';
 import { Button } from '../ui/Button';
@@ -54,11 +55,13 @@ export function ExpensesPage() {
   const handBack = useHandBack();
   const money = useMoney();
   const services = useDataServices();
-  const { locationId } = useSession();
+  const { locationId, location, canManage, role } = useSession();
   if (!locationId) throw new Error('Expenses needs an open venue.');
   const source = useMemo(() => services.expenses(locationId), [services, locationId]);
   const say = useStatusMessage();
   const wide = useMediaQuery(SPLIT_QUERY);
+  // The way to the import, only for somebody the venue shows Suppliers to (the sales owner has none).
+  const mayImport = useMemo(() => visibleSectionIds(location, canManage, role).has('suppliers'), [location, canManage, role]);
   const title = useRef<HTMLHeadingElement>(null);
   const previousArrow = useRef<HTMLButtonElement>(null);
   const nextArrow = useRef<HTMLButtonElement>(null);
@@ -78,11 +81,16 @@ export function ExpensesPage() {
 
   // The invoice whose supplier's category is being chosen.
   const [editing, setEditing] = useState<ExpenseEntry | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
   const close = () => {
     setEditing(null);
-    // The row that opened the dialog may have moved to another category: the focus must not fall to the page.
+    // The focus goes back to the invoice, or to the title when the row has moved to another category: it must not fall to the page.
+    // ⚠️ TWO FRAMES: the dialog gives the focus back one frame after it leaves, and only if nobody has taken it.
     requestAnimationFrame(() => {
-      if (document.activeElement === null || document.activeElement === document.body) title.current?.focus();
+      requestAnimationFrame(() => {
+        if (document.activeElement !== null && document.activeElement !== document.body) return;
+        (opener.current?.isConnected ? opener.current : title.current)?.focus();
+      });
     });
   };
 
@@ -106,7 +114,15 @@ export function ExpensesPage() {
       return (
         <div className={styles.notice}>
           <p className={styles.noticeTitle}>{t('fc.exp.empty')}</p>
-          <Button variant="primary" onPress={() => { void navigate('/suppliers/import'); }}>{t('fc.exp.import')}</Button>
+          {mayImport ? <Button variant="primary" onPress={() => { void navigate('/suppliers/import'); }}>{t('fc.exp.import')}</Button> : null}
+        </div>
+      );
+    }
+    if (view.monthFailed) {
+      return (
+        <div className={styles.notice}>
+          <p role="alert">{t('fc.exp.failed')}</p>
+          <Button onPress={retry}>{t('fc.exp.retry')}</Button>
         </div>
       );
     }
@@ -121,7 +137,7 @@ export function ExpensesPage() {
       <ul className={styles.rows}>
         {entries.map(entry => (
           <li key={entry.id}>
-            <button type="button" className={styles.row} onClick={() => { setEditing(entry); }}>
+            <button type="button" className={styles.row} onClick={event => { opener.current = event.currentTarget; setEditing(entry); }}>
               <span className={styles.supplier}>{entry.supplierName}</span>
               <span className={styles.day}>
                 {dayLabel(entry.date, locale)}
@@ -152,10 +168,15 @@ export function ExpensesPage() {
     return (
       <div className={styles.two}>
         <div className={styles.left}>
-          <div>
-            <p className={styles.caption}>{t('fc.exp.total')}</p>
-            <p className={styles.total}>{fcMoney(totals?.total ?? 0, money)}</p>
-            {diff === null ? null : <p className={styles.diff}>{diff}</p>}
+          {/* Nothing is drawn as 0 while the month is on its way. The arrows keep the focus, so the new total is read out from here. */}
+          <div aria-live="polite">
+            {totals === null ? null : (
+              <>
+                <p className={styles.caption}>{t('fc.exp.total')}</p>
+                <p className={styles.total}>{fcMoney(totals.total, money)}</p>
+                {diff === null ? null : <p className={styles.diff}>{diff}</p>}
+              </>
+            )}
           </div>
           {totals === null ? <p className={styles.loading} aria-busy="true">{t('session.loading')}</p> : null}
           {totals !== null && categories.length === 0 ? <p className={styles.empty}>{t('fc.exp.monthEmpty')}</p> : null}
@@ -205,7 +226,7 @@ export function ExpensesPage() {
             >
               <ChevronLeft aria-hidden="true" />
             </Button>
-            <h3 className={styles.month}>{monthLabel(month, locale)}</h3>
+            <h3 className={styles.month} aria-live="polite">{monthLabel(month, locale)}</h3>
             <Button
               ref={nextArrow}
               variant="bare"
@@ -230,9 +251,10 @@ export function ExpensesPage() {
           current={categoryOf(editing, view.choices)}
           onCancel={close}
           onSave={category => {
-            const was = categoryOf(editing, view.choices);
             close();
-            if (category === was) return;
+            // Already the venue's choice for this supplier: nothing to write. (A category that was only guessed is written when saved:
+            // another invoice of the supplier may have been guessed differently, and this one answer is for all of them.)
+            if (view.choices[editing.supplierKey] === category) return;
             // Shown at once, put back if the save is refused (useExpenses.choose).
             setPicked(category);
             void choose(editing.supplierKey, category).then(saved => { if (!saved) say(t('fc.exp.notSaved')); });

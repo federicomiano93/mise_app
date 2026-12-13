@@ -21,6 +21,7 @@ export interface ExpensesNote {
 export async function writeExpenses(source: Pick<InvoiceImportSource, 'saveExpenses'>, built: ImportResult): Promise<ExpensesNote | null> {
   const entries = built.expenses ?? [];
   const unread = built.expensesUnread ?? 0;
+  if (built.expensesFailed) return { saved: 0, unread, failed: true };
   if (entries.length === 0) return unread > 0 ? { saved: 0, unread, failed: false } : null;
   try {
     await source.saveExpenses(entries);
