@@ -105,6 +105,16 @@ describe('supplierMessageName (Mise 2 only)', () => {
     expect(ported.supplierMessageName({ name: 'Mozzarella julienne' })).toBe('Mozzarella julienne');
   });
 
+  test('the lot and the expiry of one delivery are not sent; a name with neither is untouched', () => {
+    const sent = (invoiceName: string) => ported.supplierMessageName({ name: 'Salsa', invoiceName });
+    expect(sent('SALSA ESEMPIO LOTTO A123 SCAD. 01/27')).toBe('SALSA ESEMPIO');
+    expect(sent('SALSA ESEMPIO KG 5 - LOTTO: A123')).toBe('SALSA ESEMPIO KG 5');
+    expect(sent('LOTTO A123 SALSA ESEMPIO')).toBe('SALSA ESEMPIO');
+    expect(sent('CREMA  ESEMPIO, KG.2,5 -')).toBe('CREMA  ESEMPIO, KG.2,5 -');
+    expect(sent('FORMAGGIO L.S. ESEMPIO')).toBe('FORMAGGIO L.S. ESEMPIO');
+    expect(sent('LOTTO A123')).toBe('LOTTO A123');
+  });
+
   test('the list name never reaches the supplier', () => {
     expect(ported.supplierMessageName({ name: 'Mozzarella', shortName: 'Mozz', invoiceName: '' })).toBe('Mozzarella');
   });

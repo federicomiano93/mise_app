@@ -17,8 +17,10 @@
 //   * what is PRINTED on a label (the recipe label model) keeps `name`.
 // Same model as supplier-label.js.
 //
-// PURE, zero imports: shared by Orders, Inventory, Food cost and the Catalogue (a calculation
+// PURE, one pure import (the lot rule of the invoice reader): shared by Orders, Inventory, Food cost and the Catalogue (a calculation
 // shared by several features lives in the shared base).
+
+import { stripLot } from './invoice-zip/lot-text';
 
 // The three names an ingredient may carry. Anything at all may arrive (a document is data), so
 // every field is `unknown`; `?.` is the original's own way of reading them, kept as it was.
@@ -45,7 +47,11 @@ export function supplierMessageName(ing: unknown): string {
   // supplier's wording, so this supplier reads the name instead.
   if (typeof card?.usualSupplierId === 'string' && card.usualSupplierId !== '') return String(card.name || '');
   // Leading asterisks and spaces go: WhatsApp reads a pair of asterisks as bold, and an invoice line may well start with one.
-  const invoice = typeof card?.invoiceName === 'string' ? card.invoiceName.replace(/^[*\s]+/, '').trim() : '';
+  const stored = typeof card?.invoiceName === 'string' ? card.invoiceName.replace(/^[*\s]+/, '').trim() : '';
+  // The lot and the expiry of ONE delivery are no part of the product's name: the import leaves them out since Dec 2026, the names it
+  // saved before still carry them. A name that is nothing else is sent as it is.
+  const bare = stripLot(stored);
+  const invoice = bare === stored ? stored : bare.replace(/\s+/g, ' ').replace(/^[\s\-–,;:.]+|[\s\-–,;:]+$/g, '') || stored;
   if (invoice) return invoice;
   return String(card?.name || '');
 }
