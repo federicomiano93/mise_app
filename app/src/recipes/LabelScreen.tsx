@@ -9,7 +9,8 @@ import { useConfirm } from '../ui/useConfirm';
 import { ImageLabelBody } from './ImageLabelBody';
 import { imageLabelChoice, isImageTemplate } from './imageLabelData';
 import { LabelBody } from './LabelBody';
-import type { OverrideDraft } from './LabelOverridePanel';
+import { draftChanged } from './labelOverrideDraft';
+import type { OverrideDraft } from './labelOverrideDraft';
 import { LeaveBlocker } from './LeaveBlocker';
 import { useRecipes } from './RecipesContext';
 import styles from './LabelScreen.module.css';
@@ -35,7 +36,7 @@ export function LabelScreen({ recipe, titleRef, onBack }: Props) {
   // with it. Back asks first when the copy was changed, and so does every other way out (the router's blocker, the browser's own
   // «leave this page?»). The screen is mounted per recipe, so a change of recipe starts clean, and with it «Print anyway» (never saved).
   const [draft, setDraft] = useState<OverrideDraft | null>(null);
-  const dirty = draft !== null && draft.text !== draft.opened;
+  const dirty = draft !== null && draftChanged(draft);
   // Back has asked and been answered «leave»: the router's blocker must not ask a second time. It is put back at the next change of the
   // copy, so a move that did not happen cannot leave the guard off for good.
   const leaving = useRef(false);
