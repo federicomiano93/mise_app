@@ -39,5 +39,6 @@ export function createLazyImportSource(firestore: () => Promise<FirestoreKit>, l
     writeDecisions: async changes => (await load()).writeDecisions(changes),
     loadImportLog: async () => (await load()).loadImportLog(),
     saveImportLog: async record => (await load()).saveImportLog(record),
+    saveExpenses: async entries => (await load()).saveExpenses(entries),
   };
 }

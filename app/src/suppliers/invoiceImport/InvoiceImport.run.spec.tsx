@@ -154,8 +154,9 @@ describe('a file goes through every step', () => {
     await second.user.click(button('Done'));
     await waitFor(() => { expect(second.router.state.location.pathname).toBe('/suppliers'); });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    // «Done» adds the file to the log (the log was emptied above); no ingredient, price or decision is written.
-    expect(importing.writes.slice(written).map(write => write.kind)).toEqual(['importLog']);
+    // «Done» adds the file to the log (the log was emptied above) and its invoices to the costs register; no ingredient, price or
+    // decision is written.
+    expect(importing.writes.slice(written).map(write => write.kind)).toEqual(['importLog', 'expenses']);
     expect(importing.ingredients).toHaveLength(2);
   });
 });

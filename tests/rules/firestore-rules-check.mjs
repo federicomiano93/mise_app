@@ -5736,11 +5736,149 @@ async function priceList() {
   await seedDoc('locations/main', { name: 'The Italian Club Bakery' });
 }
 
+// ── The costs register, «Spese» (14 Dec 2026, Mise 2) ────────────────────────
+// One document per invoice (`expenses`, id = 40 hex) and ONE document of per-supplier categories
+// (`expense-settings/main`). The import writes the first with the gate of the invoice import itself
+// (managesPrices: the kitchen's owner loads invoices too) and the screen reads both with Food cost's
+// «manage» (the kitchen's owner and every employee read nothing).
+async function expensesRegister() {
+  await wipe();
+  await seedAccess();
+  const L = 'locations/main';
+  const E = `${L}/expenses`;
+  const S = `${L}/expense-settings`;
+  const stamp = { bakery: 'main' };
+  const readAs = (who, path) => () => fetch(`${FS}/${path}`, { headers: asAccount(who) });
+  const hex = (n, c = 'a') => c.repeat(n);
+  const ID = hex(40);
+  const doc = (over = {}) => ({
+    ...stamp, date: '2026-11-20', supplierKey: hex(40, 'b'), supplierName: 'MOLINO ESEMPIO SRL', net: 123.45, guess: 'ingredients', ...over,
+  });
+  const batchSet = (docs, headers) => fetch(`${FS.replace(/\/documents$/, '')}/documents:commit`, {
+    method: 'POST', headers,
+    body: JSON.stringify({ writes: docs.map(([path, data]) => ({
+      update: { name: `projects/${PROJECT}/databases/(default)/documents/${path}`, fields: toFields(data) },
+    })) }),
+  });
+
+  // Who writes a document: whoever loads invoices.
+  await expectAllowed('the owner writes an invoice', () => wholeWrite(`${E}/${ID}`, doc(), asAccount(ALICE)));
+  await expectAllowed('…a manager', () => wholeWrite(`${E}/${hex(40, 'c')}`, doc(), asAccount(MAYA)));
+  await expectAllowed('…the owner of the sales side', () => wholeWrite(`${E}/${hex(40, 'd')}`, doc(), asAccount(SALES)));
+  await expectAllowed('…the owner of the kitchen, who loads the invoices', () => wholeWrite(`${E}/${hex(40, 'e')}`, doc(), asAccount(KITCHEN)));
+  await expectAllowed('a whole second `set` of the same invoice (a file loaded twice)', () => wholeWrite(`${E}/${ID}`, doc({ net: 99 }), asAccount(MAYA)));
+  await expectDenied('an employee writes none', () => wholeWrite(`${E}/${hex(40, 'f')}`, doc(), asAccount(SAM)));
+  await expectDenied('…not even where Food cost is shown to employees (read the next lines)', async () => {
+    await seedDoc('locations/main', { name: 'The Italian Club Bakery', staffShownCards: { foodcost: true } });
+    return wholeWrite(`${E}/${hex(40, 'f')}`, doc(), asAccount(SAM));
+  });
+  await expectDenied('another venue\'s member writes none here', () => wholeWrite(`${E}/${hex(40, 'f')}`, doc(), asAccount(BOB)));
+  await expectDenied('a signed-out device writes none', () => wholeWrite(`${E}/${hex(40, 'f')}`, doc(), noAuth()));
+  await expectDenied('stamped with another venue', () => wholeWrite(`${E}/${hex(40, 'f')}`, doc({ bakery: 'trattoria-x' }), asAccount(MAYA)));
+
+  // Who reads: whoever runs the money side, and nobody else — an employee shown Food cost included.
+  await expectAllowed('the owner reads one', readAs(ALICE, `${E}/${ID}`));
+  await expectAllowed('a manager reads one', readAs(MAYA, `${E}/${ID}`));
+  await expectAllowed('the owner of the sales side reads one', readAs(SALES, `${E}/${ID}`));
+  await expectAllowed('a manager LISTS the register (what the screen reads)', () => fetch(`${FS}/${E}`, { headers: asAccount(MAYA) }));
+  await expectAllowed('…ordered and limited, as the first month is found',
+    () => fetch(`${FS}/${L}:runQuery`, {
+      method: 'POST', headers: asAccount(MAYA),
+      body: JSON.stringify({
+        structuredQuery: { from: [{ collectionId: 'expenses' }], orderBy: [{ field: { fieldPath: 'date' }, direction: 'DESCENDING' }], limit: 1 },
+      }),
+    }));
+  await expectDenied('⚠️ an employee reads none, though Food cost is shown to employees', readAs(SAM, `${E}/${ID}`));
+  await expectDenied('…and lists none', () => fetch(`${FS}/${E}`, { headers: asAccount(SAM) }));
+  await expectDenied('the owner of the kitchen writes but reads nothing', readAs(KITCHEN, `${E}/${ID}`));
+  await expectDenied('…nor lists', () => fetch(`${FS}/${E}`, { headers: asAccount(KITCHEN) }));
+  await expectDenied('another venue reads none', readAs(BOB, `${E}/${ID}`));
+  await expectDenied('a signed-out device reads none', () => fetch(`${FS}/${E}/${ID}`, { headers: noAuth() }));
+  await seedDoc('locations/main', { name: 'The Italian Club Bakery' });
+
+  // The shape of a document.
+  const bad = (label, over, id = hex(40, '1')) => expectDenied(label, () => wholeWrite(`${E}/${id}`, doc(over), asAccount(MAYA)));
+  await bad('an id that is not 40 hex', {}, 'not-a-hash');
+  await bad('…64 hex is the wrong length', {}, hex(64));
+  await bad('…upper case is refused', {}, hex(40, 'A'));
+  await bad('a date that is not YYYY-MM-DD', { date: '20/11/2026' });
+  await bad('a date that is not a string', { date: 20261120 });
+  await bad('a supplier key that is not 40 hex', { supplierKey: 'IT01234567890' });
+  await bad('a supplier key of the wrong length', { supplierKey: hex(39) });
+  await bad('an empty supplier name', { supplierName: '' });
+  await bad('a supplier name over 200', { supplierName: bigString(201) });
+  await expectAllowed('…200 is fine', () => wholeWrite(`${E}/${hex(40, '2')}`, doc({ supplierName: bigString(200) }), asAccount(MAYA)));
+  await bad('a net that is text', { net: '10' });
+  await bad('a net above ten million', { net: 10000001 });
+  await bad('a net below minus ten million', { net: -10000001 });
+  await expectAllowed('a credit note is a negative net', () => wholeWrite(`${E}/${hex(40, '3')}`, doc({ net: -250.5 }), asAccount(MAYA)));
+  await expectAllowed('…and a net of exactly ten million', () => wholeWrite(`${E}/${hex(40, '4')}`, doc({ net: 10000000 }), asAccount(MAYA)));
+  await bad('a category that does not exist', { guess: 'drinks' });
+  await bad('a category that is not text', { guess: 3 });
+  for (const guess of ['ingredients', 'packaging', 'resale', 'energy', 'maintenance', 'services', 'other']) {
+    await expectAllowed(`the category «${guess}» is allowed`, () => wholeWrite(`${E}/${hex(40, '5')}`, doc({ guess }), asAccount(MAYA)));
+  }
+  await bad('an extra key: a VAT number', { vatNumber: 'IT01234567890' });
+  await bad('an extra key: the invoice number', { number: 'FT-1' });
+  await bad('an extra key: who imported it', { importedBy: 'maya@example.com' });
+  for (const key of ['bakery', 'date', 'supplierKey', 'supplierName', 'net', 'guess']) {
+    await expectDenied(`a document without ${key}`, () => wholeWrite(`${E}/${hex(40, '6')}`, (({ [key]: _gone, ...rest }) => rest)(doc()), asAccount(MAYA)));
+  }
+
+  // A batch of 20, as the import writes them (each document costs its own 2 reads of the rules, within the budget).
+  const twenty = Array.from({ length: 20 }, (_, i) => [`${E}/${String(i).padStart(2, '0').repeat(20)}`, doc({ date: `2026-10-${String(i + 1).padStart(2, '0')}`, net: i + 1 })]);
+  await expectAllowed('a batch of 20 invoices, as the import writes them', () => batchSet(twenty, asAccount(KITCHEN)));
+  await expectAllowed('…the same batch again (a file loaded twice)', () => batchSet(twenty, asAccount(MAYA)));
+  await expectDenied('a batch of 20 with ONE bad document writes none', () => batchSet(
+    twenty.map(([path, data], i) => [path.replace(/.$/, 'f'), i === 13 ? { ...data, net: 'x' } : data]), asAccount(MAYA)));
+  check('…and the good ones of that batch were not written either',
+    (await readDoc(`${E}/${'00'.repeat(20).replace(/.$/, 'f')}`)) === null);
+
+  // Tidying by hand.
+  await expectAllowed('a manager deletes one', () => deleteWrite(`${E}/${ID}`, asAccount(MAYA)));
+  await expectDenied('an employee cannot delete one', () => deleteWrite(`${E}/${hex(40, 'c')}`, asAccount(SAM)));
+  await expectDenied('the owner of the kitchen cannot delete one', () => deleteWrite(`${E}/${hex(40, 'c')}`, asAccount(KITCHEN)));
+  await expectDenied('another venue cannot delete one', () => deleteWrite(`${E}/${hex(40, 'c')}`, asAccount(BOB)));
+
+  // ── expense-settings/main: the venue's category for each supplier ──
+  const settings = (categories, over = {}) => ({ ...stamp, categories, updatedAt: '2026-12-14T10:00:00.000Z', ...over });
+  const MAIN = `${S}/main`;
+  // What the app does: setDoc(..., { merge: true }) with a nested map, which the SDK sends as one mask path per leaf.
+  const leaf = (who, key, value) => pathWrite(MAIN, settings({ [key]: value }), [`categories.${key}`, 'bakery', 'updatedAt'], asAccount(who));
+  await expectAllowed('a manager sets a supplier\'s category', () => leaf(MAYA, hex(40, 'b'), 'energy'));
+  await expectAllowed('…the owner adds another (a merge keeps the first)', () => leaf(ALICE, hex(40, 'c'), 'other'));
+  check('…both are there', JSON.stringify((await readDoc(MAIN))?.fields?.categories ?? '').includes(hex(40, 'b'))
+    && JSON.stringify((await readDoc(MAIN))?.fields?.categories ?? '').includes(hex(40, 'c')));
+  await expectAllowed('the owner of the sales side too', () => leaf(SALES, hex(40, 'd'), 'services'));
+  await expectAllowed('a manager reads it', readAs(MAYA, MAIN));
+  await expectAllowed('the owner of the sales side reads it', readAs(SALES, MAIN));
+  await expectDenied('an employee reads it not', readAs(SAM, MAIN));
+  await expectDenied('the owner of the kitchen reads it not', readAs(KITCHEN, MAIN));
+  await expectDenied('another venue reads it not', readAs(BOB, MAIN));
+  await expectDenied('an employee writes it not', () => mergeWrite(MAIN, settings({ [hex(40, 'e')]: 'other' }), asAccount(SAM)));
+  await expectDenied('the owner of the kitchen writes it not', () => mergeWrite(MAIN, settings({ [hex(40, 'e')]: 'other' }), asAccount(KITCHEN)));
+  await expectDenied('another venue writes it not', () => mergeWrite(MAIN, settings({ [hex(40, 'e')]: 'other' }), asAccount(BOB)));
+  await expectDenied('a document of another name', () => mergeWrite(`${S}/other`, settings({}), asAccount(MAYA)));
+  await expectDenied('another name cannot be read', readAs(MAYA, `${S}/other`));
+  await expectDenied('⚠️ a category value that does not exist', () => leaf(MAYA, hex(40, 'e'), 'drinks'));
+  await expectDenied('⚠️ …even with good ones beside it (the whole map is judged)', () => mergeWrite(MAIN, settings({ [hex(40, 'e')]: 'other', [hex(40, 'f')]: 'bogus' }), asAccount(MAYA)));
+  await expectAllowed('…the good ones alone go through', () => mergeWrite(MAIN, settings({ [hex(40, 'e')]: 'other', [hex(40, 'f')]: 'services' }), asAccount(MAYA)));
+  await expectDenied('a category value that is not text', () => mergeWrite(MAIN, settings({ [hex(40, 'e')]: 4 }), asAccount(MAYA)));
+  await expectDenied('categories that are not a map', () => mergeWrite(MAIN, settings('energy'), asAccount(MAYA)));
+  await expectDenied('an extra key', () => mergeWrite(MAIN, settings({}, { note: 'x' }), asAccount(MAYA)));
+  await expectDenied('stamped with another venue', () => mergeWrite(MAIN, settings({}, { bakery: 'trattoria-x' }), asAccount(MAYA)));
+  await expectDenied('an updatedAt that is not text', () => mergeWrite(MAIN, settings({}, { updatedAt: 5 }), asAccount(MAYA)));
+  await expectDenied('an updatedAt over 40', () => mergeWrite(MAIN, settings({}, { updatedAt: bigString(41) }), asAccount(MAYA)));
+  await expectDenied('the document is never deleted', () => deleteWrite(MAIN, asAccount(ALICE)));
+  await expectAllowed('1000 suppliers fit', () => wholeWrite(`${S}/main`, settings(Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [String(i).padStart(40, '0'), 'other']))), asAccount(MAYA)));
+  await expectDenied('…1001 do not', () => wholeWrite(`${S}/main`, settings(Object.fromEntries(Array.from({ length: 1001 }, (_, i) => [String(i).padStart(40, '0'), 'other']))), asAccount(MAYA)));
+}
+
 for (const scenario of [suppliers, ingredients, ingredientPrices, drafts, history, neighbours,
                         locationTree, isolation, configAndLogs, pastries, pastryLogs,
                         products, stocktake, staffCards, clientOrders, orderRequests, awayDays,
                         pushNotifications, feedbackNotes, labelOverrides, todos, bookings, bookingSettings, priceList, deviceCount, errorReports, usageStats,
-                        roles, partialOwners, onboardingCollections]) {
+                        roles, partialOwners, expensesRegister, onboardingCollections]) {
   await scenario();
 }
 

@@ -242,6 +242,20 @@ export interface InvoiceDocument {
   sdiId: string;
   receptionDate: string;
   lines: InvoiceLine[];
+  // MISE 2 ONLY (`LoadOptions.withNet`, the costs register): the invoice's amount before VAT. Absent without the option.
+  net?: number;
+}
+
+// The amount of an invoice before VAT, in euros: the sum of every DatiRiepilogo/ImponibileImporto (it includes what the lines do
+// not carry, such as a professional fund's charge on a parcel), and the sum of the line totals when the invoice has no summary.
+// Withholding changes what is PAID, not what the invoice COSTS, so it is not looked at. Summed in cents, rounded once.
+function netOf(body: TreeNode, lines: readonly InvoiceLine[]): number {
+  const summary = findAll(body, 'DatiBeniServizi/DatiRiepilogo')
+    .map((el) => number(text(el, 'ImponibileImporto')))
+    .filter((value): value is number => value !== null);
+  const parts = summary.length > 0 ? summary : lines.map((line) => line.total).filter((value): value is number => value !== null);
+  const cents = parts.reduce((sum, value) => sum + Math.round(value * 100), 0);
+  return Number.isFinite(cents) ? cents / 100 : 0;
 }
 
 // One FatturaElettronica tree -> one document per body.
@@ -249,7 +263,7 @@ export interface InvoiceDocument {
 // there is none, plus «-2», «-3» for further invoices in one file. It is never written to the import file:
 // a document with no SDI id is excluded, and the price points carry `sdiId`.
 export function parseInvoice(root: TreeNode, base: unknown, sdiId: string, reception: unknown,
-  noVatKeyOf: NoVatKeyOf): InvoiceDocument[] {
+  noVatKeyOf: NoVatKeyOf, withNet = false): InvoiceDocument[] {
   const { key, name, vat, taxCode } = supplierOf(root, noVatKeyOf);
   const shown = redact(base, taxCode);
   const buyerVat = buyerVatOf(root);
@@ -257,6 +271,7 @@ export function parseInvoice(root: TreeNode, base: unknown, sdiId: string, recep
     const general = find(body, 'DatiGenerali/DatiGeneraliDocumento');
     let docId = sdiId || shown;
     if (i) docId = `${docId}-${i + 1}`;
+    const lines = linesOf(body, i * LINE_BLOCK);
     return {
       file: shown, // shown to the owner; a sole trader's tax code is blanked out of it
       docId,
@@ -270,7 +285,8 @@ export function parseInvoice(root: TreeNode, base: unknown, sdiId: string, recep
       total: number(text(general, 'ImportoTotaleDocumento')),
       sdiId,
       receptionDate: isoDate(reception),
-      lines: linesOf(body, i * LINE_BLOCK),
+      lines,
+      ...(withNet ? { net: netOf(body, lines) } : {}),
     };
   });
 }
@@ -357,6 +373,8 @@ export interface LoadOptions {
   parseXml?: ParseXml;
   noVatKey?: NoVatKeyOf;
   salt?: string;
+  // Mise 2 only: every document also carries its `net` (the costs register).
+  withNet?: boolean;
 }
 
 export interface LoadResult {
@@ -366,6 +384,11 @@ export interface LoadResult {
   duplicates: number;
   otherXml: number;
   salesSkipped: number;
+  // MISE 2 ONLY (`withNet`, the costs register). `costOnly`: invoices dropped as duplicates that are not — with no SDI id the check
+  // goes by the file name, whose tax code is blanked, so two suppliers' files can look the same. The import never takes an invoice
+  // without an SDI id, so for it nothing changes; for the register each is a cost. `simplified`: simplified invoices, not read.
+  costOnly?: InvoiceDocument[];
+  simplified?: number;
 }
 
 // `read` is what readInvoiceArchives() returns: { containers: [{ entries: { name: bytes } }], p7mCount, skipped }.
@@ -390,6 +413,10 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
   };
 
   const seen = new Set<string>();
+  const withNet = options.withNet === true;
+  const seenCosts = new Set<string>();
+  let costOnly: InvoiceDocument[] = [];
+  let simplified = 0;
   for (const { entries } of read.containers) {
     const { sdi: sdiIds, reception: receptions } = readMetadata(entries, parseXml);
     for (const name of Object.keys(entries).sort()) {
@@ -410,6 +437,7 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
       }
       if (root.name !== 'FatturaElettronica') {
         result.otherXml += 1;
+        if (root.name === 'FatturaElettronicaSemplificata') simplified += 1;
         continue;
       }
       if (findAll(root, 'FatturaElettronicaBody').length > MAX_BODIES) {
@@ -418,13 +446,17 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
         });
         continue;
       }
-      for (const doc of parseInvoice(root, base, sdiIds.get(base) || '', receptions.get(base) || '', noVatKeyOf)) {
+      for (const doc of parseInvoice(root, base, sdiIds.get(base) || '', receptions.get(base) || '', noVatKeyOf, withNet)) {
+        const costKey = JSON.stringify([doc.docId, doc.supplierKey, doc.docType, doc.date, doc.number]);
         // The same invoice is in several archives; the SDI id is what tells.
         if (seen.has(doc.docId)) {
           result.duplicates += 1;
+          if (withNet && !doc.sdiId && !seenCosts.has(costKey)) costOnly.push(doc);
+          seenCosts.add(costKey);
           continue;
         }
         seen.add(doc.docId);
+        seenCosts.add(costKey);
         result.documents.push(doc);
       }
     }
@@ -434,6 +466,11 @@ export function loadInvoices(read: InvoiceRead, options: LoadOptions = {}): Load
     const kept = result.documents.filter((doc) => doc.vatNumber !== owner);
     result.salesSkipped = result.documents.length - kept.length;
     result.documents = kept;
+    costOnly = costOnly.filter((doc) => doc.vatNumber !== owner);
+  }
+  if (withNet) {
+    result.costOnly = costOnly;
+    result.simplified = simplified;
   }
   return result;
 }

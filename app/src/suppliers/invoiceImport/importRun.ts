@@ -81,8 +81,9 @@ export async function readInvoiceFiles(
   const inputs: { name: string; bytes: Uint8Array }[] = [];
   for (const file of files) inputs.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
   // `everyKind` (Mise 2, 14 Nov 2026): every product the reader can price is proposed, each with its item kind (build-import.ts).
+  // `expenses`: the costs register's entries ride in the result, made from every invoice read (expensesWrite.ts writes them).
   return buildImportFromInvoices(inputs, {
-    parseXml, now: new Date(), salt: venueId, everyKind: true, ...(alreadyImported ? { alreadyImported } : {}),
+    parseXml, now: new Date(), salt: venueId, everyKind: true, expenses: true, ...(alreadyImported ? { alreadyImported } : {}),
   });
 }
 

@@ -19,6 +19,8 @@ const PRODUCT_PREFIX = 'product:';
 export const productOpener = (id: string): string => `${PRODUCT_PREFIX}${id}`;
 // The «Overview» and its rows: apart from the list's own rows, which stay mounted (hidden) behind it.
 export const PRICES_OPENER = 'prices';
+// The costs register's button, beside «Overview».
+export const EXPENSES_OPENER = 'expenses';
 export const priceOpener = (id: string): string => `price:${id}`;
 
 export interface HandBack {

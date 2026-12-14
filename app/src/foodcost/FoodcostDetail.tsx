@@ -1,5 +1,6 @@
 import { useT } from '../i18n/useT';
 import { useFoodcost } from './FoodcostContext';
+import { ExpensesPage } from './ExpensesPage';
 import { FoodcostPrices } from './FoodcostPrices';
 import { FoodcostSettings } from './FoodcostSettings';
 import { MarginHistory } from './MarginHistory';
@@ -16,6 +17,8 @@ export function FoodcostDetail({ view, onOpenProduct }: { view: ShownView; onOpe
   switch (view.kind) {
     case 'prices':
       return <FoodcostPrices onOpenProduct={onOpenProduct} />;
+    case 'expenses':
+      return <ExpensesPage />;
     case 'list':
       return <Prompt />;
     case 'product':

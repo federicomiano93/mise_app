@@ -2,10 +2,16 @@ import type { Ref } from 'react';
 import type { RunTotals } from '@mise/shared/invoice-import-plan';
 import type { MessageKey } from '../../i18n/en';
 import { useT } from '../../i18n/useT';
+import { ExpensesLines } from './ExpensesLines';
+import type { ExpensesNote } from './expensesWrite';
 import styles from './InvoiceImportScreen.module.css';
 
 // `saved`: the record is in the log; `failed`: writing it failed; `recorded`: its invoices; `newCount`: the new invoices the file held.
-export type SummaryLog = { readonly saved: boolean; readonly failed: boolean; readonly recorded: number; readonly newCount: number };
+export type SummaryLog = {
+  readonly saved: boolean; readonly failed: boolean; readonly recorded: number; readonly newCount: number;
+  // What the costs register took from the file (expensesWrite.ts); absent or null = nothing to say.
+  readonly expenses?: ExpensesNote | null;
+};
 
 type Props = {
   headingRef: Ref<HTMLHeadingElement>;
@@ -71,6 +77,7 @@ export function SummaryStep({ headingRef, summary, decisionsWritten, decisionsFa
       {log.saved && log.recorded < log.newCount ? <p className={styles.note}>{t('sup.imp.log.partial', { n: log.newCount - log.recorded })}</p> : null}
       {log.saved && log.recorded >= log.newCount ? <p className={styles.note}>{t('sup.imp.log.saved')}</p> : null}
       {!log.saved && !log.failed && log.newCount > 0 ? <p className={styles.note}>{t('sup.imp.log.noneDone')}</p> : null}
+      <ExpensesLines note={log.expenses} />
       {/* ⚠️ «LOAD THE SAME FILE AGAIN» ONLY WHEN A SECOND LOAD CAN HELP: a write that failed, a timeout, a catalogue that changed.
           An entry that is invalid in the file stays invalid however often it is loaded. */}
       {summary.retryable > 0 || summary.stopped ? <p className={styles.note}>{t('sup.imp.summary.again')}</p> : null}

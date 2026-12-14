@@ -568,6 +568,6 @@ export const deleteOldBookings = onSchedule(
 );
 
 // The nightly clean-up of records kept no longer (UK/EU GDPR, his decision of 18 Nov 2026).
-// ⚠️ It ships deleting NOTHING: every kind is off in functions/retention-model.js ENABLED, and the
-// function only logs what it would delete until he switches kinds on.
+// ⚠️ It deletes ONE kind, the costs register (`expenses`, older than 24 months). Every other kind is off
+// in functions/retention-model.js ENABLED: for those it only logs what it would delete until he switches them on.
 export { retention } from './retention.js';

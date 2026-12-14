@@ -320,6 +320,31 @@ test('the bookings price list costs at most 4 reads: usesBookings() 2 and cardAc
   assert.doesNotMatch(write, /\bcanManage\(|\bmember\(/);
 });
 
+test('the costs register costs 2 reads on every rule: cardAccess() or managesPrices(), asked once, nothing read by itself (Spese)', () => {
+  for (const MATCH of ['match /expenses/{id}', 'match /expense-settings/{sid}']) {
+    const at = CODE.indexOf(MATCH);
+    assert.ok(at > 0, `firestore.rules has no ${MATCH} — this test is checking nothing`);
+    const open = CODE.indexOf('{', at + MATCH.length);
+    let depth = 0;
+    let end = -1;
+    for (let i = open; i < CODE.length; i++) {
+      if (CODE[i] === '{') depth++;
+      else if (CODE[i] === '}' && --depth === 0) { end = i; break; }
+    }
+    const block = CODE.slice(open + 1, end);
+    assert.deepEqual(accessesIn(block), [], `${MATCH} must read through the helpers, never by itself`);
+    assert.doesNotMatch(block, /\bcanManage\(|\bcanUse\(|\bmember\(/, `${MATCH} must not add a second helper to the budget`);
+    const rules = block.split(/\n\s*allow /).slice(1);
+    assert.ok(rules.length >= 2, `${MATCH} has no allow rules`);
+    for (const rule of rules.filter(r => !/^delete: if false/.test(r))) {
+      const asks = (rule.match(/\bcardAccess\(/g) || []).length + (rule.match(/\bmanagesPrices\(/g) || []).length;
+      assert.equal(asks, 1, `${MATCH}: every allow rule asks exactly one access helper`);
+    }
+  }
+  assert.equal(costOf('cardAccess'), 2);
+  assert.equal((bodyOf('managesPrices').match(/\bcardAccess\(/g) || []).length, 1, 'managesPrices() is one cardAccess() call: 2 reads');
+});
+
 test('the recipes create/update rule asks canManage exactly ONCE, so its worst case is canUse 2 + canManage 3 = 5 of 10 (allergen book)', () => {
   // ⚠️ `archived` and `inBook` are both «for whoever runs the place», asked only when the flag
   // MOVES. They share ONE combined clause on purpose: two separate `|| canManage(...)` clauses

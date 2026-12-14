@@ -105,6 +105,23 @@ both halves.
   invoice whose id is here (`alreadyImported` of build-import), so a re-loaded file offers only its new invoices; an
   invoice is recorded only when every ingredient row holding a price of it was seen through
   (`app/src/suppliers/invoiceImport/importLog.ts`). The current app neither reads nor writes it.
+- `expenses/{id}` (Mise 2, 14 Dec 2026, rules not yet deployed) — the costs register «Spese», ONE DOCUMENT PER INVOICE:
+  `{ bakery, date (YYYY-MM-DD, the invoice's own day), supplierKey (40 hex: a venue-salted hash of the reader's supplier key),
+  supplierName (1–200), net (number, −10 000 000…10 000 000, before VAT; a credit note TD04 is stored negative), guess
+  ('ingredients'|'packaging'|'resale'|'energy'|'maintenance'|'services'|'other') }` and NOTHING else (a closed whitelist,
+  every key required): never a VAT number, tax code, address, invoice number, line text, file name or who imported it (P13).
+  The id is the first 40 hex of a SHA-256 of `venueId|supplierKey|docType|date|number` (`shared/src/expenses-build.ts`), never the SDI
+  id, so a file loaded twice rewrites the same documents (whole `set`s) and an invoice with no SDI id still counts. Written by the
+  invoice import (batches of 20) under `managesPrices(lid)` (so the kitchen's owner, who loads the invoices, fills it); READ and
+  deleted only with `cardAccess(lid,'foodcost','foodcost') == 'manage'` (owner, manager, owner-sales; an employee never, even where
+  Food cost is shown to employees, and the kitchen's owner does not read it). 2 reads per rule. `guess` is only the first guess.
+  **Retention:** the nightly `retention` function deletes a document whose `date` is older than 24 months (kind `expenses`, field
+  `date`, type `day`) and ships ON; a document dated exactly 24 months ago stays, a missing or malformed date is never deleted.
+- `expense-settings/main` (Mise 2, 14 Dec 2026, rules not yet deployed) — `{ bakery, categories, updatedAt }`: `categories` is a FLAT
+  map `{ <supplierKey>: category }` (≤ 1000 suppliers, every VALUE one of the seven categories, judged with
+  `.values().hasOnly([...])`), the venue's own choice per supplier. It is applied when READING (`categories[supplierKey] ?? guess`), so
+  one merged write moves the supplier's past and future invoices and the import never reads it. Read and write
+  `cardAccess(lid,'foodcost','foodcost') == 'manage'`; never deleted.
 - `drafts/current` — the order in progress; `days` is the memory that makes the day model work.
   `skipped` (6 Nov 2026, optional map ≤ 200) — `{ supplierId: 'YYYY-MM-DD' }`, a supplier due today
   closed as «non ordinato» from the order summary (nothing needed); it counts only on that day

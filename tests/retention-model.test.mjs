@@ -17,10 +17,18 @@ const NOW = Date.UTC(2026, 10, 18, 12, 0, 0);
 
 // ── The switch and the frame ────────────────────────────────────────────────
 
-test('every kind ships OFF', () => {
+test('every kind ships OFF, except the costs register', () => {
   // ⚠️ The go-live PR that switches a kind on changes this expectation too, on purpose: a kind
-  // switched on by accident must turn the suite red.
-  assert.deepEqual(Object.values(ENABLED), KINDS.map(() => false));
+  // switched on by accident must turn the suite red. `expenses` ships ON (the owner's decision with
+  // the costs-register plan: reloading old zips adds invoices that expire within weeks); no other
+  // kind may have changed state with it.
+  assert.deepEqual(
+    Object.fromEntries(KINDS.map(k => [k.kind, ENABLED[k.kind]])),
+    {
+      clientOrders: false, orderRequests: false, pushTimers: false, printJobs: false, fcmTokens: false,
+      devices: false, errors: false, usage: false, expenses: true,
+    },
+  );
 });
 
 test('ENABLED names exactly the kinds, each a boolean', () => {
@@ -29,7 +37,7 @@ test('ENABLED names exactly the kinds, each a boolean', () => {
   assert.ok(Object.isFrozen(ENABLED));
 });
 
-test('the eight kinds, their collections, fields and periods are the owner\'s decision', () => {
+test('the nine kinds, their collections, fields and periods are the owner\'s decision', () => {
   assert.deepEqual(KINDS.map(k => [k.kind, k.collection, k.field, k.type, k.keepMonths ?? k.keepDays]), [
     ['clientOrders', 'client-orders', 'date', 'day', 24],
     ['orderRequests', 'order-requests', 'date', 'day', 13],
@@ -39,6 +47,7 @@ test('the eight kinds, their collections, fields and periods are the owner\'s de
     ['devices', 'devices', 'lastSeen', 'timestamp', 90],
     ['errors', 'errors', 'createdAt', 'timestamp', 30],
     ['usage', 'usage', 'updatedAt', 'timestamp', 400],
+    ['expenses', 'expenses', 'date', 'day', 24],
   ]);
   assert.ok(Object.isFrozen(KINDS) && KINDS.every(Object.isFrozen));
 });
@@ -135,6 +144,30 @@ test('clientOrders: deleted after 2 calendar years on the London calendar', () =
   assert.equal(decide(spec, { date: '2024-11-18' }, NOW), 'keep');
   assert.equal(decide(spec, { date: '2024-11-19' }, NOW), 'keep');
   assert.equal(decide(spec, { date: '2026-11-18' }, NOW), 'keep');
+});
+
+test('expenses: a day dated exactly 24 months ago is KEPT, the day before goes (the costs register)', () => {
+  const spec = kind('expenses');
+  assert.equal(cutoffFor(spec, NOW), '2024-11-18');
+  assert.equal(decide(spec, { date: '2024-11-17' }, NOW), 'delete');
+  assert.equal(decide(spec, { date: '2024-11-18' }, NOW), 'keep');
+  assert.equal(decide(spec, { date: '2024-11-19' }, NOW), 'keep');
+  assert.equal(decide(spec, { date: '2026-11-18' }, NOW), 'keep');
+  // The edge of a leap year: 29 Feb two years back is 28 Feb, never rolled forward into March.
+  const leap = Date.UTC(2028, 1, 29, 12, 0, 0);
+  assert.equal(cutoffFor(spec, leap), '2026-02-28');
+  assert.equal(decide(spec, { date: '2026-02-28' }, leap), 'keep');
+  assert.equal(decide(spec, { date: '2026-02-27' }, leap), 'delete');
+});
+
+test('expenses: a missing or malformed date is never deleted, whatever else the document holds', () => {
+  const spec = kind('expenses');
+  const rest = { bakery: 'x', supplierKey: 'k', supplierName: 'S', net: 5, guess: 'other' };
+  for (const date of [undefined, null, '', '2024-02-30', '2024-13-01', '17/11/2023', '2024-11-1', 20231117, '2019-12-31', 'old']) {
+    assert.equal(decide(spec, { ...rest, date }, NOW), 'skip', String(date));
+  }
+  const { date: _none, ...noDate } = { ...rest, date: '2020-01-01' };
+  assert.equal(decide(spec, noDate, NOW), 'skip');
 });
 
 test('orderRequests: deleted after 13 calendar months', () => {

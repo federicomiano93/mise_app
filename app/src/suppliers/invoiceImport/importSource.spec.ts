@@ -277,6 +277,66 @@ describe('the import log (Mise 2 only)', () => {
   });
 });
 
+// An invented entry of the costs register: the id is 40 hex, the extra `id` is the document's name and never a field.
+const hex40 = (n: number): string => n.toString(16).padStart(40, '0');
+function entry(seed: string | number, over: Record<string, unknown> = {}) {
+  const n = typeof seed === 'number' ? seed : seed.charCodeAt(0);
+  return {
+    id: hex40(n), bakery: 'elsewhere', date: '2026-11-20', supplierKey: hex40(900 + n), supplierName: 'MOLINO ESEMPIO SRL', net: 12.5,
+    guess: 'ingredients' as const, ...over,
+  };
+}
+
+describe('the costs register (Spese)', () => {
+  test('⚠️ every invoice is a WHOLE set at expenses/{id}, with exactly the six keys the rules list, stamped for THIS venue', async () => {
+    const { source, batches } = make();
+    const written = await source.saveExpenses([entry(1, { vatNumber: 'IT01234567890', number: 'FT-1' } as never)]);
+    expect(written).toBe(1);
+    const [op] = batches[0]!.ops;
+    expect(op!.ref.path).toBe(at(`expenses/${hex40(1)}`));
+    expect(Object.keys(op!.data!).sort()).toEqual(['bakery', 'date', 'guess', 'net', 'supplierKey', 'supplierName']);
+    expect(op!.data!.bakery).toBe(VENUE);
+    expect(op!.options).toBeUndefined();
+  });
+
+  test('batches of 20: 45 invoices are three batches, each committed before the next', async () => {
+    const { source, batches } = make();
+    expect(await source.saveExpenses(Array.from({ length: 45 }, (_, i) => entry(i + 1)))).toBe(45);
+    expect(batches.map(b => b.ops.length)).toEqual([20, 20, 5]);
+    expect(batches.every(b => b.committed)).toBe(true);
+  });
+
+  test('nothing to write is no batch', async () => {
+    const { source, fs } = make();
+    expect(await source.saveExpenses([])).toBe(0);
+    expect(fs.writeBatch).not.toHaveBeenCalled();
+  });
+
+  test('an id that could name another path never reaches Firestore', async () => {
+    const { source, fs } = make();
+    await expect(source.saveExpenses([entry(1, { id: '../invoice-imports/x' })])).rejects.toThrow('Not a document id');
+    expect(fs.writeBatch).toHaveBeenCalledTimes(1);
+  });
+
+  test('offline halfway: the first batch is written, the second is refused with «offline»', async () => {
+    let calls = 0;
+    const { source, batches } = make({ isOffline: () => ++calls > 2 });
+    await expect(source.saveExpenses(Array.from({ length: 25 }, (_, i) => entry(i + 1)))).rejects.toMatchObject({ code: 'offline' });
+    expect(batches).toHaveLength(1);
+    expect(batches[0]!.committed).toBe(true);
+  });
+
+  test('a commit that never answers is «timeout» after 30 s', async () => {
+    vi.useFakeTimers();
+    const { source, holdCommits } = make();
+    holdCommits(new Promise<void>(() => {}));
+    const run = source.saveExpenses([entry(1)]);
+    const settled = expect(run).rejects.toMatchObject({ code: 'timeout' });
+    await vi.advanceTimersByTimeAsync(IMPORT_COMMIT_TIMEOUT_MS);
+    await settled;
+  });
+});
+
 describe('⚠️ the import needs the network (parity I8, I9)', () => {
   test('offline, every call is refused with code «offline» before Firestore is touched', async () => {
     const { source, goOffline, fs } = make();
@@ -287,6 +347,7 @@ describe('⚠️ the import needs the network (parity I8, I9)', () => {
       source.runImportBatches([[{ type: 'patch-ingredient', ingredientId: 'i1', data: {} }]]), source.loadDecisions(),
       source.writeDecisions({ set: [], remove: ['a'.repeat(64)] }), source.loadImportLog(),
       source.saveImportLog({ fileName: 'x.zip', importedAt: '2026-10-25T10:00:00.000Z', firstDate: '2026-09-01', lastDate: '2026-09-01', months: ['2026-09'], invoiceIds: ['1'] }),
+      source.saveExpenses([entry('a')]),
     ];
     for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'offline' });
     expect(fs.setDoc).not.toHaveBeenCalled();

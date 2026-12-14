@@ -20,6 +20,8 @@
 // ⚠️ FIRESTORE COMES FROM THE SESSION'S BACKEND (`firestore()`), never from getFirestore() (src/firestore-access.spec.ts).
 // ⚠️ NO ROLE IS READ HERE: the section gate and firestore.rules decide (P2).
 
+import { storedFields } from '@mise/shared/expenses-model';
+import type { ExpenseEntry } from '@mise/shared/expenses-model';
 import { planBatchWrites, pointsOfDocs } from '@mise/shared/invoice-import-plan';
 import type { DocWrite } from '@mise/shared/invoice-import-plan';
 import { planDecisionBatches } from '@mise/shared/invoice-zip/selection';
@@ -38,6 +40,11 @@ const PRICES = 'prices';
 const PRICE_CHANGES = 'price-changes';
 const DECISIONS = 'invoice-decisions';
 const IMPORT_LOG = 'invoice-imports';
+const EXPENSES = 'expenses';
+
+// The costs register is written 20 invoices at a time (the same size as the remembered decisions): a batch is all-or-nothing, and
+// each document costs the rules their own two reads.
+export const EXPENSE_BATCH = 20;
 
 // The only folders a planned write may name (the first segment of a DocWrite path). Anything else is a bug, and is refused
 // before it reaches Firestore.
@@ -101,6 +108,9 @@ export interface InvoiceImportSource {
   loadImportLog(): Promise<StoredDoc[]>;
   // One run's record, written ONCE under a new id (the rules refuse an edit) → its id.
   saveImportLog(record: ImportRecordData): Promise<string>;
+  // The costs register (Mise 2, «Spese»): one WHOLE `set` per invoice, in batches of 20, so a file loaded twice rewrites the same
+  // documents. Resolves with how many were written; THROWS at the first batch that fails (the ones before it stay written).
+  saveExpenses(entries: readonly ExpenseEntry[]): Promise<number>;
 }
 
 // ⚠️ An id that could name a different path never reaches Firestore.
@@ -283,5 +293,24 @@ export function createFirestoreImportSource(
       });
       return id;
     }),
+
+    // ⚠️ ONLY THE SIX KEYS THE RULES LIST (storedFields), stamped with this venue; never a spread of anything else. Every batch is
+    // refused offline before it starts and bounded by the timeout, like every other write of this import.
+    async saveExpenses(entries) {
+      refuseOffline();
+      const kit = await withTimeout(firestore());
+      let count = 0;
+      for (let from = 0; from < entries.length; from += EXPENSE_BATCH) {
+        const group = entries.slice(from, from + EXPENSE_BATCH);
+        refuseOffline();
+        const batch = kit.fs.writeBatch(kit.db);
+        group.forEach(entry => {
+          batch.set(kit.fs.doc(kit.db, pathOf(EXPENSES), checkId(entry.id)), { ...storedFields(entry), bakery: locationId });
+        });
+        await withTimeout(batch.commit());
+        count += group.length;
+      }
+      return count;
+    },
   };
 }
