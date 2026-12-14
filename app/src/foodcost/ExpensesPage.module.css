@@ -157,8 +157,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.cat:hover {
-  background: var(--bg);
+@media (hover: hover) {
+  .cat:hover {
+    background: var(--bg);
+  }
 }
 
 .cat[aria-pressed="true"],
@@ -219,8 +221,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-.row:hover {
-  background: var(--bg);
+@media (hover: hover) {
+  .row:hover {
+    background: var(--bg);
+  }
 }
 
 /* A line between two invoices, none above the first. */
