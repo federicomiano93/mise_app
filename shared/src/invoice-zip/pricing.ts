@@ -230,7 +230,9 @@ export function computeDocument(lines: readonly PricedLine[], p: PricingParams, 
   if (dim !== p.priceUnit) return fail(NOTE.PRICE_UNIT_PACK_MISMATCH);
   let bottleCount = count;
   let mixedPacks = false;
-  if (options.singleBottles === true && count >= CARTON_COUNT_MIN) {
+  // MISE 2 (13 Dec 2026): bottles only. A pack counted in grams («7GX80» capsules, 2 PZ) is 80 capsules in each piece: the count of
+  // the description IS multiplied in, or 30 € for 1.12 kg read as 30 € for 14 g.
+  if (options.singleBottles === true && dim === 'l' && count >= CARTON_COUNT_MIN) {
     const singles = same.filter((ln) => isSinglePiece(ln.unit)).length;
     if (singles === same.length) bottleCount = 1;
     else if (singles > 0) mixedPacks = true;

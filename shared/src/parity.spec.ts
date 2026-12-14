@@ -422,6 +422,8 @@ const MISE2_DIFFERENT_VALUES: Readonly<Record<string, readonly string[]>> = {
   'allergen-terms': ['TERMS', 'AMBIGUOUS', 'REMAPS'],
   // The 27th code, `nuts-unspecified` («Tree nuts», traces only), 30 Nov 2026. allergen-model.spec.ts pins the port as the original PLUS exactly it.
   'allergen-model': ['ALLERGENS', 'ALLERGEN_CODES'],
+  // Two more reasons a price waits for a look: a weight read loosely, an unusual price (13 Dec 2026). invoice-import-model.spec.ts pins them.
+  'invoice-import-model': ['CHECK_REASONS'],
 };
 
 describe.each(PAIRS)('parity: %s', (_name, tsModule, jsModule) => {

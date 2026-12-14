@@ -27,6 +27,7 @@ import type { IngredientKind } from '../ingredient-kind';
 import { IMPORTED_TYPE } from './build-import';
 import type { ImportFile, ImportIngredient, ImportResult } from './build-import';
 import { sha256Hex } from './sha256';
+import { legacyNormaliseName } from './lot-text';
 
 export const MAX_LABEL = 300;          // the rules' cap on `label`
 export const MAX_DECISIONS_PER_BATCH = 20;
@@ -181,7 +182,9 @@ export function selectImport(built: ImportResult, options: SelectOptions = {}): 
 
   for (const row of built.products || []) {
     const found = entryByKey.get(row.key) || null;
-    const stored = decisions.get(decisionId(row.key));
+    // MISE 2 (13 Dec 2026): a no-code product's key lost its lot text; an answer saved under the old key still counts.
+    const legacyKey = row.key.includes('|name:') ? `${row.supplierKey}|name:${legacyNormaliseName(row.description)}` : row.key;
+    const stored = decisions.get(decisionId(row.key)) ?? (legacyKey === row.key ? undefined : decisions.get(decisionId(legacyKey)));
     // MISE 2 (`everyKind`, 15 Nov 2026): a stored 'ingredient' is what the owner answered «import this as an ingredient» to in the
     // current app, on a line the reader took for packaging, resale or other. That correction still wins over the reader's guess for
     // a NEW item (an existing item never changes kind: the plan never names it).
