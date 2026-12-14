@@ -209,13 +209,13 @@ describe('the button on the card', () => {
 describe('the sheet', () => {
   it('opens over the untouched card: what was typed survives, the focus goes in and comes back to the button', async () => {
     const view = await open('/suppliers/ingredient/i-plain');
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in lists' }), 'x');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Brand' }), 'x');
     const door = doorOf(view.region);
     const sheet = await openSheet(view);
     await waitFor(() => { expect(sheet.getByRole('heading', { name: FILL.en })).toHaveFocus(); });
     await view.user.click(sheet.getByRole('button', { name: 'Close' }));
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: FILL.en })).not.toBeInTheDocument(); });
-    expect(view.region.getByRole('textbox', { name: 'Name in lists' })).toHaveValue('x');
+    expect(view.region.getByRole('textbox', { name: 'Brand' })).toHaveValue('x');
     await waitFor(() => { expect(door).toHaveFocus(); });
   });
 
