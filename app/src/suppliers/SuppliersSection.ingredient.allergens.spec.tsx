@@ -127,7 +127,7 @@ describe('which sections are drawn', () => {
   it('⚠️ a hidden panel is a display switch: renaming a declared item with allergens off writes none of it', async () => {
     const view = await open('/suppliers/ingredient/i-declared', seeded(), { session: { location: { showAllergens: false, showNutrition: false } } });
     expect(view.region.queryByRole('button', { name: /^(Ingredient list|Allergens|Nutrition)/ })).not.toBeInTheDocument();
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in lists' }), 'x');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Order list name' }), 'x');
     await saveAndConfirm(view);
     const data = saved(view.source);
     for (const key of ['allergens', 'mayContain', 'allergensCheckedAt', 'packIngredients', 'nutrition']) expect(data).not.toHaveProperty(key);
@@ -310,7 +310,7 @@ describe('the verification stamp and what a save writes', () => {
 
   it('⚠️ an untouched Save of a declared item writes NO allergen key at all, and never moves the stamp', async () => {
     const view = await open('/suppliers/ingredient/i-declared');
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in lists' }), 'x');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Order list name' }), 'x');
     await saveAndConfirm(view);
     const data = saved(view.source);
     for (const key of ['allergens', 'mayContain', 'allergensCheckedAt', 'packIngredients', 'nutrition']) expect(data).not.toHaveProperty(key);
@@ -331,7 +331,7 @@ describe('the verification stamp and what a save writes', () => {
 
   it('a NEW ingredient writes all five, still undeclared', async () => {
     const view = await open('/suppliers/ingredient/new');
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in the message' }), 'Salt');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Order list name' }), 'Salt');
     await view.user.selectOptions(view.region.getByRole('combobox', { name: 'Comes as' }), 'single');
     await saveAndConfirm(view);
     expect(saved(view.source)).toMatchObject({
@@ -342,7 +342,7 @@ describe('the verification stamp and what a save writes', () => {
 
   it('packaging writes none of it', async () => {
     const view = await open('/suppliers/ingredient/i-box');
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in lists' }), 'x');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Order list name' }), 'x');
     await view.user.click(view.region.getByRole('button', { name: 'Save' }));
     await view.user.click(within(await dialogOf('Save packaging?')).getByRole('button', { name: 'Save' }));
     await waitFor(() => { expect(view.source.writes).toHaveLength(1); });
@@ -649,14 +649,14 @@ describe('the nutrition check only looks at what was changed, and only when it i
 
   it('⚠️ a stored figure that would be refused today does not block a save of something else', async () => {
     const view = await open('/suppliers/ingredient/i-bad', withBad());
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in lists' }), 'x');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Order list name' }), 'x');
     await saveAndConfirm(view);
     expect(saved(view.source)).not.toHaveProperty('nutrition');
   });
 
   it('with the nutrition switched off, a save writes no nutrition key', async () => {
     const view = await open('/suppliers/ingredient/i-bad', withBad(), { session: { location: { showNutrition: false } } });
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in lists' }), 'x');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Order list name' }), 'x');
     await saveAndConfirm(view);
     expect(saved(view.source)).not.toHaveProperty('nutrition');
   });
@@ -669,7 +669,7 @@ describe('the nutrition check only looks at what was changed, and only when it i
     await view.user.type(fat, '3');
     act(() => { view.store.set({ location: { showNutrition: false } }); });
     await waitFor(() => { expect(view.region.queryByRole('button', { name: /^Nutrition/ })).not.toBeInTheDocument(); });
-    await view.user.type(view.region.getByRole('textbox', { name: 'Name in lists' }), 'x');
+    await view.user.type(view.region.getByRole('textbox', { name: 'Order list name' }), 'x');
     await saveAndConfirm(view);
     expect(saved(view.source)).not.toHaveProperty('nutrition');
   });

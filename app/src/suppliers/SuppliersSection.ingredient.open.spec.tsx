@@ -58,7 +58,7 @@ describe('the doors', () => {
     await user.click(newIngredient());
     const region = within(await card('New ingredient'));
     expect(router.state.location.pathname).toBe('/suppliers/ingredient/new');
-    expect(region.getByRole('textbox', { name: 'Name in the message' })).toHaveValue('');
+    expect(region.getByRole('textbox', { name: 'Order list name' })).toHaveValue('');
     expect(region.getByRole('combobox', { name: 'Supplier' })).toHaveValue('no-supplier');
     expect(region.queryByRole('button', { name: 'Delete ingredient' })).not.toBeInTheDocument();
   });
@@ -269,8 +269,7 @@ describe('the fields open from what is stored', () => {
 
   it('every stored value, the invoice name as read-only text', async () => {
     const { region } = await open('i-flour');
-    expect(region.getByRole('textbox', { name: 'Name in the message' })).toHaveValue('Flour 00');
-    expect(region.getByRole('textbox', { name: 'Name in lists' })).toHaveValue('Flour');
+    expect(region.getByRole('textbox', { name: 'Order list name' })).toHaveValue('Flour');
     expect(region.getByRole('combobox', { name: 'Supplier' })).toHaveValue('s-alp');
     expect(region.getByRole('textbox', { name: 'Brand' })).toHaveValue('Caputo');
     expect(region.getByRole('textbox', { name: 'Weight amount' })).toHaveValue('25');

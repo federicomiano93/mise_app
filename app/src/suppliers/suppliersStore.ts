@@ -25,6 +25,7 @@ import { supplierLabel } from '@mise/shared/supplier-label';
 import { DEFAULT_WEEK_START, weekStartOf } from '@mise/shared/work-week';
 import { todayISO } from '@mise/shared/day';
 import { markBusy as markBusyOfSession } from '../session/busy';
+import { settleNames } from '../records/ingredientCardModel';
 import { priceWriteOf } from './priceSave';
 import type { ListStatus } from '@mise/shared/list-status';
 import type { PricePatch } from '@mise/shared/price-model';
@@ -511,7 +512,8 @@ export function createSuppliersStore(source: SuppliersSource, deps: SuppliersDep
 
     saveIngredient(id, payload, options = {}) {
       const ingredientId = id ?? source.newIngredientId();
-      const doc = ingredientDocOf(payload);
+      // ⚠️ The names are settled against the item AS STORED NOW, not the copy the card opened with (settleNames).
+      const doc = ingredientDocOf(settleNames(payload, id === null ? null : rawIngredients.find(item => item.id === id)));
       const supplierId = typeof payload.supplierId === 'string' ? payload.supplierId : '';
       const money = options.price
         ? priceWriteOf(options.price.before, options.price.patch, supplierId, new Date().toISOString())

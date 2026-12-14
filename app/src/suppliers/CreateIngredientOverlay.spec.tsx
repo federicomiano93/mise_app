@@ -70,7 +70,7 @@ describe('the hosted ingredient card', () => {
   it('opens with the typed name filled in, no kind choice and no pack photo', async () => {
     setup();
     const region = await card();
-    expect(region.getByRole('textbox', { name: 'Name in the message' })).toHaveValue('Rye flour');
+    expect(region.getByRole('textbox', { name: 'Order list name' })).toHaveValue('Rye flour');
     expect(screen.getByRole('dialog', { name: 'New ingredient' })).toBeInTheDocument();
     expect(region.queryByText(/packaging/i)).not.toBeInTheDocument();
   });
@@ -87,13 +87,13 @@ describe('the hosted ingredient card', () => {
   it('typing makes it dirty, and Back asks: Cancel keeps the typing, Discard closes with nothing', async () => {
     const { handles, user, source } = setup();
     const region = await card();
-    await user.type(region.getByRole('textbox', { name: 'Name in the message' }), 's');
+    await user.type(region.getByRole('textbox', { name: 'Order list name' }), 's');
     expect(handles.dirty).toBe(true);
     await user.click(region.getByRole('button', { name: 'Back' }));
     const question = await screen.findByRole('alertdialog', { name: 'Discard changes?' });
     await user.click(within(question).getByRole('button', { name: 'Cancel' }));
     expect(handles.done).toEqual([]);
-    expect(region.getByRole('textbox', { name: 'Name in the message' })).toHaveValue('Rye flours');
+    expect(region.getByRole('textbox', { name: 'Order list name' })).toHaveValue('Rye flours');
     await user.click(region.getByRole('button', { name: 'Back' }));
     await user.click(within(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).getByRole('button', { name: 'Discard' }));
     expect(handles.done).toEqual([null]);
@@ -103,7 +103,7 @@ describe('the hosted ingredient card', () => {
   it('⚠️ registers no router blocker: a navigation with typing in the card goes through unasked', async () => {
     const { handles, user, router } = setup();
     const region = await card();
-    await user.type(region.getByRole('textbox', { name: 'Name in the message' }), 's');
+    await user.type(region.getByRole('textbox', { name: 'Order list name' }), 's');
     act(() => { handles.go(); });
     await screen.findByText('Elsewhere');
     expect(router.state.location.pathname).toBe('/elsewhere');
@@ -113,7 +113,7 @@ describe('the hosted ingredient card', () => {
   it('exposes its own Back to the host, which asks when something was typed', async () => {
     const { handles, user } = setup();
     const region = await card();
-    await user.type(region.getByRole('textbox', { name: 'Name in the message' }), 's');
+    await user.type(region.getByRole('textbox', { name: 'Order list name' }), 's');
     act(() => { handles.backRef.current?.(); });
     expect(await screen.findByRole('alertdialog', { name: 'Discard changes?' })).toBeInTheDocument();
     expect(handles.done).toEqual([]);

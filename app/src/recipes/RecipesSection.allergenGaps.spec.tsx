@@ -98,7 +98,7 @@ describe('a name opens the ingredient in Suppliers, and Back comes back', () => 
     await user.click(toggle());
     await user.click(ingredientGap('Thing 2'));
     const card = within(await screen.findByRole('region', { name: 'Edit ingredient' }, LOAD));
-    const name = card.getByRole('textbox', { name: 'Name in the message' });
+    const name = card.getByRole('textbox', { name: 'Order list name' });
     await user.clear(name);
     await user.type(name, 'Thing 2 renamed');
     await user.click(card.getByRole('button', { name: 'Save' }));

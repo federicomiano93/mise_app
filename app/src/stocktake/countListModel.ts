@@ -18,7 +18,7 @@ export function fold(text: unknown): string {
 export function matches(product: Product, query: string): boolean {
   const needle = fold(query.trim());
   if (needle === '') return true;
-  return [product.name, product.shortName, product.brand, product.category]
+  return [product.name, product.shortName, (product as { invoiceName?: unknown }).invoiceName, product.brand, product.category]
     .some(field => fold(field).includes(needle));
 }
 

@@ -35,7 +35,8 @@ export const NEW_CHOICE = '__mise_new__';
 
 // The limits firestore.rules put on the ingredients whitelist (parity C19, decision T12 for the name).
 export const NAME_MAX = 200;
-export const SHORT_NAME_MAX = 60;
+// The rules' cap on `invoiceName`: a copy of invoice-import-model's MAX_INVOICE_NAME (the spec pins them equal), kept here so the card does not load the whole import model.
+export const INVOICE_NAME_MAX = 1000;
 export const BRAND_MAX = 200;
 export const CATEGORY_MAX = 200;
 export const PACK_WORD_MAX = 40;
@@ -56,7 +57,6 @@ export interface WeightState {
 
 export interface Working {
   readonly name: string;
-  readonly shortName: string;
   readonly supplierId: string;
   readonly brand: string;
   readonly category: ChoiceState;
@@ -134,8 +134,9 @@ export function workingFrom(item: ItemLike | null, { supplierIds, preset, mayPri
   const opened = openedFormat(item, { mayPrice, lang });
   const weight = splitWeight(item?.weight);
   return {
-    name: text(item?.name),
-    shortName: text(item?.shortName),
+    // ⚠️ THE ONE NAME THE CARD EDITS opens with what the screens show (the list name when an old card still has one), so
+    // opening never looks like a change; the two stored names are collapsed by Save (nameKeys).
+    name: item ? ingredientDisplayName(item) : '',
     supplierId: supplierIds.includes(wanted) ? wanted : NO_SUPPLIER_ID,
     brand: text(item?.brand),
     // The stored string is matched EXACTLY, so an unrelated save never changes a spelling (C42).
@@ -195,7 +196,7 @@ export function isDirty(working: Working, baseline: Working, priceEdited = false
 function comparable(working: Working) {
   const choice = (state: ChoiceState) => (state.choice === NEW_CHOICE ? [state.choice, state.typed] : [state.choice]);
   return [
-    working.name, working.shortName, working.supplierId, working.brand, choice(working.category),
+    working.name, working.supplierId, working.brand, choice(working.category),
     working.weight.amount, working.weight.unit, working.weight.legacy,
     working.format, working.formatChosen, working.count, choice(working.inner), choice(working.packType), working.notInUse,
   ];
@@ -350,8 +351,39 @@ export interface SaveBuilt {
   readonly typeReplacedFrom: string;
 }
 
-// What Save sends, EXACTLY (parity C87). No price key, no allergen key, no nutrition key, never `invoiceName` or the supplier
-// codes: the write is a merge, so everything not named here stays as stored.
+// The name keys of a save (two names, Dec 2026).
+// ⚠️ THE NAMES COLLAPSE ONLY WHEN THE PERSON EDITED THE NAME BOX (its value differs from the one the card opened with): a card saved
+// for any other reason (a price, a category) writes `name` and `shortName` exactly as stored and keeps nothing. When the box WAS
+// edited, `name` is the box and `shortName` is '' (never omitted: a merge write can only clear one with an empty string).
+// ⚠️ NOTHING IS LOST: an old card with a list name and NO invoice name was read by the supplier as `name`; with the box rewritten the
+// supplier would read the list name. So the old `name` is kept as `invoiceName` (which supplierMessageName sends). An existing
+// invoice name is never overwritten here, and settleNames drops the key again if an import wrote one meanwhile.
+export function nameKeys(working: Working, item: ItemLike | null): { name: string; shortName: string; invoiceName?: string } {
+  const typed = working.name.trim();
+  if (!item) return { name: typed, shortName: '' };
+  if (typed === ingredientDisplayName(item).trim()) return { name: text(item.name), shortName: text(item.shortName) };
+  const keys = { name: typed, shortName: '' };
+  const oldName = text(item.name).trim();
+  const oldShort = text(item.shortName).trim();
+  if (text(item.invoiceName).trim() !== '' || oldShort === '' || oldShort === oldName || oldName === '') return keys;
+  return { ...keys, invoiceName: oldName.slice(0, INVOICE_NAME_MAX) };
+}
+
+// What the STORE does to a payload with the item as it is stored NOW (the card holds the copy it opened with):
+//  - an invoice name written meanwhile (an import) is never overwritten by a kept one;
+//  - ⚠️ a changed supplier clears `invoiceName` (''): that wording belongs to the old supplier, and the import matches per supplier;
+//    the kept-name rule does not apply in that save.
+export function settleNames(payload: Readonly<Record<string, unknown>>, live: ItemLike | null | undefined): Readonly<Record<string, unknown>> {
+  if (!live) return payload;
+  const { invoiceName: kept, ...rest } = payload;
+  const stored = text(live.invoiceName).trim();
+  const supplierMoved = typeof payload.supplierId === 'string' && payload.supplierId !== text(live.supplierId);
+  if (supplierMoved) return stored !== '' ? { ...rest, invoiceName: '' } : rest;
+  return stored !== '' || kept === undefined ? rest : payload;
+}
+
+// What Save sends, EXACTLY (parity C87). No price key, no allergen key, no nutrition key, no supplier codes, and an `invoiceName` only
+// to keep an old name (nameKeys): the write is a merge, so everything not named here stays as stored.
 export function buildSave({ working, item, kind, lang, startSupplierId, mayPrice, priceDirty, pricePatch }: SaveInput): SaveBuilt {
   if (!working.formatChosen) throw new Error('buildSave: the format was never chosen');
   const state = formState(working);
@@ -363,9 +395,7 @@ export function buildSave({ working, item, kind, lang, startSupplierId, mayPrice
   // ⚠️ ONLY EVER FOR A NEW ITEM: an existing one keeps the order unit it has, whatever its price is edited to.
   const looseWord = item ? '' : newItemUnit(working, pricePatch, lang);
   const payloadNoType = {
-    name: working.name.trim(),
-    // '' when blank, never omitted: a merge write must be able to CLEAR a display name.
-    shortName: working.shortName.trim(),
+    ...nameKeys(working, item),
     supplierId: supplierToSave(working.supplierId, startSupplierId),
     brand: working.brand.trim(),
     weight: weightText(working),

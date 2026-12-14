@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
 import {
-  NEW_CHOICE, NO_SUPPLIER_ID, activePatch, buildSave, firstRefusal, formState, isDirty, kindFor, orderNow, packTypeChoiceOf, packTypeVisible, readChoice, typeGuardOf, weightText, withFormat, withInner, withPackType,
+  INVOICE_NAME_MAX, NEW_CHOICE, settleNames, NO_SUPPLIER_ID, activePatch, buildSave, firstRefusal, formState, isDirty, kindFor, orderNow, packTypeChoiceOf, packTypeVisible, readChoice, typeGuardOf, weightText, withFormat, withInner, withPackType,
   workingFrom,
 } from './ingredientCardModel';
+import { MAX_INVOICE_NAME } from '@mise/shared/invoice-import-model';
 import type { CardKind, ItemLike, Working } from './ingredientCardModel';
 
 // The ingredient card's working copy and its payload (parity C36–C57, C80–C81, C84–C87), with no screen in the way.
@@ -20,7 +21,7 @@ const FLOUR: ItemLike = { id: 'i-1', name: 'Flour 00', shortName: 'Flour', suppl
 describe('opening: the copy a card is made from', () => {
   test('a stored item shows every stored value', () => {
     expect(open(FLOUR)).toEqual({
-      name: 'Flour 00', shortName: 'Flour', supplierId: 's-alp', brand: 'Caputo',
+      name: 'Flour', supplierId: 's-alp', brand: 'Caputo',
       category: { choice: 'Bakery', typed: '' }, weight: { amount: '25', unit: 'kg', legacy: '' },
       format: 'single', formatChosen: true, count: '', inner: { choice: '', typed: '' }, innerAutoSet: false,
       packType: { choice: '', typed: '' }, packTypeTouched: false, notInUse: false,
@@ -29,7 +30,7 @@ describe('opening: the copy a card is made from', () => {
 
   test('a new item starts empty, on «No supplier», in kilos', () => {
     expect(open(null)).toEqual({
-      name: '', shortName: '', supplierId: NO_SUPPLIER_ID, brand: '', category: { choice: '', typed: '' },
+      name: '', supplierId: NO_SUPPLIER_ID, brand: '', category: { choice: '', typed: '' },
       weight: { amount: '', unit: 'kg', legacy: '' }, format: 'single', formatChosen: false, count: '', inner: { choice: '', typed: '' }, innerAutoSet: false,
       packType: { choice: '', typed: '' }, packTypeTouched: false, notInUse: false,
     });
@@ -119,7 +120,6 @@ describe('what counts as a change', () => {
 
   test.each([
     ['the name', typed(base, { name: 'Flour 0' })],
-    ['the short name', typed(base, { shortName: '' })],
     ['the supplier', typed(base, { supplierId: 's-bru' })],
     ['the brand', typed(base, { brand: 'X' })],
     ['the category', typed(base, { category: { choice: '', typed: '' } })],
@@ -205,11 +205,11 @@ describe('the payload, key for key (parity C87)', () => {
   test('a rename writes the product data and NO format key, no price key, no allergen or nutrition key', () => {
     const built = save(typed(open(FLOUR), { name: ' Flour 000 ', brand: ' Caputo  ' }), FLOUR);
     expect(built.payload).toEqual({
-      name: 'Flour 000', shortName: 'Flour', supplierId: 's-alp', brand: 'Caputo', weight: '25 kg', category: 'Bakery', kind: 'ingredient',
+      name: 'Flour 000', shortName: '', invoiceName: 'Flour 00', supplierId: 's-alp', brand: 'Caputo', weight: '25 kg', category: 'Bakery', kind: 'ingredient',
     });
     expect(built.unitChangedFrom).toBe('');
     for (const key of ['unit', 'packCount', 'packUnit', 'pricePerUnit', 'priceUnit', 'vatRate', 'allergens', 'mayContain', 'allergensCheckedAt',
-      'nutrition', 'packIngredients', 'invoiceName', 'supplierCode', 'supplierCodes']) {
+      'nutrition', 'packIngredients', 'supplierCode', 'supplierCodes']) {
       expect(key in built.payload, key).toBe(false);
     }
   });
@@ -219,10 +219,76 @@ describe('the payload, key for key (parity C87)', () => {
     for (const key of ['unit', 'packUnit', 'packCount']) expect(key in built.payload, key).toBe(false);
   });
 
-  test('a blank short name is sent as an empty string (a merge can then clear it), a blank category as «Other»', () => {
-    const built = save(typed(open(FLOUR), { shortName: '  ', category: { choice: '', typed: '' } }), FLOUR);
-    expect(built.payload.shortName).toBe('');
+  test('a blank category is sent as «Other»', () => {
+    const built = save(typed(open(FLOUR), { category: { choice: '', typed: '' } }), FLOUR);
     expect(built.payload.category).toBe('Other');
+  });
+
+  // ── Two names, Dec 2026 ─────────────────────────────────────────────────────────────────────────────
+  test('a card with a list name opens on it, and opening is not a change', () => {
+    expect(open(FLOUR).name).toBe('Flour');
+    expect(isDirty(open(FLOUR), open(FLOUR))).toBe(false);
+    expect(open({ id: 'x', name: 'Flour 00', shortName: '  ' }).name).toBe('Flour 00');
+  });
+
+  test('⚠️ a save for any OTHER reason writes `name` and `shortName` exactly as stored and keeps nothing', () => {
+    const built = save(typed(open(FLOUR), { brand: 'Other' }), FLOUR);
+    expect(built.payload).toMatchObject({ name: 'Flour 00', shortName: 'Flour' });
+    expect('invoiceName' in built.payload).toBe(false);
+    const salt = { id: 'x', name: 'Salt' };
+    expect(save(open(salt), salt).payload).toMatchObject({ name: 'Salt', shortName: '' });
+  });
+
+  test('⚠️ when the name box WAS edited: `name` is the box and `shortName` is an empty string (a merge can then clear it)', () => {
+    expect(save(typed(open(FLOUR), { name: 'Flour 0' }), FLOUR).payload).toMatchObject({ name: 'Flour 0', shortName: '' });
+    expect(save(typed(chosen(null), { name: 'Salt' }), null).payload).toMatchObject({ name: 'Salt', shortName: '' });
+  });
+
+  test('typing and putting the same name back is not an edit', () => {
+    expect(save(typed(open(FLOUR), { name: ' Flour ' }), FLOUR).payload).toMatchObject({ name: 'Flour 00', shortName: 'Flour' });
+  });
+
+  test('⚠️ NOTHING IS LOST: an edited old card with a list name and no invoice name keeps its old name as the invoice name', () => {
+    const built = save(typed(open(FLOUR), { name: 'Flour 0' }), FLOUR);
+    expect(built.payload).toMatchObject({ name: 'Flour 0', shortName: '', invoiceName: 'Flour 00' });
+  });
+
+  test('an existing invoice name is never overwritten', () => {
+    const item = { ...FLOUR, invoiceName: 'FARINA 00 25KG' };
+    expect('invoiceName' in save(typed(open(item), { name: 'Flour 0' }), item).payload).toBe(false);
+  });
+
+  test.each([
+    ['no list name', { id: 'x', name: 'Flour 00' }],
+    ['a blank list name', { id: 'x', name: 'Flour 00', shortName: '  ' }],
+    ['a list name equal to the name', { id: 'x', name: 'Flour', shortName: 'Flour' }],
+    ['a list name and no name', { id: 'x', name: '', shortName: 'Flour' }],
+  ])('no invoice name is written for %s, even when the box is edited', (_what, item) => {
+    expect('invoiceName' in save(typed(open(item), { name: 'Other name' }), item).payload).toBe(false);
+  });
+
+  test('the invoice name kept is cut at the rules\' cap, and the cap is the import model\'s', () => {
+    expect(INVOICE_NAME_MAX).toBe(MAX_INVOICE_NAME);
+    const item = { id: 'x', name: 'N'.repeat(1200), shortName: 'Short' };
+    expect((save(typed(open(item), { name: 'Edited' }), item).payload.invoiceName as string).length).toBe(MAX_INVOICE_NAME);
+  });
+
+  // settleNames: the item as it is stored NOW, which the store holds and the card's copy may not.
+  test('⚠️ an invoice name written meanwhile (an import) is never overwritten by a kept one', () => {
+    const payload = save(typed(open(FLOUR), { name: 'Flour 0' }), FLOUR).payload;
+    expect(payload.invoiceName).toBe('Flour 00');
+    expect('invoiceName' in settleNames(payload, { ...FLOUR, invoiceName: 'FARINA 00 25KG' })).toBe(false);
+    expect(settleNames(payload, FLOUR)).toBe(payload);
+    expect(settleNames(payload, null)).toBe(payload);
+  });
+
+  test('⚠️ a changed supplier empties the invoice name (it is the old supplier\'s wording); the kept-name rule does not apply', () => {
+    const live = { ...FLOUR, invoiceName: 'FARINA 00 25KG' };
+    const moved = settleNames({ name: 'Flour', shortName: '', supplierId: 's-bru' }, live);
+    expect(moved).toMatchObject({ supplierId: 's-bru', invoiceName: '' });
+    const keptDropped = settleNames({ name: 'Flour 0', shortName: '', supplierId: 's-bru', invoiceName: 'Flour 00' }, FLOUR);
+    expect('invoiceName' in keptDropped).toBe(false);
+    expect('invoiceName' in settleNames({ name: 'Flour', supplierId: 's-alp' }, live)).toBe(false);
   });
 
   test('a new category is the typed word, trimmed', () => {

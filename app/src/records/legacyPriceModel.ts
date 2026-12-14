@@ -12,7 +12,7 @@ import { supplierToSave } from '@mise/shared/record-choices';
 import { vatRatesFor } from '@mise/shared/vat-rates';
 import type { MessageKey } from '../i18n/en';
 import type { MessageParams } from '../i18n/i18n';
-import { NEW_CHOICE, PACK_WORD_MAX, activePatch, choiceIsBlankNew, readChoice, weightText } from './ingredientCardModel';
+import { NEW_CHOICE, PACK_WORD_MAX, activePatch, choiceIsBlankNew, nameKeys, readChoice, weightText } from './ingredientCardModel';
 import type { CardKind, ChoiceState, ItemLike, Working } from './ingredientCardModel';
 import { gramsOfKg, kgTextOfGrams } from './pieceWeight';
 import { sharedTranslate } from './priceCardModel';
@@ -393,13 +393,12 @@ export interface LegacySaveInput {
 // What the card of before's Save sends, EXACTLY (C83): the product data with `unit` from «Order unit» and `packUnit` from
 // «Package» — ⚠️ `packUnit` ONLY WHEN THERE IS SOMETHING TO SAY (a word, or one stored) — and NO format key: no packCount, none of
 // the new card's machinery. Never a price key (the store writes the money apart), an allergen key (the card adds the groups that
-// changed) or `invoiceName`. It never reports a unit change: the order unit is a menu a person chose.
+// changed) or an `invoiceName` other than the one kept for an old name (nameKeys). It never reports a unit change: the order unit is a menu a person chose.
 export function buildLegacySave({ working, product, item, kind, startSupplierId }: LegacySaveInput): Readonly<Record<string, unknown>> & { readonly name: string } {
   const packUnit = readChoice(product.pack).slice(0, PACK_WORD_MAX);
   const storedPack = text(item.packUnit);
   return {
-    name: working.name.trim(),
-    shortName: working.shortName.trim(),
+    ...nameKeys(working, item),
     supplierId: supplierToSave(working.supplierId, startSupplierId),
     brand: working.brand.trim(),
     weight: weightText(working),

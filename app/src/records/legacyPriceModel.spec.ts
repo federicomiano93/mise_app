@@ -459,3 +459,30 @@ describe('the read the save makes', () => {
     expect(readLegacy(state)).toMatchObject({ priceUnit: CASE_MODE, casePrice: '22.5', caseCount: '4', caseItemSize: '2.5', caseItemUnit: 'kg' });
   });
 });
+
+describe('the card of before saves the names the new card saves (two names, Dec 2026)', () => {
+  test('an edited name box: the old list name is drained and the old name kept as the invoice name', () => {
+    const item: ItemLike = { ...KG_CASE, name: 'Farina 00 Caputo', shortName: 'Farina' };
+    const card = openCard(item);
+    expect(card.working.name).toBe('Farina');
+    card.setWorking({ name: 'Farina 00' });
+    const saved = card.save();
+    if ('refused' in saved) throw new Error('refused');
+    expect(saved.payload).toMatchObject({ name: 'Farina 00', shortName: '', invoiceName: 'Farina 00 Caputo' });
+  });
+
+  test('a save for another reason leaves both names as stored', () => {
+    const item: ItemLike = { ...KG_CASE, name: 'Farina 00 Caputo', shortName: 'Farina' };
+    const saved = openCard(item).save();
+    if ('refused' in saved) throw new Error('refused');
+    expect(saved.payload).toMatchObject({ name: 'Farina 00 Caputo', shortName: 'Farina' });
+    expect('invoiceName' in saved.payload).toBe(false);
+  });
+
+  test('an item with no list name sends no invoice name', () => {
+    const saved = openCard(KG_CASE).save();
+    if ('refused' in saved) throw new Error('refused');
+    expect(saved.payload).toMatchObject({ name: 'Farina', shortName: '' });
+    expect('invoiceName' in saved.payload).toBe(false);
+  });
+});

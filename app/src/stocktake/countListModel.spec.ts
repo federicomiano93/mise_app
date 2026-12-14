@@ -41,6 +41,11 @@ describe('matches', () => {
     expect(matches(product('p', { brand: 'Crème' }), 'creme')).toBe(true);
   });
 
+  it('finds a product by its real invoice name too (two names, Dec 2026)', () => {
+    expect(matches(product('p', { name: 'Farina', invoiceName: 'CAPUTO ROSSO KG 25' }), 'caputo')).toBe(true);
+    expect(matches(product('p', { name: 'Farina' }), 'caputo')).toBe(false);
+  });
+
   it('does not count a space after a suggested word as part of the search', () => {
     expect(matches(product('p', { name: 'Farina' }), 'farina ')).toBe(true);
     expect(matches(product('p', { name: 'Farina' }), ' farina')).toBe(true);

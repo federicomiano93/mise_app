@@ -309,3 +309,12 @@ describe('the port against the original', () => {
     expect((port[name] as { name: string }).name).toBe((original[name] as { name: string }).name);
   });
 });
+
+// ⚠️ MISE 2 ONLY (two names, Dec 2026): an internal request is between colleagues, so it freezes the list name, not the invoice name.
+describe('the request freezes the list name (Mise 2 only)', () => {
+  test('names carries the name to show and the weight', () => {
+    const ingredients = [{ id: 'i1', name: 'Mozzarella', shortName: 'Mozz', invoiceName: 'FORM. ESEMPIOFILANTE KG.2,5', weight: '2.5kg', supplierId: 's1', active: true }];
+    const req = ported.buildOrderRequest({ suppliers: SUPPLIERS, ingredients, entries: { i1: { qty: 2 } }, date: '2026-08-14', from: FROM, now: NOW });
+    expect(req?.names).toStrictEqual({ i1: 'Mozz 2.5kg' });
+  });
+});

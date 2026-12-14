@@ -347,3 +347,12 @@ describe.each([
     expect('priceBasis' in (op?.data ?? {}), 'neither copied from B nor reset to null').toBe(false);
   });
 });
+
+// ⚠️ MISE 2 ONLY (two names, review of Dec 2026): the merge search finds an ingredient by its invoice name too.
+describe('ingredient-merge: the search by invoice name (Mise 2 only)', () => {
+  test('a typed word of the invoice name finds the candidate', () => {
+    const a = { id: 'a', name: 'Lievito', supplierId: 's' };
+    const b = { id: 'b', name: 'Lievito fresco', invoiceName: 'LIEVITO BIRRA PACCO KG 1', supplierId: 's' };
+    expect(ported.mergeCandidates(a, [a, b], 'birra').map(c => c.ingredient.id)).toStrictEqual(['b']);
+  });
+});

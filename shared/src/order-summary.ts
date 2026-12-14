@@ -16,7 +16,7 @@
 // HERE, alongside the lines, and never folded into buildOrderMessage's output:
 // adding a price to an ingredient cannot change one byte of what a supplier receives.
 
-import { orderedItems, summaryLines, itemLabel } from './order-text';
+import { compareLabels, orderedRows, sortItems, summaryLines, itemLabel } from './order-text';
 import { supplierLabel } from './supplier-label';
 import { ingredientDisplayName } from './ingredient-name';
 import { lineUnitCost, orderCost, type OrderCostResult } from './order-cost';
@@ -52,41 +52,32 @@ interface Ing { id: string; name?: unknown; weight?: unknown; vatRate?: unknown 
 // entries: the draft ({ id: { qty, stock } }).
 export function supplierSummary(supplier?: unknown, ingredients?: readonly unknown[] | null, entries?: unknown): SupplierSummary {
   const byId = entries as Record<string, unknown> | null | undefined;
-  const items = orderedItems(ingredients, entries);
-  const lines = summaryLines(items);
+  // ⚠️ PAIRED BY INGREDIENT, NOT BY LABEL (Mise 2, two names): two products whose invoice text is the same (it happens: one
+  // description for two packs) used to collapse into one price. Every row carries the ingredient it came from, so each line keeps
+  // its own name and its own price. `lines` stay the message's own text, in the message's own order (sortItems).
+  const rows = orderedRows(ingredients, entries);
+  const sorted = sortItems(rows.map(row => ({ ...row.item, row })));
+  const lines = summaryLines(sorted.map(({ row: _row, ...item }) => item));
 
-  // ⚠️ MATCHED BY LABEL, THE SAME KEY summaryLines() itself sorts by. Not
-  // matched by id: `lines` deliberately carries no id (see order-text),
-  // because it is built to be identical to the message's own text, which
-  // knows nothing of ids either. Two DIFFERENT ingredients from the same
-  // supplier with an identical name AND weight would collide here — the
-  // same edge case the message itself already cannot tell apart.
-  //
   // ⚠️ THE UNIT PRICES THE LINE — a busta costs a quarter of the cartone — so the line's
   // own unit (from the draft entry, found by the same ingredient) is what is priced,
   // and it travels on the cost line for the screens that show it.
-  const byLabel = new Map<string, Ing>();
-  (ingredients || []).forEach(raw => {
-    const ing = raw as Ing;
-    if (((byId?.[ing.id] as { qty?: number } | undefined)?.qty || 0) <= 0) return;
-    byLabel.set(itemLabel(ing.name, ing.weight || ''), ing);
-  });
-
-  const costLines = lines.map(({ label, qty, unit, pack }): SummaryCostLine => {
-    const ing = byLabel.get(label);
+  const costLines = sorted.map(({ row }, index): SummaryCostLine => {
+    const { qty, unit, pack } = lines[index] as SummaryLine;
+    const ing = row.ingredient as Ing;
     // The price of ONE of THIS line's unit; lineUnitCost() says «no price» rather than guess
     // when the chosen unit cannot be priced from the card.
-    // ⚠️ `lines` above stay the message's own text (the invoice name); the sheet SHOWS the name to
-    // show, found through the same ingredient (the match key is still the message's label).
+    // ⚠️ `lines` above stay the message's own text (what the supplier reads); the sheet SHOWS the name to show.
     return {
-      label: ing ? itemLabel(ingredientDisplayName(ing), ing.weight || '') : label,
+      label: itemLabel(ingredientDisplayName(ing), ing.weight || ''),
       qty,
       ...(unit ? { unit } : {}),
       ...(pack ? { pack } : {}),
-      unitCost: ing ? lineUnitCost(ing, ing, entryUnit(byId?.[ing.id], ing)) : null,
-      vatRate: ing && ing.vatRate != null ? Number(ing.vatRate) : null,
+      unitCost: lineUnitCost(ing, ing, entryUnit(byId?.[ing.id], ing)),
+      vatRate: ing.vatRate != null ? Number(ing.vatRate) : null,
     };
-  });
+  // The sheet is read by the label it SHOWS, so it is sorted by it (the message's order follows the text sent, which can differ).
+  }).sort((x, y) => compareLabels(x.label, y.label));
 
   return { name: supplierLabel(supplier), lines, costLines, totals: orderCost(costLines) };
 }

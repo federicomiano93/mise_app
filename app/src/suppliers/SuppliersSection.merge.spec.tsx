@@ -90,7 +90,7 @@ describe('the door on the card', () => {
 
   it('⚠️ with unsaved edits it says so and goes nowhere (typing is never lost)', async () => {
     const { region, user, router, merge } = await openCard();
-    const name = region.getByRole('textbox', { name: 'Name in the message' });
+    const name = region.getByRole('textbox', { name: 'Order list name' });
     await user.type(name, 'x');
     await user.click(region.getByRole('button', { name: DOOR }));
     const notice = await alertOf('Save or discard your changes to this ingredient first, then merge.');
@@ -98,7 +98,7 @@ describe('the door on the card', () => {
     expect(router.state.location.pathname).toBe('/suppliers/ingredient/i-flour');
     expect(merge.calls).toHaveLength(0);
     await user.click(within(notice).getByRole('button', { name: 'OK' }));
-    expect(name).toHaveValue('Flour 00x');
+    expect(name).toHaveValue('Flourx');
   });
 
   it('a clean card opens the chooser one level down, and Back returns to the card', async () => {

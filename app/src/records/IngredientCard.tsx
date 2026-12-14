@@ -6,6 +6,7 @@ import { useBlocker } from 'react-router';
 import type { BlockerFunction } from 'react-router';
 import type { NutrientKey } from '@mise/shared/allergen-model';
 import { FALLBACK_MONEY } from '@mise/shared/currency';
+import { ingredientDisplayName, supplierMessageName } from '@mise/shared/ingredient-name';
 import { INGREDIENT_KINDS } from '@mise/shared/ingredient-kind';
 import { allergensOn, nutritionOn } from '@mise/shared/venue-features';
 import type { Money } from '@mise/shared/currency';
@@ -29,7 +30,7 @@ import { SettingSwitch } from '../ui/SettingSwitch';
 import { useAlert } from '../ui/useAlert';
 import { useConfirm } from '../ui/useConfirm';
 import {
-  BRAND_MAX, CATEGORY_MAX, NAME_MAX, NEW_CHOICE, NO_SUPPLIER_ID, PACK_WORD_MAX, SHORT_NAME_MAX,
+  BRAND_MAX, CATEGORY_MAX, NAME_MAX, NEW_CHOICE, NO_SUPPLIER_ID, PACK_WORD_MAX,
   buildSave, firstRefusal, formState, isDirty, labelOf, packTypeChoiceOf, packTypeVisible, readChoice, typeGuardOf, weightText, withFormat,
   withInner, withPackType, workingFrom,
 } from './ingredientCardModel';
@@ -591,6 +592,10 @@ export function IngredientCard({
 
   // ── What is drawn ────────────────────────────────────────────────────────────────────────────────────────────
   const invoiceName = typeof opened?.invoiceName === 'string' ? opened.invoiceName.trim() : '';
+  // An old card with two names and no invoice name: the supplier reads `name`, not the box, and goes on doing so after an edit (nameKeys
+  // keeps it), so the hint quotes it.
+  const oldMessageName = invoiceName === '' && opened && supplierMessageName(opened).trim() !== ingredientDisplayName(opened).trim()
+    ? supplierMessageName(opened).trim() : '';
   const titleKey: MessageKey = opened ? KIND_WORDS[kindNow].editTitle : KIND_WORDS[kindNow].newTitle;
   const carton = working.format === 'carton' && !legacyCard;
   const typeRefused = refused === 'packType' || refused === 'packTypeWord';
@@ -729,31 +734,20 @@ export function IngredientCard({
             className={styles.box}
             maxLength={NAME_MAX}
             aria-required="true"
-            {...aria('name', id('name-error'), id('name-hint'))}
+            {...aria('name', id('name-error'), ...(invoiceName === '' ? [id('name-hint')] : []))}
             value={working.name}
             onChange={event => { update({ ...working, name: event.target.value }, 'name'); }}
           />
-          <p id={id('name-hint')} className={styles.hint}>{t('sup.ing.nameHint')}</p>
+          {invoiceName === '' ? (
+            <p id={id('name-hint')} className={styles.hint}>
+              {oldMessageName ? t('sup.ing.nameHintOld', { name: oldMessageName }) : t('sup.ing.nameHint')}
+            </p>
+          ) : null}
           {/* ⚠️ THE LIVE REGION IS THERE, EMPTY, BEFORE IT SPEAKS: text added to a region that was already on the page is
               announced; a region inserted already filled in often is not. */}
           <p id={id('name-error')} role="status" className={refused === 'name' ? styles.error : styles.quiet}>
             {refused === 'name' ? t('sup.ing.nameRequired') : ''}
           </p>
-        </div>
-
-        <div className={styles.field}>
-          <label htmlFor={id('short')} className={styles.label}>{t('sup.ing.listName')}</label>
-          <input
-            id={id('short')}
-            type="text"
-            autoComplete="off"
-            className={styles.box}
-            maxLength={SHORT_NAME_MAX}
-            aria-describedby={id('short-hint')}
-            value={working.shortName}
-            onChange={event => { update({ ...working, shortName: event.target.value }); }}
-          />
-          <p id={id('short-hint')} className={styles.hint}>{t('sup.ing.listNameHint')}</p>
         </div>
 
         {/* «Type» (Mise 2, 14 Nov 2026): ingredient, packaging, resale or other, on the working copy and written by Save (asked
