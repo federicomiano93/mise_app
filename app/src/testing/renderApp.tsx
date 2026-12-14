@@ -73,6 +73,7 @@ export function renderApp(path: string, { lang = 'en', routes = appRoutes, sessi
     foodcost: () => fakeFoodcostSource(), cakes: () => fakeCakesSource(), calculator: () => fakeCalculatorSource(),
     clientOrders: () => fakeClientOrdersSource(), recipes: () => fakeRecipesSource(),
     photo: () => ({ readRecipe: () => Promise.reject(new Error('no photo reader in this spec')), setRecipePhoto: () => Promise.reject(new Error('no photo switch in this spec')) }),
+    packPhoto: () => ({ readPack: () => Promise.reject(new Error('no pack photo reader in this spec')), setPackPhoto: () => Promise.reject(new Error('no pack photo switch in this spec')) }),
     suppliers: () => fakeSuppliersSource(), invoiceImport: () => fakeImportSource(),
     priceChanges: () => fakePriceChangesSource(), merge: () => fakeMergeSource(),
     orders: () => fakeOrdersSource(), todos: () => fakeTodosSource(), ordersDue: () => fakeOrdersDueSource(), kioskOrders: () => fakeKioskOrdersSource(), kioskTodos: () => fakeKioskTodosSource(),

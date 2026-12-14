@@ -165,6 +165,27 @@ export function proposeFromPack(working: AllergenWorking, now: number): Allergen
   };
 }
 
+// ⚠️⚠️ A PACK TEXT THAT CAME FROM A PHOTO (not typed) REPLACES THE LIST, so a check made on the old list can no longer stand: when the
+// text differs from the one the card held, «I have checked» is un-ticked and the old date is dropped WHETHER OR NOT a box moved (a text
+// that only asks questions moves none, and would otherwise be saved under a verification nobody made of it). Typing keeps the narrower
+// rule of proposeFromPack (C109): this is the photo's, on purpose. A card nobody had checked has nothing to lapse.
+export function lapseForPhotoText(working: AllergenWorking, before: string): AllergenWorking {
+  if (working.packText === before) return working;
+  if (!working.checked && working.openedStamp === '') return working;
+  return { ...working, checked: false, stampVoided: true };
+}
+
+// The allergens the pack text names that the card does NOT carry: a box a person had unticked is theirs for good, so the proposal
+// leaves it (reconcileTicks), and the card says so rather than saving without it in silence. «contains» and «may contain» each
+// against their own list; the codes in the order the matcher found them, once each.
+export function namedButNotTicked(working: AllergenWorking, packText: string): AllergenCode[] {
+  const read = readPackIngredients(packText);
+  const out: AllergenCode[] = [];
+  for (const code of read.allergens as AllergenCode[]) if (!working.contains.includes(code) && !out.includes(code)) out.push(code);
+  for (const code of read.mayContain as AllergenCode[]) if (!working.may.includes(code) && !out.includes(code)) out.push(code);
+  return out;
+}
+
 // How many boxes the app is proposing right now (the note outside the fold, C109).
 export const proposedCount = (working: AllergenWorking): number => working.appOwned.length;
 

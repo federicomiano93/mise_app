@@ -13,7 +13,8 @@ import { readFileSync } from 'node:fs';
 
 import {
   MAX_PACK_TEXT, packPhotoEnabled, packToolDefinition, packPromptText,
-  textFromToolInput, readPackText,
+  textFromToolInput, nutritionFromToolInput, readPackText,
+  NUTRIENT_KEYS, NUTRIENT_MAX, NUTRITION_PER,
 } from '../functions/pack-photo-model.js';
 import { DAILY_IMAGES_PER_PERSON, DAILY_IMAGES_PER_VENUE } from '../functions/recipe-photo-model.js';
 
@@ -81,13 +82,33 @@ test('the tool is strict, closed, and asks whether there was anything to read', 
   const tool = packToolDefinition();
   assert.equal(tool.strict, true);
   assert.equal(tool.input_schema.additionalProperties, false);
-  assert.deepEqual(tool.input_schema.required, ['found', 'text']);
+  const keys = ['found', 'text', 'nutritionFound', 'nutritionPer', ...NUTRIENT_KEYS];
+  assert.deepEqual(Object.keys(tool.input_schema.properties), keys,
+    'nothing else may come back — every extra field is one nobody validates');
+  assert.deepEqual(tool.input_schema.required, keys, 'a strict tool names everything it wants');
   assert.equal(tool.input_schema.properties.found.type, 'boolean',
     '⚠️ «there is no ingredient list here» has to be SAID: an empty string is also '
     + 'what a failed read produces');
   assert.equal(tool.input_schema.properties.text.type, 'string');
-  assert.deepEqual(Object.keys(tool.input_schema.properties), ['found', 'text'],
-    'nothing else may come back — every extra field is one nobody validates');
+  assert.equal(tool.input_schema.properties.nutritionFound.type, 'boolean');
+  assert.deepEqual(tool.input_schema.properties.nutritionPer.enum, ['100g', '100ml', 'other']);
+  for (const key of NUTRIENT_KEYS) {
+    assert.deepEqual(tool.input_schema.properties[key].type, ['number', 'null'],
+      `${key}: null is how «not printed» is said without inventing a zero`);
+  }
+});
+
+test('⚠️ the nutrient keys and ceilings are the ones shared/src/allergen-model.ts holds', () => {
+  const ts = read('shared/src/allergen-model.ts');
+  const listed = [...ts.slice(ts.indexOf('export const NUTRIENTS')).matchAll(/\{ key: '(\w+)'/g)]
+    .map(m => m[1]).slice(0, 8);
+  assert.deepEqual([...NUTRIENT_KEYS], listed);
+  assert.match(ts, /\{ kj: 4000, kcal: 1000 \}/);
+  assert.match(ts, /\?\? 100;/);
+  assert.equal(NUTRIENT_MAX.kj, 4000);
+  assert.equal(NUTRIENT_MAX.kcal, 1000);
+  for (const k of NUTRIENT_KEYS.slice(2)) assert.equal(NUTRIENT_MAX[k], 100);
+  assert.deepEqual([...NUTRITION_PER], ['100g', '100ml', 'other']);
 });
 
 test('⚠️ the prompt forbids the four things that would change the meaning', () => {
@@ -101,6 +122,22 @@ test('⚠️ the prompt forbids the four things that would change the meaning', 
     '⚠️ js/allergen-match.js splitTraces() reads that sentence and it is the whole '
     + 'traces column — dropped, a pack that warns becomes a pack that says nothing');
   assert.match(p, /nutrition table/i, 'and the things that are not the ingredient list');
+});
+
+test('⚠️ the prompt makes the nutrition a transcription, never an estimate', () => {
+  const p = packPromptText();
+  assert.match(p, /per 100 g/i);
+  assert.match(p, /NEVER the per-portion/i, 'the portion column is not what the card stores');
+  assert.match(p, /never compute kJ from kcal/i, 'no value is worked out from another');
+  assert.match(p, /"<0,1"[^\n]*null/, 'a «<» trace is null');
+  assert.match(p, /0 only when the pack prints 0/i);
+  assert.match(p, /null/);
+  assert.match(p, /only sodium is printed[^\n]*\n?[^\n]*|sodium/i, 'sodium is never turned into salt');
+  assert.match(p, /salt is null/);
+  assert.match(p, /comma is a decimal mark/i);
+  assert.match(p, /"1\.550 kJ" is 1550/);
+  assert.match(p, /as sold/i);
+  assert.match(p, /as prepared[\s\S]*"other"/);
 });
 
 // ── 3. What is done with the answer ──────────────────────────────────────────
@@ -272,6 +309,80 @@ test('«nothing readable» is an answer, not a failure', async () => {
     assert.equal(out.ok, false);
     assert.ok(out.reason, 'and it says which of those it was');
   }
+});
+
+const FULL = { found: true, text: 'Wheat flour', nutritionFound: true, nutritionPer: '100g',
+  kj: 1500, kcal: 360, fat: 1.2, saturates: 0.3, carbs: 72, sugars: 0, protein: 11, salt: 0.01 };
+
+test('a table is read key by key, 0 stays 0 and null stays null', () => {
+  const out = nutritionFromToolInput({ ...FULL, saturates: null });
+  assert.equal(out.per, '100g');
+  assert.equal(out.values.sugars, 0, '0 is a real value');
+  assert.equal(out.values.saturates, null);
+  assert.equal(out.values.kcal, 360);
+  assert.deepEqual(Object.keys(out.values), [...NUTRIENT_KEYS]);
+});
+
+test('⚠️ a value out of range is null, not clamped; junk is null', () => {
+  const out = nutritionFromToolInput({ ...FULL, kj: 4001, kcal: 1000, fat: 100.5, carbs: -1,
+    sugars: '3', protein: Number.NaN, salt: 100 });
+  assert.equal(out.values.kj, null);
+  assert.equal(out.values.kcal, 1000, 'the ceiling itself is accepted');
+  assert.equal(out.values.fat, null);
+  assert.equal(out.values.carbs, null);
+  assert.equal(out.values.sugars, null);
+  assert.equal(out.values.protein, null);
+  assert.equal(out.values.salt, 100);
+});
+
+test('no table, or a table with nothing usable, is null; an unknown «per» is «other»', () => {
+  assert.equal(nutritionFromToolInput({ ...FULL, nutritionFound: false }), null);
+  assert.equal(nutritionFromToolInput({ ...FULL, nutritionFound: 'true' }), null);
+  assert.equal(nutritionFromToolInput(null), null);
+  assert.equal(nutritionFromToolInput({ nutritionFound: true, nutritionPer: '100g' }), null);
+  assert.equal(nutritionFromToolInput({ nutritionFound: true, nutritionPer: 'other' }).per, 'other',
+    'a table that is not per 100 g is kept even with nothing read, so the app can say so');
+  assert.equal(nutritionFromToolInput({ ...FULL, nutritionPer: 'per portion' }).per, 'other');
+  assert.equal(nutritionFromToolInput({ ...FULL, nutritionPer: '100ml' }).per, '100ml');
+});
+
+test('both halves come back, and the log line says only whether a table was found', async () => {
+  const out = await readPackText(base({ store: fakeStore(), ask: async () => toolReply(FULL) }));
+  assert.equal(out.ok, true);
+  assert.equal(out.text, 'Wheat flour');
+  assert.equal(out.nutrition.values.kcal, 360);
+  assert.match(SHELL, /nutritionFound: !!out\.nutrition/);
+  assert.ok(!/out\.nutrition\.values|JSON\.stringify\(out/.test(SHELL), 'the values are not logged');
+});
+
+test('⚠️ only the table: ok is true and text is the empty string, never null or missing', async () => {
+  // The rollback copy reads `answer.text` on ok: true and returns silently on an empty one.
+  const out = await readPackText(base({
+    store: fakeStore(),
+    ask: async () => toolReply({ ...FULL, found: false, text: '' }),
+  }));
+  assert.equal(out.ok, true);
+  assert.strictEqual(out.text, '');
+  assert.ok(out.nutrition);
+  assert.match(read('js/orders/photo-capture.js'), /onText\(answer\.text, answer\.notes\)/,
+    'the old client still reads text from an ok answer');
+});
+
+test('only the list: nutrition is null', async () => {
+  const out = await readPackText(base({
+    store: fakeStore(), ask: async () => toolReply({ found: true, text: 'Salt', nutritionFound: false }),
+  }));
+  assert.equal(out.ok, true);
+  assert.equal(out.nutrition, null);
+});
+
+test('neither half is an answer, not a failure', async () => {
+  const out = await readPackText(base({
+    store: fakeStore(),
+    ask: async () => toolReply({ found: false, text: '', nutritionFound: true, nutritionPer: '100g' }),
+  }));
+  assert.equal(out.ok, false);
+  assert.equal(out.reason, 'nothing-readable');
 });
 
 test('a good read comes back with the text and what is left of the allowance', async () => {

@@ -28,6 +28,8 @@ import { createFirestorePastriesSource } from '../pastries/pastriesSource';
 import type { PastriesSource } from '../pastries/pastriesSource';
 import { createPhotoSource } from '../recipes/photoSource';
 import type { PhotoSource } from '../recipes/photoSource';
+import { createPackPhotoSource } from '../suppliers/packPhotoSource';
+import type { PackPhotoSource } from '../suppliers/packPhotoSource';
 import { createFirestoreOrdersSource } from '../orders/ordersSource';
 import type { OrdersSource } from '../orders/ordersSource';
 import { createFirestoreRecipesSource } from '../recipes/recipesSource';
@@ -62,6 +64,8 @@ export interface DataServices {
   recipes(locationId: string): RecipesSource;
   // Reading a recipe from photographs and the venue's switch for it (step 3d-9): Cloud Functions, no Firestore.
   photo(locationId: string): PhotoSource;
+  // Reading a packet's ingredient list and nutrition table from photographs, and the venue's switch for it (step 3e-8): Cloud Functions, no Firestore.
+  packPhoto(locationId: string): PackPhotoSource;
   // «Ingredients & suppliers» (step 3e): the suppliers, the ingredients with their prices, config/orders, and the venue's
   // allergen and nutrition switches (a Cloud Function).
   suppliers(locationId: string): SuppliersSource;
@@ -117,6 +121,7 @@ export function createDataServices(
     }),
     recipes: locationId => createFirestoreRecipesSource(firestore, locationId),
     photo: locationId => createPhotoSource((name, data, timeoutMs) => auth.callFunction(name, data, timeoutMs), locationId),
+    packPhoto: locationId => createPackPhotoSource((name, data, timeoutMs) => auth.callFunction(name, data, timeoutMs), locationId),
     suppliers: locationId => createFirestoreSuppliersSource(firestore,
       (name, data, timeoutMs) => auth.callFunction(name, data, timeoutMs), locationId),
     invoiceImport: locationId => createLazyImportSource(firestore, locationId),

@@ -599,6 +599,14 @@ queue and the other roads arrive in 3d-4. The usage record names the screen `rec
   unsaved edits); while it writes it holds `markBusy` and a router blocker, and a finished merge steps back onto A's card with the
   focus on its door (`MERGE_OPENER` in `handBack.ts`). Details and the differences: `docs/parity/suppliers.md`,
   «Step 3e-7 as built».
+  Step 3e-8 adds «Fill from a photo» of a packet (13 Dec 2026). `suppliers/packPhotoSource.ts` (`DataServices.packPhoto`) holds the two Cloud
+  Functions, `readPackIngredientsFromPhotos` (150 s client wait) and `setPackPhoto`; `shared/src/pack-photo-model.ts` the table of phrases for
+  C127's codes and `readPackAnswer` (text + `nutrition {per, values}`; the server reads the table too). `records/PackPhotoSheet.tsx` is the
+  `SheetDialog` over the untouched card (camera, gallery, five photos, then WHAT WAS READ with a checkbox per half) and `AllergenSections`
+  draws its button above the folds when `packPhotoOn(location)` (`records/packPhotoGate.ts`) and the card was given `packPhoto` (only
+  `IngredientCardScreen`, never from another section). «Use on the card» writes the working copy only and runs `propose()` at once; it never
+  ticks «I have checked». The venue's switch is the third row of Settings' ingredient card (asks with the cost on the way ON only).
+  Details: `docs/parity/suppliers.md`, «3e-8 — as built».
   The import log (Mise 2 only): `invoiceImport/importLog.ts` is its pure half (records, the summary and the missing months, the
   verdict «A new, B already imported», and the record a run may write — an invoice only when every row holding a price of it was seen
   through); `importSource.ts` reads `invoice-imports` from the server and writes one record per run, create-only. The reader sets the
