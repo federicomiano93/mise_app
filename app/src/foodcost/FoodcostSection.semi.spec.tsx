@@ -40,7 +40,7 @@ const chooser = () => screen.findByRole('dialog', undefined, LOAD);
 async function listed(products: ReturnType<typeof product>[], categories = CATEGORIES, path = '/food-cost') {
   const fake = sourceOf(products, categories);
   const view = renderFoodcost(path, { source: fake });
-  await screen.findByRole('button', { name: 'Suggested prices' }, LOAD);
+  await screen.findByRole('button', { name: 'Overview' }, LOAD);
   await screen.findAllByRole('listitem', undefined, LOAD).catch(() => undefined);
   return { ...view, fake };
 }

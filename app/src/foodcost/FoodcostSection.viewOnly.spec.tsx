@@ -136,7 +136,7 @@ describe('the list', () => {
     expect(screen.queryByRole('button', { name: 'New product' })).not.toBeInTheDocument();
     expect(screen.queryByText(/recipe without a product|recipes without a product/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Create the missing/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Suggested prices' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Overview' })).toBeInTheDocument();
   });
 
   it('with no card says where cards come from, and opens the Ricettario', async () => {

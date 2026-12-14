@@ -1,4 +1,4 @@
-/* «Suggested prices»: the whole width of the section, on a phone and on the tablet. One card, the bar on top and the sheet under it;
+/* The «Overview»: the whole width of the section, on a phone and on the tablet. One card, the bar on top and the sheet under it;
    nothing in it clips (no `overflow`), so the bar sticks to the top of the scrolling area. */
 
 .prices {
@@ -57,11 +57,30 @@
   color: var(--ink-3);
 }
 
-/* The category chips: they wrap rather than scroll sideways, so none is cut off at the edge of a 296px phone. */
+/* The chips: from 700px they wrap. Under it each group is ONE line that scrolls sideways inside itself (the page never does), so two
+   groups of chips do not push every product below the fold. */
 .chips {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--s2);
+}
+
+@media (max-width: 699px) {
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    /* Room for the focus ring (3px + 2px offset), which an overflow box would clip; the negative margin keeps the chips where they were. */
+    padding: var(--s2);
+    margin: calc(-1 * var(--s2));
+    scroll-padding: var(--s2);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .chips .chip {
+    flex: none;
+    white-space: nowrap;
+  }
 }
 
 .chip {
@@ -107,21 +126,15 @@
   overflow-wrap: anywhere;
 }
 
-/* A tablet lets the groups flow in two columns; a group is never cut in two. */
+/* One column of groups: each group is a table-like grid (a header row over rows that are one button each). A group is never cut in two. */
 .groups {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
 }
 
 .group {
-  margin-bottom: var(--s4);
   break-inside: avoid;
-}
-
-@media (min-width: 700px) {
-  .groups {
-    columns: 2;
-    column-gap: var(--s4);
-  }
 }
 
 .groupName {
@@ -131,12 +144,15 @@
   font-weight: 700;
 }
 
-.rows {
-  margin: 0;
-  padding: 0;
+.card {
   border: 1px solid var(--line);
   border-radius: var(--r-lg);
   background: var(--surface);
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
   list-style: none;
 }
 
@@ -148,11 +164,49 @@
   border-bottom: 0;
 }
 
-.row {
+/* The status chips carry their light as a dot beside the word; the sort sits beside the count. */
+.chipCount {
+  margin-left: var(--s1);
+  font-variant-numeric: tabular-nums;
+}
+
+.chip .dot {
+  display: inline-block;
+  margin-right: var(--s2);
+  vertical-align: baseline;
+}
+
+.sortLine {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s3);
+  gap: var(--s2) var(--s4);
+}
+
+.sort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.sortLabel {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+/* Under 700px: the name and the food cost on the first line, the three figures under them, each with its label. */
+.head {
+  display: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--s1) var(--s3);
   width: 100%;
   min-height: var(--hit);
   padding: var(--s2) var(--s3);
@@ -177,7 +231,6 @@
 }
 
 .name {
-  flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
   font-size: var(--fs-md);
@@ -195,24 +248,84 @@
   vertical-align: middle;
 }
 
-.figure {
+/* «with resale»: the food cost is measured against a blended target. Neutral, not a warning. */
+.tagNeutral {
+  background: var(--sunken);
+  color: var(--ink-2);
+}
+
+/* What is still missing on a product that cannot be costed: the to-do colour, as the list's line. */
+.todo {
+  display: block;
+  color: var(--warn-ink);
+  font-size: var(--fs-sm);
+  font-weight: 400;
+}
+
+.pct {
   display: flex;
-  flex: none;
-  flex-direction: column;
-  align-items: flex-end;
-  max-width: 45%;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--s2);
+  font-size: var(--fs-md);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pctText {
   text-align: right;
 }
 
+.dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--r-pill);
+  background: var(--line-2);
+}
+
+.dot[data-status="green"] {
+  background: var(--ok);
+}
+
+.dot[data-status="amber"] {
+  background: var(--warn);
+}
+
+.dot[data-status="red"] {
+  background: var(--danger);
+}
+
+.figs {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--s1) var(--s4);
+}
+
+.cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s1);
+  min-width: 0;
+}
+
+.label {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
 .num {
-  font-size: var(--fs-lg);
-  font-weight: 700;
+  font-size: var(--fs-md);
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
 .dash {
   color: var(--ink-3);
-  font-size: var(--fs-lg);
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 
@@ -222,7 +335,65 @@
   overflow-wrap: anywhere;
 }
 
-/* Visually hidden, still read aloud: what «incomplete» means. */
+/* A very narrow phone: the food cost has its own line under the name, so a long name is not squeezed by «31,50% / 27,84%». */
+@media (max-width: 340px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pct {
+    justify-content: flex-start;
+  }
+}
+
+/* From 700px: the same spans are the cells of one aligned grid under a header row; the labels stay for a screen reader only. */
+@media (min-width: 700px) {
+  .head,
+  .row {
+    /* rem, not em: the header and the rows have different font sizes, and tracks in em would not line up. */
+    grid-template-columns: minmax(0, 1fr) 8.5rem 5.5rem 6.5rem 5.5rem;
+    align-items: center;
+    gap: var(--s3);
+  }
+
+  .head {
+    display: grid;
+    padding: var(--s2) var(--s3);
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-2);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+  }
+
+  .headNum {
+    text-align: right;
+  }
+
+  .figs {
+    display: contents;
+  }
+
+  .cell {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+/* Visually hidden, still read aloud: what «incomplete» means, the food cost's name, the light's word. */
 .srOnly {
   position: absolute;
   width: 1px;

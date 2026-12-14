@@ -91,7 +91,7 @@ function FoodcostLayout({ view }: { view: ShownView }) {
   // split, with something already open beside the list, picking another is lateral and replaces it
   // — and keeps whatever the entry it replaces knew about where Back goes.
   const openScreen = (to: string, extra: object = {}) => {
-    // «Suggested prices» is a screen of its own, not a detail beside the list: a product opened from it is one level down (a push), so
+    // «Overview» is a screen of its own, not a detail beside the list: a product opened from it is one level down (a push), so
     // Back — the card's and the browser's — returns to the sheet with its filters, on the split too.
     if (split && view.kind !== 'list' && view.kind !== 'prices') {
       void navigate(to, { replace: true, state: { ...(cameFromList(state) ? FROM_LIST : KEEP_FOCUS), ...(cameFromPrices(state) ? FROM_PRICES : {}), ...extra } });
@@ -120,7 +120,7 @@ function FoodcostLayout({ view }: { view: ShownView }) {
     handBack.expect(productOpener(id));
     setPreviewId(id);
   };
-  // «Close»: the row that opened the preview takes the focus again (or «Suggested prices» if it is gone), once the dialog has gone —
+  // «Close»: the row that opened the preview takes the focus again (or «Overview» if it is gone), once the dialog has gone —
   // a focus given while the dialog still holds it would be pulled back into it.
   const closed = useRef(false);
   const closePreview = () => {

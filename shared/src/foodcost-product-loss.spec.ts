@@ -159,7 +159,9 @@ function compareProduct(product: Doc, tables: ported.CostTables, out: string[]):
   const myResult = ported.costProduct(product, tables);
   const theirResult = legacy.costProduct(product, tables);
   differ('food cost', { ...myResult, batch: figuresOf(myResult.batch) }, { ...theirResult, batch: figuresOf(theirResult.batch) });
-  differ('preview', ported.productPreview(product, tables, t), legacyPreview(product, tables));
+  // The two resale keys are the port's own (13 Dec 2026); a card with no markup compares on every other key.
+  const { resaleUnitCost: _resaleCost, hasResale: _hasResale, ...previewWithoutResale } = ported.productPreview(product, tables, t);
+  differ('preview', previewWithoutResale, legacyPreview(product, tables));
   differ('what has no price', ported.unpricedParts(product, tables, t), legacyUnpriced(product, tables));
   const myKilo = perKg.costPerKg(product, tables);
   const theirKilo = legacyPerKg.costPerKg(product, tables);

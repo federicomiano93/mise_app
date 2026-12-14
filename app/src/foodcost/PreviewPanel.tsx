@@ -104,12 +104,12 @@ export function PreviewPanel({
   if (preview.foodCostPct !== null) {
     const text = preview.targetPct === null
       ? t('fc.preview.noTarget', { pct: fcNumber(preview.foodCostPct, money) })
-      : t('fc.preview.vsTarget', { pct: fcNumber(preview.foodCostPct, money), target: fcNumber(preview.targetPct, money) });
+      : t(preview.hasResale ? 'fc.preview.vsTargetResale' : 'fc.preview.vsTarget', { pct: fcNumber(preview.foodCostPct, money), target: fcNumber(preview.targetPct, money) });
     foodCostText = partial ? t('fc.preview.moreThan', { value: text }) : text;
   }
 
   const idealSub = preview.idealNet !== null && preview.targetPct !== null
-    ? t('fc.preview.idealSub', { net: fcMoney(preview.idealNet, money), target: fcNumber(preview.targetPct, money) })
+    ? t(preview.hasResale ? 'fc.preview.idealSubResale' : 'fc.preview.idealSub', { net: fcMoney(preview.idealNet, money), target: fcNumber(preview.targetPct, money) })
     : '';
 
   const help = `${preview.unit === null ? '' : `${t('fc.help.sumFor', { per: t(PER_TEXT[preview.unit]) })} `}${t('fc.help.sum')}`;
@@ -199,6 +199,7 @@ export function PreviewPanel({
               label={t('fc.preview.packaging')}
               value={preview.hasPackaging ? shown(preview.packagingUnitCost) : t('fc.preview.noPackaging')}
             />
+            {preview.hasResale ? <Row label={t('fc.preview.resale')} value={shown(preview.resaleUnitCost)} /> : null}
             {hasLabour ? <Row label={t('fc.preview.labour')} value={shown(preview.labourUnitCost)} /> : null}
             {extras === null || extras.netPrice === null ? null : <Row label={t('fc.preview.netPrice')} value={fcMoney(extras.netPrice, money)} />}
             {extras === null ? null : (

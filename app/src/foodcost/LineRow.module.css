@@ -101,6 +101,12 @@
   border-color: var(--accent);
 }
 
+.qty[aria-invalid="true"],
+.qty[aria-invalid="true"]:focus {
+  border-color: var(--danger);
+  background: var(--danger-tint);
+}
+
 .unit {
   min-height: var(--hit);
   padding: 0 var(--s3);
@@ -163,4 +169,31 @@
   color: var(--ink-2);
   font-size: var(--fs-sm);
   font-weight: 450;
+}
+
+/* A resale line's «Markup ×» box (13 Dec 2026): its label and the box on one row, wrapping at 296px; the error under both. */
+.markup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2) var(--s3);
+}
+
+.markupLabel {
+  font-weight: 600;
+}
+
+/* The same width as the quantity box above it. */
+.markupBox {
+  flex: none;
+  width: calc(9ch + 2 * var(--s3) + 3px);
+  max-width: 100%;
+}
+
+.markupError {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
 }

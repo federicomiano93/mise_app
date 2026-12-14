@@ -26,8 +26,8 @@ export function cameFromFoodcost(state: unknown): boolean {
   return typeof state === 'object' && state !== null && 'fromFoodcost' in state;
 }
 
-// A product opened from the «Suggested prices» sheet says so in the state: the entry behind it IS the sheet (with its filters), so the
-// list beside it on the split never adds a second sheet entry — its «Suggested prices» button steps back to the one that is there.
+// A product opened from the «Overview» sheet says so in the state: the entry behind it IS the sheet (with its filters), so the
+// list beside it on the split never adds a second sheet entry — its «Overview» button steps back to the one that is there.
 export const FROM_PRICES = { fromPrices: true } as const;
 
 export function cameFromPrices(state: unknown): boolean {

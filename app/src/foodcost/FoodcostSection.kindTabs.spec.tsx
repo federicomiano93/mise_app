@@ -3,7 +3,7 @@ import { act, cleanup, screen } from '@testing-library/react';
 import { editorSource } from '../testing/foodcostEditorFixtures';
 import { LOAD, product, renderFoodcost, split } from '../testing/renderFoodcost';
 
-// «Finished products | Semi-finished» (21 Nov 2026): two tabs under «Suggested prices», the list below showing the chosen kind
+// «Finished products | Semi-finished» (21 Nov 2026): two tabs under «Overview», the list below showing the chosen kind
 // only. Fake data only.
 
 beforeAll(async () => { await import('./FoodcostSection'); }, 60_000);
@@ -26,7 +26,7 @@ const CAKE_CARD = product('cake-abc', { name: 'Birthday cake', kind: 'semi', mod
 
 async function listed(products: ReturnType<typeof product>[], path = '/food-cost') {
   const view = renderFoodcost(path, { source: editorSource(products, { categories: [], settings: { labourCostPerHour: 12 } }) });
-  await screen.findByRole('button', { name: 'Suggested prices' }, LOAD);
+  await screen.findByRole('button', { name: 'Overview' }, LOAD);
   await screen.findAllByRole('tab', undefined, LOAD);
   return view;
 }

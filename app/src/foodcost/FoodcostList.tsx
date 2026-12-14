@@ -48,11 +48,11 @@ function targetOf(key: string, index: number, last: number): number | null {
 type Props = {
   openProductId: string | null;
   onOpenProduct: (id: string) => void;
-  // «Suggested prices»: the sheet of every finished product's price (its own address, `/food-cost/prices`).
+  // «Overview»: the sheet of every finished product's price (its own address, `/food-cost/prices`).
   onOpenPrices: () => void;
 };
 
-// The left column: «Suggested prices» over the products, worst food cost first. There is no «New product»: a card is made from a recipe, in the
+// The left column: «Overview» over the products, worst food cost first. There is no «New product»: a card is made from a recipe, in the
 // Ricettario (step B2). Settings is the gear beside the page's
 // title (FoodcostSection), drawn only for whoever runs the place (`canManage`): it holds a wage figure.
 export function FoodcostList({ openProductId, onOpenProduct, onOpenPrices }: Props) {
