@@ -81,6 +81,13 @@ both halves.
   one-tap allergen confirmation) is only a technical-sheet REMINDER: it never declares anything and never
   replaces `allergensCheckedAt`; the invoice import never writes it, the ingredient merge leaves A's as it is. Once production carries it, it
   stays whitelisted for good (a merged write is judged on the whole document).
+  **Names (Mise 2, Dec 2026 — two names, not three):** `invoiceName` («Nome in fattura», ≤1000, written by the import, read-only on the card)
+  is what the SUPPLIER reads in an order and what a sent order freezes (`supplierMessageName`: the invoice name when there is one, else
+  `name`); `name` («Nome lista ordini», the one editable box) is what every screen, label and internal request uses. `shortName` stays
+  whitelisted and searched for good: old documents still carry it, screens show it first, and a card whose name box was EDITED writes it
+  into `name`, `shortName: ''`, and — only when it had a list name, no invoice name and a different `name` — the old
+  `name` into `invoiceName`, so the supplier keeps reading what they read before (any other save leaves both names as stored). Saving an
+  ingredient under another supplier writes `invoiceName: ''` (the import matches per supplier). A line sent to another supplier reads `name`.
 - `ingredient-prices/{ingredientId}` — `{ priceUnit, pricePerUnit (NET), unitWeightKg,
   priceUpdatedAt, vatRate }`, behind `canManage(lid,'foodcost')`. `vatRate` ∈ 0/4/5/10/20/22 or
   null = «not stated», never read as 0. ⚠️ **`vatRate` lives ONLY here** — `splitPriceFields` drains
@@ -98,6 +105,23 @@ both halves.
   invoice whose id is here (`alreadyImported` of build-import), so a re-loaded file offers only its new invoices; an
   invoice is recorded only when every ingredient row holding a price of it was seen through
   (`app/src/suppliers/invoiceImport/importLog.ts`). The current app neither reads nor writes it.
+- `expenses/{id}` (Mise 2, 14 Dec 2026, rules not yet deployed) — the costs register «Spese», ONE DOCUMENT PER INVOICE:
+  `{ bakery, date (YYYY-MM-DD, the invoice's own day), supplierKey (40 hex: a venue-salted hash of the reader's supplier key),
+  supplierName (1–200), net (number, −10 000 000…10 000 000, before VAT; a credit note TD04 is stored negative), guess
+  ('ingredients'|'packaging'|'resale'|'energy'|'maintenance'|'services'|'other') }` and NOTHING else (a closed whitelist,
+  every key required): never a VAT number, tax code, address, invoice number, line text, file name or who imported it (P13).
+  The id is the first 40 hex of a SHA-256 of `venueId|supplierKey|docType|date|number` (`shared/src/expenses-build.ts`), never the SDI
+  id, so a file loaded twice rewrites the same documents (whole `set`s) and an invoice with no SDI id still counts. Written by the
+  invoice import (batches of 20) under `managesPrices(lid)` (so the kitchen's owner, who loads the invoices, fills it); READ and
+  deleted only with `cardAccess(lid,'foodcost','foodcost') == 'manage'` (owner, manager, owner-sales; an employee never, even where
+  Food cost is shown to employees, and the kitchen's owner does not read it). 2 reads per rule. `guess` is only the first guess.
+  **Retention:** the nightly `retention` function deletes a document whose `date` is older than 24 months (kind `expenses`, field
+  `date`, type `day`) and ships ON; a document dated exactly 24 months ago stays, a missing or malformed date is never deleted.
+- `expense-settings/main` (Mise 2, 14 Dec 2026, rules not yet deployed) — `{ bakery, categories, updatedAt }`: `categories` is a FLAT
+  map `{ <supplierKey>: category }` (≤ 1000 suppliers, every VALUE one of the seven categories, judged with
+  `.values().hasOnly([...])`), the venue's own choice per supplier. It is applied when READING (`categories[supplierKey] ?? guess`), so
+  one merged write moves the supplier's past and future invoices and the import never reads it. Read and write
+  `cardAccess(lid,'foodcost','foodcost') == 'manage'`; never deleted.
 - `drafts/current` — the order in progress; `days` is the memory that makes the day model work.
   `skipped` (6 Nov 2026, optional map ≤ 200) — `{ supplierId: 'YYYY-MM-DD' }`, a supplier due today
   closed as «non ordinato» from the order summary (nothing needed); it counts only on that day
@@ -306,7 +330,11 @@ the only other one is `client-accounts` (managers, or the account itself — aud
 - `products/{id}` · `products/{id}/snapshots/{autoId}`. A `vatRate` of 0 is a real answer.
   `model: 2`; `components[]` may hold `{kind:'ingredient', ingredientId, qty, unit:'g'|'kg'|'pcs'}`
   beside the legacy `{recipeId, qtyKg}`; `sellingMode` adds `'pack'` with `packSize`/`packUnit`;
-  packaging `qty` is per unit sold, not per batch; `labourMinutes` (per batch) + `labourPeople`
+  packaging `qty` is per unit sold, not per batch; ⚠️ a `packaging[]` line `{ingredientId, qtyPcs, markup?}` WITH a `markup` (number, 1 to 20,
+  Mise 2 only, 13 Dec 2026) is a RESALE line (a jar bought and sold as it is), costed in the unit cost with its sale price added to the
+  suggested one; without it, ordinary packaging. The rules do not look inside the list (only `is list` and `size() <= 100`), so no rules
+  change; normalizeProduct drops a markup outside 1–20 (the key is left out, never null), and a phone still on an older version drops
+  the key from a card it saves — the jar then reads as packaging; `labourMinutes` (per batch) + `labourPeople`
   (missing = 1). Products are saved whole, so the rules refuse a write whose `model` is lower than
   the stored one — an out-of-date phone gets «could not save» instead of deleting lines. Labour is
   not frozen into snapshots. `noWeightLoss` (bool, Nov 2026, written only when `true`): a finished

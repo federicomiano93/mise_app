@@ -13,6 +13,7 @@
 
 import { planBatchWrites, pointsOfDocs } from '@mise/shared/invoice-import-plan';
 import type { DocWrite } from '@mise/shared/invoice-import-plan';
+import type { ExpenseEntry } from '@mise/shared/expenses-model';
 import type { DecisionChanges } from '@mise/shared/invoice-zip/selection';
 import type { InvoiceImportSource, StoredPoints, StoredPriceChange } from '../importSource';
 import type { ImportRecordData } from '../importLog';
@@ -26,7 +27,9 @@ export type ImportWrite =
   | { readonly kind: 'decisions'; readonly changes: DecisionChanges }
   // The DocWrites of one row's batches, as planBatchWrites made them (the ids already minted).
   | { readonly kind: 'batches'; readonly batches: readonly (readonly DocWrite[])[] }
-  | { readonly kind: 'importLog'; readonly id: string; readonly record: ImportRecordData };
+  | { readonly kind: 'importLog'; readonly id: string; readonly record: ImportRecordData }
+  // One call of saveExpenses: the entries it was given, whole.
+  | { readonly kind: 'expenses'; readonly entries: readonly ExpenseEntry[] };
 
 export interface FakeImportSource extends InvoiceImportSource {
   // «The server»: what the next fresh read returns. A spec edits these to play another phone.
@@ -35,6 +38,8 @@ export interface FakeImportSource extends InvoiceImportSource {
   decisions: StoredDoc[];
   // The import log's records (invoice-imports): what loadImportLog() returns; saveImportLog() adds to it.
   importLog: StoredDoc[];
+  // The costs register (expenses) by id: what saveExpenses() writes, a whole `set` each.
+  expenses: Map<string, ExpenseEntry>;
   // The invoice points already stored, by ingredient id (none = nothing recorded yet): what step 3 reads to tell a price that is in.
   // The points the run writes are added to these on the next read.
   points: Map<string, StoredPoints>;
@@ -74,6 +79,7 @@ export function fakeImportSource(
     ingredients: [...(initial.ingredients ?? [])],
     decisions: [...(initial.decisions ?? [])],
     importLog: [...(initial.importLog ?? [])],
+    expenses: new Map<string, ExpenseEntry>(),
     points: new Map<string, StoredPoints>(),
     prices: new Map(Object.entries(initial.prices ?? {})),
     priceChanges: new Map<string, Record<string, unknown>>(),
@@ -150,6 +156,11 @@ export function fakeImportSource(
       self.importLog.push({ ...record, id });
       self.writes.push({ kind: 'importLog', id, record });
       return id;
+    }),
+    saveExpenses: entries => run('saveExpenses', [entries], () => {
+      self.writes.push({ kind: 'expenses', entries });
+      for (const entry of entries) self.expenses.set(entry.id, { ...entry });
+      return entries.length;
     }),
   };
 

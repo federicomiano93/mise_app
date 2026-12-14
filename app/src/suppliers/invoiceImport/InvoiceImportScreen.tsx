@@ -21,6 +21,8 @@ import { useSuppliers } from '../SuppliersContext';
 import { cameFromList, useLeave } from '../suppliersNav';
 import { SUPPLIERS_PATH } from '../suppliersPath';
 import type { StoredDoc } from '../suppliersSource';
+import { writeExpenses } from './expensesWrite';
+import type { ExpensesNote } from './expensesWrite';
 import { FileStep } from './FileStep';
 import { answerConfirm, answerNew, answerQuestion, answerRename } from './ingredientAnswers';
 import type { IngredientDecision } from './ingredientAnswers';
@@ -101,6 +103,8 @@ export default function InvoiceImportScreen() {
   const [log, setLog] = useState<LogState>({ status: 'loading' });
   const [verdict, setVerdict] = useState<FileVerdict | null>(null);
   const [logNote, setLogNote] = useState<SummaryLog>({ saved: false, failed: false, recorded: 0, newCount: 0 });
+  // The costs register's answer for a file whose invoices were ALL imported before (written at once: no product, price or log entry is touched).
+  const [fileExpenses, setFileExpenses] = useState<ExpensesNote | null>(null);
   const fileNames = useRef<string[]>([]);
   // A read made after a file was chosen is fresher than the one made on opening: the late one must not overwrite it.
   const logTouched = useRef(false);
@@ -269,6 +273,7 @@ export default function InvoiceImportScreen() {
     setFinished(false);
     setVerdict(null);
     setLogNote({ saved: false, failed: false, recorded: 0, newCount: 0 });
+    setFileExpenses(null);
     finishedRef.current = false;
     progress.current = newProgress();
   }
@@ -302,7 +307,22 @@ export default function InvoiceImportScreen() {
       const verdictNow = fileVerdict(built, records);
       if (mounted.current) setVerdict(verdictNow);
       // Every invoice of the file was imported before: nothing to do with it, so no run, no Next, nothing to lose.
-      if (verdictNow.newCount === 0 && verdictNow.oldCount > 0) return;
+      // ⚠️ THE ONE WRITE MADE WITHOUT A CONFIRMATION, AND WHY IT IS SAFE: the log proves these invoices belong to THIS venue, and the
+      // costs register is the only thing touched — no product, no price, no log entry. It is how his old zips fill the register.
+      if (verdictNow.newCount === 0 && verdictNow.oldCount > 0) {
+        // Two years of invoices are many batches: the app's own reload and a tap on Back wait for the last one, or the register would
+        // stay half filled with nobody told.
+        busyRef.current = true;
+        if (mounted.current) setBusy(true);
+        try {
+          const written = await writeExpenses(source, built);
+          if (mounted.current) setFileExpenses(written);
+        } finally {
+          busyRef.current = false;
+          if (mounted.current) setBusy(false);
+        }
+        return;
+      }
       let stored: StoredDoc[];
       try {
         stored = await source.loadDecisions();
@@ -494,6 +514,9 @@ export default function InvoiceImportScreen() {
           note = { ...note, failed: true };
         }
       }
+      // ⚠️ AFTER THE LOG, IN ITS OWN GUARD: whatever happens to the costs register leaves the import exactly as it was (expensesWrite.ts
+      // never throws; the result above is already final).
+      note = { ...note, expenses: await writeExpenses(source, run.built) };
       if (!mounted.current) return;
       setLogNote(note);
       finishedRef.current = true;
@@ -599,6 +622,13 @@ export default function InvoiceImportScreen() {
         }
         busyRef.current = false;
       }
+      // The costs register takes the file's invoices too, whether or not a log entry was made. A failure is said, then the screen
+      // closes all the same: the import is finished, and loading the file again completes the register.
+      busyRef.current = true;
+      setBusy(true);
+      const expenses = await writeExpenses(source, run.built);
+      busyRef.current = false;
+      if (expenses?.failed && mounted.current) await alert({ message: t('sup.imp.exp.failed'), okLabel: t('common.ok') });
       exitFinished();
     } finally {
       busyRef.current = false;
@@ -773,6 +803,7 @@ export default function InvoiceImportScreen() {
             onToggle={(group, open) => { setOpenGroups(current => (current[group] === open ? current : { ...current, [group]: open })); }}
             log={log}
             verdict={verdict}
+            expenses={fileExpenses}
             onFiles={files => { void onFiles(files); }}
             onTick={onTick}
             onSupplierTick={onSupplierTick}

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { Search, Tag } from 'lucide-react';
+import { Receipt, Search, Tag } from 'lucide-react';
 import { isCakeProductId } from '@mise/shared/cake-model';
 import { nameMatches, semiCardCost, sortByMargin } from '@mise/shared/foodcost-model';
 import type { ProductKind } from '@mise/shared/foodcost-model';
@@ -16,7 +16,8 @@ import { useCardCategories } from './useCardCategories';
 import { CAKES_GROUP_ID, NO_CATEGORY_KEY, groupRows, grouped, isGroupOpen, kindOf } from './categoriesModel';
 import type { Group } from './categoriesModel';
 import { semiFigures } from './semiWords';
-import { PRICES_OPENER, useHandBack } from './handBack';
+import { EXPENSES_OPENER, PRICES_OPENER, useHandBack } from './handBack';
+import { useMayOpenExpenses } from './useMayOpenExpenses';
 import { useFoodcost } from './FoodcostContext';
 import { ProductRow } from './ProductRow';
 import styles from './FoodcostList.module.css';
@@ -48,14 +49,16 @@ function targetOf(key: string, index: number, last: number): number | null {
 type Props = {
   openProductId: string | null;
   onOpenProduct: (id: string) => void;
-  // «Suggested prices»: the sheet of every finished product's price (its own address, `/food-cost/prices`).
+  // «Overview»: the sheet of every finished product's price (its own address, `/food-cost/prices`).
   onOpenPrices: () => void;
+  // «Expenses»: the costs register (its own address, `/food-cost/expenses`), drawn only for whoever may open it.
+  onOpenExpenses: () => void;
 };
 
-// The left column: «Suggested prices» over the products, worst food cost first. There is no «New product»: a card is made from a recipe, in the
+// The left column: «Overview» over the products, worst food cost first. There is no «New product»: a card is made from a recipe, in the
 // Ricettario (step B2). Settings is the gear beside the page's
 // title (FoodcostSection), drawn only for whoever runs the place (`canManage`): it holds a wage figure.
-export function FoodcostList({ openProductId, onOpenProduct, onOpenPrices }: Props) {
+export function FoodcostList({ openProductId, onOpenProduct, onOpenPrices, onOpenExpenses }: Props) {
   const { t } = useT();
   const { location, canManage, role } = useSession();
   const money = useMoney();
@@ -161,6 +164,8 @@ export function FoodcostList({ openProductId, onOpenProduct, onOpenPrices }: Pro
 
   // «Open Recipes» on the empty list: only for somebody the venue shows the Ricettario to (the sales owner has none).
   const mayOpenRecipes = useMemo(() => visibleSectionIds(location, canManage, role).has('recipes'), [location, canManage, role]);
+  const mayOpenExpenses = useMayOpenExpenses();
+  const expensesRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(EXPENSES_OPENER, node); }, [handBack]);
   const pricesRef = useCallback((node: HTMLButtonElement | null) => { handBack.register(PRICES_OPENER, node); }, [handBack]);
 
   return (
@@ -170,6 +175,12 @@ export function FoodcostList({ openProductId, onOpenProduct, onOpenPrices }: Pro
           <Tag aria-hidden="true" />
           {t('fc.prices.open')}
         </Button>
+        {mayOpenExpenses ? (
+          <Button ref={expensesRef} variant="secondary" className={styles.add} onPress={onOpenExpenses}>
+            <Receipt aria-hidden="true" />
+            {t('fc.exp.open')}
+          </Button>
+        ) : null}
       </div>
 
       {/* The two lists: finished products and semi-finished cards. Not drawn while there is nothing at all to split. */}

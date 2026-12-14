@@ -3,8 +3,9 @@ import { PRODUCT_MODEL, normalizeProduct } from '@mise/shared/foodcost-model';
 import type { Product } from '@mise/shared/foodcost-model';
 import { draftFromRecipe } from '@mise/shared/foodcost-model';
 import {
-  clearNumber, emptyWorking, firstBadWeight, followsTotal, isShown, marginPointFor, rawBoxText, readNumber, readQty, recipeLineKg, recipeLossHint,
-  recipeWeighing, settleRaw, toProduct, vatRateOf, waitsForTables, weightText, workingFrom, workingFromDraft,
+  clearNumber, emptyWorking, firstBadMarkup, firstBadResaleQty, firstBadWeight, followsTotal, isResaleLine, isShown, marginPointFor, markupAllowed, rawBoxText, readMarkup,
+  readNumber, readQty, recipeLineKg, recipeLossHint,
+  recipeWeighing, resaleUnfinished, settleRaw, toProduct, vatRateOf, waitsForTables, weightText, workingFrom, workingFromDraft,
 } from './productEditorModel';
 
 describe('reading a box', () => {
@@ -323,5 +324,76 @@ describe('the margin point of a card that changes kind', () => {
 
   it('a semi-finished card saved as it is takes none', () => {
     expect(marginPointFor(semi, semi, tables, NOW)).toBeNull();
+  });
+});
+
+describe('resale lines in the working copy (13 Dec 2026)', () => {
+  const stored = normalizeProduct({
+    id: 'p1', name: 'Panettone', sellingMode: 'piece', piecesPerBatch: 1, sellingPrice: 49, vatRate: 10, foodCostTarget: 25,
+    components: [{ kind: 'ingredient', ingredientId: 'i1', qty: 1000, unit: 'g' }],
+    packaging: [{ ingredientId: 'box', qtyPcs: 1 }, { ingredientId: 'jar', qtyPcs: 1, markup: 2.5 }],
+  }) as Product;
+
+  it('opens a resale line with its markup as text, and a packaging line with none', () => {
+    const working = workingFrom(stored, 'GB');
+    expect(working.packaging.map(line => line.markup)).toEqual([undefined, '2.5']);
+    expect(working.packaging.map(isResaleLine)).toEqual([false, true]);
+  });
+
+  it('round-trips: opening and saving nothing writes the same lines, the markup a number', () => {
+    expect(toProduct(workingFrom(stored, 'GB'), 'p1').packaging).toEqual([
+      { ingredientId: 'box', qtyPcs: 1 }, { ingredientId: 'jar', qtyPcs: 1, markup: 2.5 },
+    ]);
+    expect('markup' in (toProduct(workingFrom(stored, 'GB'), 'p1').packaging[0] as object)).toBe(false);
+  });
+
+  it('reads a comma as a point, and an empty or out-of-range box as no markup the save would accept', () => {
+    expect(readMarkup('2,5')).toBe(2.5);
+    expect(readMarkup('')).toBeNaN();
+    expect(readMarkup('x')).toBeNaN();
+    for (const [text, ok] of [['1', true], ['20', true], ['0.99', false], ['20.1', false], ['', false], ['abc', false]] as const) {
+      expect(markupAllowed(readMarkup(text)), text).toBe(ok);
+    }
+  });
+
+  it('names the first resale line whose markup is empty or out of range; a semi-finished card has none to name', () => {
+    const working = workingFrom(stored, 'GB');
+    expect(firstBadMarkup(working)).toBeNull();
+    const emptied = { ...working, packaging: working.packaging.map(line => (line.markup === undefined ? line : { ...line, markup: '' })) };
+    expect(firstBadMarkup(emptied)).toBe(working.packaging[1]?.key);
+    expect(firstBadMarkup({ ...emptied, kind: 'semi' })).toBeNull();
+  });
+
+  it('names the first resale line whose quantity is empty or zero; ordinary packaging is never asked', () => {
+    const working = workingFrom(stored, 'GB');
+    expect(firstBadResaleQty(working)).toBeNull();
+    const withQty = (qty: string) => ({ ...working, packaging: working.packaging.map(line => ({ ...line, qty })) });
+    // The box line (index 0) is ordinary packaging with an empty box too: only the resale line is named.
+    for (const qty of ['', '0', 'abc']) expect(firstBadResaleQty(withQty(qty)), qty).toBe(working.packaging[1]?.key);
+    expect(firstBadResaleQty({ ...withQty(''), kind: 'semi' })).toBeNull();
+    expect(firstBadResaleQty(withQty('0.5'))).toBeNull();
+  });
+
+  it('holds the suggested price while a resale line has no readable markup or quantity', () => {
+    const working = workingFrom(stored, 'GB');
+    expect(resaleUnfinished(working)).toBe(false);
+    expect(resaleUnfinished({ ...working, packaging: working.packaging.map(line => (line.markup === undefined ? line : { ...line, markup: '' })) })).toBe(true);
+    expect(resaleUnfinished({ ...working, packaging: working.packaging.map(line => (line.markup === undefined ? line : { ...line, qty: '0' })) })).toBe(true);
+    expect(resaleUnfinished({ ...working, packaging: working.packaging.map(line => ({ ...line, qty: '' })).filter(line => line.markup === undefined) })).toBe(false);
+  });
+
+  it('never writes a markup that is not a real one for a semi-finished card, and the typed text stays in the working copy', () => {
+    const working = workingFrom(stored, 'GB');
+    const half = { ...working, packaging: working.packaging.map(line => (line.markup === undefined ? line : { ...line, markup: '25' })) };
+    const semi = { ...half, kind: 'semi' as const };
+    expect(toProduct(semi, 'p1').packaging.map(line => 'markup' in line)).toEqual([false, false]);
+    expect(toProduct({ ...half, packaging: half.packaging.map(line => (line.markup === undefined ? line : { ...line, markup: '' })) , kind: 'semi' }, 'p1').packaging.every(line => !('markup' in line))).toBe(true);
+    // A real markup is written as it is, and a finished card still carries a half-typed one as NaN (its Save refuses it).
+    expect(toProduct({ ...semi, packaging: working.packaging }, 'p1').packaging[1]).toEqual({ ingredientId: 'jar', qtyPcs: 1, markup: 2.5 });
+    expect(Number.isNaN((toProduct(half, 'p1').packaging[1] as { markup: number }).markup)).toBe(false);
+    expect(toProduct({ ...half, packaging: half.packaging.map(line => (line.markup === undefined ? line : { ...line, markup: '' })) }, 'p1').packaging[1]).toHaveProperty('markup', Number.NaN);
+    // Semi and back to finished in the same edit: nothing of what was typed was touched.
+    expect(half.packaging[1]?.markup).toBe('25');
+    expect(toProduct({ ...semi, kind: 'finished' }, 'p1').packaging[1]).toHaveProperty('markup', 25);
   });
 });

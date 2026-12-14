@@ -263,7 +263,7 @@ export function linkOptions({ ingredients, recipes, suppliers, query, excludeRec
   const matches = (...fields: unknown[]): boolean => !q || fields.some(f => normalizeSearchText(f).includes(q));
   const supplierName = (id: unknown): string => supplierLabel(suppliers && (suppliers as Record<string, unknown>)[id as string]);
 
-  type Card = { id?: unknown; name?: unknown; shortName?: unknown; weight?: unknown; supplierId?: unknown; active?: unknown; kind?: unknown };
+  type Card = { id?: unknown; name?: unknown; shortName?: unknown; invoiceName?: unknown; weight?: unknown; supplierId?: unknown; active?: unknown; kind?: unknown };
   const foodCards = (Object.values(ingredients || {}) as Card[])
     // ⚠️ PACKAGING IS NOT AN INGREDIENT (13 Sep 2026): a box filed under «Imballaggi» in Fornitori e
     // ingredienti has no allergens to declare and no place in a recipe.
@@ -282,7 +282,8 @@ export function linkOptions({ ingredients, recipes, suppliers, query, excludeRec
       supplierName: supplierName(ing.supplierId),
       ingredient: ing,
     }))
-    .filter(row => row.name && matches(row.name, row.shortName, row.weight, row.supplierName))
+    // ⚠️ MISE 2 (two names): the invoice name is searched too — after the names collapse it is the only place the old wording lives.
+    .filter(row => row.name && matches(row.name, row.shortName, (row.ingredient as Card).invoiceName, row.weight, row.supplierName))
     .sort((a, b) => (a.displayName as string).localeCompare(b.displayName as string) || String(a.id).localeCompare(String(b.id)));
   const ingredientList = optionsOf(foodCards.filter(ing => ing.active !== false));
 
@@ -320,7 +321,7 @@ function matchRank(name: string, q: string): number {
 
 // The best rank an option gets across BOTH its names (the name to show and the invoice name).
 function bestRank(opt: LinkOption, q: string): number {
-  const ranks = [opt.displayName ?? opt.name, opt.name, opt.shortName]
+  const ranks = [opt.displayName ?? opt.name, opt.name, opt.shortName, (opt.ingredient as { invoiceName?: unknown } | undefined)?.invoiceName]
     .filter(v => v !== undefined && v !== null && String(v) !== '')
     .map(v => matchRank(normalizeSearchText(v), q))
     .filter(r => r >= 0);
@@ -584,9 +585,11 @@ export function withoutTrailingDivider<T>(rows: readonly T[] | null | undefined)
 // is the set linkOptions({ inactiveLast }) offers (in `inactive`).
 export function nameTaken(ingredients: unknown, name: unknown, { inactiveLast = false }: { inactiveLast?: boolean } = {}): boolean {
   const wanted = String(name ?? '').trim().toLowerCase();
-  return (Object.values(ingredients || {}) as ({ name?: unknown; shortName?: unknown; active?: unknown; kind?: unknown } | null)[])
+  return (Object.values(ingredients || {}) as ({ name?: unknown; shortName?: unknown; invoiceName?: unknown; active?: unknown; kind?: unknown } | null)[])
     .some(ing => ing && (inactiveLast || ing.active !== false) && !notFood(ing)
-      && [ing.name, ing.shortName].some(v => String(v ?? '').trim().toLowerCase() === wanted));
+      && ([ing.name, ing.shortName].some(v => String(v ?? '').trim().toLowerCase() === wanted)
+        // Mise 2 (two names): the real invoice name counts too, but a BLANK one never matches a blank query.
+        || (wanted !== '' && String(ing.invoiceName ?? '').trim().toLowerCase() === wanted)));
 }
 
 // ── The editor's validation ──────────────────────────────────────────────────

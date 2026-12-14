@@ -42,8 +42,13 @@ type Doc = Record<string, unknown>;
 
 // productPreview and unpricedParts look a word up (the names of a line that no longer exists). The original
 // reads js/i18n.js itself; the port is handed that same `t` last, so both say the same words.
+// The two resale keys are the port's own (13 Dec 2026): taken off here, so a card with no markup still compares on every other key.
+const withoutResaleKeys = (preview: ported.ProductPreview): ported.ProductPreview => {
+  const { resaleUnitCost: _cost, hasResale: _has, ...rest } = preview;
+  return rest as ported.ProductPreview;
+};
 const previewOf = (m: typeof ported, raw: unknown, tables: ported.CostTables): ported.ProductPreview => (m === ported
-  ? ported.productPreview(raw, tables, t)
+  ? withoutResaleKeys(ported.productPreview(raw, tables, t))
   : (legacyJs.productPreview as unknown as (raw: unknown, tables: ported.CostTables) => ported.ProductPreview)(raw, tables));
 
 const AT = '2026-08-10T09:00:00.000Z';
@@ -1138,7 +1143,9 @@ describe('the port against the original', () => {
     'PRODUCT_KINDS', 'MAX_SEMI_DEPTH', 'totalLabourBatchCost', 'semiCardCost', 'semiReachable', 'wouldLoop', 'wouldBeTooDeep', 'cardsUsing',
     'fittedWeighing', 'weighingAllowed',
     // 12 Dec 2026: a card with no target of its own follows its category's. effective-target.spec.ts proves it.
-    'effectiveTarget'];
+    'effectiveTarget',
+    // 13 Dec 2026: resale lines (a packaging line with a markup). foodcost-resale.spec.ts proves them.
+    'RESALE_MARKUP_MIN', 'RESALE_MARKUP_MAX', 'resaleLineCost', 'resaleFigures', 'measuredTarget'];
   const original = legacyJs as unknown as Record<string, unknown>;
   const port = ported as unknown as Record<string, unknown>;
   const shared = Object.keys(original).filter(name => !LEFT_OUT.includes(name)).sort();

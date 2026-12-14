@@ -1,4 +1,4 @@
-import { componentLineCost, ingredientLineCost, lineRawKg, packagingLineCost } from '@mise/shared/foodcost-model';
+import { componentLineCost, ingredientLineCost, lineRawKg, packagingLineCost, resaleLineCost } from '@mise/shared/foodcost-model';
 import type { CostTables, IngredientLineReason, Table } from '@mise/shared/foodcost-model';
 import { ingredientDisplayName } from '@mise/shared/ingredient-name';
 import type { Money } from '@mise/shared/currency';
@@ -84,7 +84,9 @@ export function lineMoney(
     if ('kind' in line) {
       return lineCostView(t, money, { kind: 'ingredient', ingredientId: line.ingredientId, qty: readQty(line.qty), unit: line.unit }, 'ingredient', tables);
     }
-    return lineCostView(t, money, { ingredientId: line.ingredientId, qtyPcs: readQty(line.qty) }, 'packaging', tables);
+    return lineCostView(
+      t, money, { ingredientId: line.ingredientId, qtyPcs: readQty(line.qty) }, line.markup === undefined ? 'packaging' : 'resale', tables,
+    );
   } catch {
     return { text: '', noPrice: false };
   }
@@ -132,6 +134,12 @@ export function lineNote(
       return t(cost.reason === 'no-piece-price' ? 'fc.line.noPieceWeightRawCost' : 'fc.line.noPieceWeightRaw');
     }
     return cost.reason === null || cost.reason === 'no-ingredient-price' ? '' : t(REASON_TEXT[cost.reason]);
+  }
+
+  // A resale item bought by weight is costed through what one piece weighs; without it, say that — not the packaging sentence.
+  if ((line as WorkingPackaging).markup !== undefined) {
+    const entry = { ingredientId, qtyPcs: readQty((line as WorkingPackaging).qty) };
+    return resaleLineCost(entry, ingredient).reason === 'no-piece-price' ? t('fc.line.resaleNoPieceWeight') : '';
   }
 
   // Packaging, counted in pieces, so it has to be BOUGHT by the piece. Said plainly rather than silently costing nothing; a

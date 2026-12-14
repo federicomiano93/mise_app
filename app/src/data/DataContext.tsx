@@ -12,6 +12,8 @@ import { createFirestoreCakesSource } from '../cakes/cakesSource';
 import type { CakesSource } from '../cakes/cakesSource';
 import { createFirestoreFoodcostSource } from '../foodcost/foodcostSource';
 import type { FoodcostSource } from '../foodcost/foodcostSource';
+import { createFirestoreExpensesSource } from '../foodcost/expensesSource';
+import type { ExpensesSource } from '../foodcost/expensesSource';
 import { createFirestoreSettingsSource } from '../settings/settingsSource';
 import type { SettingsSource } from '../settings/settingsSource';
 import { createFirestoreOrdersDueSource } from '../home/ordersDueSource';
@@ -28,6 +30,8 @@ import { createFirestorePastriesSource } from '../pastries/pastriesSource';
 import type { PastriesSource } from '../pastries/pastriesSource';
 import { createPhotoSource } from '../recipes/photoSource';
 import type { PhotoSource } from '../recipes/photoSource';
+import { createPackPhotoSource } from '../suppliers/packPhotoSource';
+import type { PackPhotoSource } from '../suppliers/packPhotoSource';
 import { createFirestoreOrdersSource } from '../orders/ordersSource';
 import type { OrdersSource } from '../orders/ordersSource';
 import { createFirestoreRecipesSource } from '../recipes/recipesSource';
@@ -53,6 +57,8 @@ export interface DataServices {
   pastries(locationId: string): PastriesSource;
   stocktake(locationId: string): StocktakeSource;
   foodcost(locationId: string): FoodcostSource;
+  // The costs register page of Food cost (Spese, 13 Dec 2026): the invoices of a month and the category of each supplier.
+  expenses(locationId: string): ExpensesSource;
   // Cakes (20 Nov 2026): the cakes and the reference grams, read live. A cake is SAVED through foodcost() (one batch with its card).
   cakes(locationId: string): CakesSource;
   calculator(locationId: string): CalculatorSource;
@@ -62,6 +68,8 @@ export interface DataServices {
   recipes(locationId: string): RecipesSource;
   // Reading a recipe from photographs and the venue's switch for it (step 3d-9): Cloud Functions, no Firestore.
   photo(locationId: string): PhotoSource;
+  // Reading a packet's ingredient list and nutrition table from photographs, and the venue's switch for it (step 3e-8): Cloud Functions, no Firestore.
+  packPhoto(locationId: string): PackPhotoSource;
   // «Ingredients & suppliers» (step 3e): the suppliers, the ingredients with their prices, config/orders, and the venue's
   // allergen and nutrition switches (a Cloud Function).
   suppliers(locationId: string): SuppliersSource;
@@ -108,6 +116,7 @@ export function createDataServices(
     pastries: locationId => createFirestorePastriesSource(firestore, locationId),
     stocktake: locationId => createFirestoreStocktakeSource(firestore, locationId),
     foodcost: locationId => createFirestoreFoodcostSource(firestore, locationId),
+    expenses: locationId => createFirestoreExpensesSource(firestore, locationId),
     cakes: locationId => createFirestoreCakesSource(firestore, locationId),
     calculator: locationId => createFirestoreCalculatorSource(firestore, locationId),
     clientOrders: locationId => createFirestoreClientOrdersSource(firestore, locationId, {
@@ -117,6 +126,7 @@ export function createDataServices(
     }),
     recipes: locationId => createFirestoreRecipesSource(firestore, locationId),
     photo: locationId => createPhotoSource((name, data, timeoutMs) => auth.callFunction(name, data, timeoutMs), locationId),
+    packPhoto: locationId => createPackPhotoSource((name, data, timeoutMs) => auth.callFunction(name, data, timeoutMs), locationId),
     suppliers: locationId => createFirestoreSuppliersSource(firestore,
       (name, data, timeoutMs) => auth.callFunction(name, data, timeoutMs), locationId),
     invoiceImport: locationId => createLazyImportSource(firestore, locationId),

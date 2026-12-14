@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { normalizeSearchText } from '@mise/shared/catalogue-model';
-import { isFood, isPackaging } from '@mise/shared/ingredient-kind';
+import { isFood, isPackaging, isResale } from '@mise/shared/ingredient-kind';
 import { ingredientDisplayName } from '@mise/shared/ingredient-name';
 import { fcMoney } from '@mise/shared/fc-number';
 import { pricePerKg } from '@mise/shared/price-model';
@@ -18,9 +18,9 @@ import styles from './PickDialog.module.css';
 
 // What the chooser offers: recipes, ingredients, both (a line of «Made of», with the semi-finished cards beside them), packaging, or
 // the semi-finished cards alone (changing a semi-finished line).
-export type PickMode = 'recipe' | 'ingredient' | 'line' | 'packaging' | 'semi';
+export type PickMode = 'recipe' | 'ingredient' | 'line' | 'packaging' | 'semi' | 'resale';
 
-export type Choice = { kind: 'recipe' | 'ingredient' | 'packaging' | 'semi'; id: string };
+export type Choice = { kind: 'recipe' | 'ingredient' | 'packaging' | 'semi' | 'resale'; id: string };
 
 type Props = {
   mode: PickMode;
@@ -43,6 +43,7 @@ const TITLE = {
   line: 'fc.pickRecipeOrIngredient',
   packaging: 'fc.pickPackaging',
   semi: 'fc.pickSemi',
+  resale: 'fc.pickResale',
 } as const satisfies Record<PickMode, MessageKey>;
 
 // `supplier`: whom an ingredient is bought from (supplierOf), '' for a recipe, for packaging and for an ingredient with none.
@@ -83,10 +84,13 @@ export function PickDialog({ mode, initialQuery = '', cardId = '', usedSemiIds =
 
   const options = useMemo(() => {
     const named = (item: (typeof ingredients)[string]): boolean => String(item.name ?? '').trim() !== '';
+    // The stored name and, since the two-names change, the real invoice name: both stay searchable.
+    const searchedNames = (item: (typeof ingredients)[string]): string =>
+      [String(item.name ?? '').trim(), String((item as { invoiceName?: unknown }).invoiceName ?? '').trim()].filter(Boolean).join(' ');
     const ingredientOption = (item: (typeof ingredients)[string]): Option => ({
       id: item.id,
       name: ingredientDisplayName(item).trim(),
-      invoiceName: String(item.name).trim(),
+      invoiceName: searchedNames(item),
       meta: String(item.weight ?? '').trim(),
       supplier: supplierOf(item, suppliers),
     });
@@ -95,7 +99,7 @@ export function PickDialog({ mode, initialQuery = '', cardId = '', usedSemiIds =
       const meta = each ? t('fc.priceEach', { price: fcMoney(each, money) })
         : pricePerKg(item) !== null ? t('fc.pricedByWeight')
           : t('fc.notPriced');
-      return { id: item.id, name: ingredientDisplayName(item).trim(), invoiceName: String(item.name).trim(), meta, supplier: '' };
+      return { id: item.id, name: ingredientDisplayName(item).trim(), invoiceName: searchedNames(item), meta, supplier: '' };
     };
     // ⚠️ AN ARCHIVED RECIPE IS NOT OFFERED (a NEW line); a line already made of one keeps costing and naming it elsewhere.
     const recipeOptions: Option[] = withoutArchived(Object.values(recipes))
@@ -126,8 +130,23 @@ export function PickDialog({ mode, initialQuery = '', cardId = '', usedSemiIds =
       .map(packagingOption)
       .sort(byName);
 
+    // ⚠️ A RESALE ITEM IS A THING BOUGHT AND SOLD AS IT IS (13 Dec 2026): a jar of cream may be filed as food or as «Resale» in Ingredients
+    // and suppliers, so both are offered; packaging and «Other» never are. Said in the same way as packaging: priced each, by weight, or not.
+    const isResaleItem = (item: (typeof ingredients)[string]): boolean => isResale(item) || isFood(item);
+    const resaleOptions: Option[] = Object.values(ingredients)
+      .filter(item => item.active !== false && isResaleItem(item) && named(item))
+      .map(packagingOption)
+      .sort(byName);
+    const inactiveResaleOptions: Option[] = Object.values(ingredients)
+      .filter(item => item.active === false && isResaleItem(item) && named(item))
+      .map(packagingOption)
+      .sort(byName);
+
     const everyRecipeArchived = Object.keys(recipes).length > 0 && withoutArchived(Object.values(recipes)).length === 0;
-    return { everyRecipeArchived, recipeOptions, ingredientOptions, packagingOptions, inactiveIngredientOptions, inactivePackagingOptions };
+    return {
+      everyRecipeArchived, recipeOptions, ingredientOptions, packagingOptions, inactiveIngredientOptions, inactivePackagingOptions,
+      resaleOptions, inactiveResaleOptions,
+    };
   }, [recipes, ingredients, suppliers, t, money]);
 
   const wanted = normalizeSearchText(query);
@@ -175,6 +194,9 @@ export function PickDialog({ mode, initialQuery = '', cardId = '', usedSemiIds =
   if (mode === 'packaging') {
     sections.push({ key: 'packaging', heading: '', kind: 'packaging', items: options.packagingOptions.filter(matches) });
   }
+  if (mode === 'resale') {
+    sections.push({ key: 'resale', heading: '', kind: 'resale', items: options.resaleOptions.filter(matches) });
+  }
   // The switched-off ones come after everything else, under their own heading, and are chosen like any other. Each row says it
   // too: a keyboard or screen-reader user tabs past the heading.
   const markedOff = (option: Option): Option => ({ ...option, meta: [option.meta, t('ui.notInUse')].filter(Boolean).join(' · ') });
@@ -184,9 +206,13 @@ export function PickDialog({ mode, initialQuery = '', cardId = '', usedSemiIds =
   if (mode === 'packaging') {
     sections.push({ key: 'packaging-off', heading: t('ui.notInUse'), kind: 'packaging', items: options.inactivePackagingOptions.filter(matches).map(markedOff) });
   }
+  if (mode === 'resale') {
+    sections.push({ key: 'resale-off', heading: t('ui.notInUse'), kind: 'resale', items: options.inactiveResaleOptions.filter(matches).map(markedOff) });
+  }
   const shown = sections.reduce((count, section) => count + section.items.length, 0);
   const emptyText = query.trim() !== '' ? t('fc.nothingMatches')
   : mode === 'packaging' ? t('fc.noPackagingYet')
+    : mode === 'resale' ? t('fc.noResaleYet')
     : mode === 'semi' || (both && kindFilter === 'semi') ? t('fc.pick.semiEmpty')
       // Recipes exist but all are archived: say that, rather than «no recipes yet».
       : (mode === 'recipe' || both) && options.everyRecipeArchived ? t('cat.shelf.allArchived')

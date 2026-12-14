@@ -86,6 +86,16 @@ describe('what is written', () => {
       .toEqual({ name: 'A', allergens: ['milk'], mayContain: ['eggs'], allergensCheckedAt: '2026-01-01' });
     expect(undoPayload({ name: 'A' })).toEqual({ name: 'A', allergens: [], mayContain: [], allergensCheckedAt: '' });
   });
+
+  // Two names (Dec 2026): the allergen card is not the ingredient card, so it must neither collapse nor change a name.
+  test('⚠️ the tap and the undo leave every name alone: the stored name only, never shortName or invoiceName', () => {
+    const item = { id: 'a', name: 'Mozzarella', shortName: 'Mozz', invoiceName: 'FORM. ESEMPIOFILANTE KG.2,5', allergens: ['milk'] };
+    for (const payload of [confirmPayload(item, '2026-12-13T10:00:00.000Z'), undoPayload(item)]) {
+      expect(payload.name).toBe('Mozzarella');
+      expect('shortName' in payload).toBe(false);
+      expect('invoiceName' in payload).toBe(false);
+    }
+  });
 });
 
 describe('hasVerifyIngredient', () => {

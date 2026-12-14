@@ -522,3 +522,67 @@ describe('order-text: the package word (Mise 2 only)', () => {
       .toBe(legacy.buildOrderMessage(groupsFor(legacy.orderedItems(plain, q)), { ...CLUB, language: 'it' }));
   });
 });
+
+// ⚠️ MISE 2 ONLY (two names, Dec 2026): the supplier reads the invoice name when the ingredient has one, never the list name.
+describe('order-text: the name the supplier reads (Mise 2 only)', () => {
+  const MOZZ = { id: 'm', name: 'Mozzarella julienne', invoiceName: 'FORM. ESEMPIO FILANTE LISTARELLE KG.2,5', weight: '2.5kg' };
+  const PLAIN_ING = { id: 'b', name: 'Bacon', weight: '' };
+
+  test('orderedItems names a line by its invoice name, else by its name', () => {
+    const items = ported.orderedItems([MOZZ, PLAIN_ING], { m: { qty: 2 }, b: { qty: 1 } });
+    expect(items.map(item => item.name)).toStrictEqual(['FORM. ESEMPIO FILANTE LISTARELLE KG.2,5', 'Bacon']);
+  });
+
+  test('the message carries the invoice name, with no weight, and sorts on the text that is sent', () => {
+    const items = ported.orderedItems([MOZZ, PLAIN_ING, { id: 'z', name: 'Aaa list name', invoiceName: 'ZETA PRODUCT' }], { m: { qty: 2 }, b: { qty: 1 }, z: { qty: 3 } });
+    const lines = ported.buildOrderMessage([{ supplierName: 'Etna', items }], { grouped: false, locationName: 'Club' }).split('\n').filter(l => l.startsWith('- '));
+    expect(lines).toStrictEqual(['- Bacon: 1', '- FORM. ESEMPIO FILANTE LISTARELLE KG.2,5: 2', '- ZETA PRODUCT: 3']);
+  });
+
+  test('an order sent again from History names a live ingredient as the first send did', () => {
+    const items = ported.itemsFromQuantities({ m: 2 }, { m: MOZZ }, { m: 'Mozzarella julienne 2.5kg' }, null);
+    expect(items[0]?.name).toBe('FORM. ESEMPIO FILANTE LISTARELLE KG.2,5');
+  });
+
+  test('a deleted ingredient still reads as frozen on the day', () => {
+    const items = ported.itemsFromQuantities({ gone: 2 }, {}, { gone: 'Old name 2kg' }, null);
+    expect(items[0]?.name).toBe('Old name 2kg');
+  });
+});
+
+// ⚠️ MISE 2 ONLY (review of Dec 2026): two products of one order that would read the same get the list name behind.
+describe('order-text: two lines that would read the same (Mise 2 only)', () => {
+  const A = { id: 'a', name: 'Cornetto crema', invoiceName: 'CORNETTO SURG. GR.80', weight: '80g' };
+  const B = { id: 'b', name: 'Cornetto cioccolato', invoiceName: 'CORNETTO SURG. GR.80', weight: '80g' };
+  const C = { id: 'c', name: 'Cornetto vuoto', invoiceName: 'CORNETTO SURG. GR.80', weight: '120g' };
+  const entries = { a: { qty: 2 }, b: { qty: 3 }, c: { qty: 1 } };
+
+  test('the clashing lines carry the list name; a line with another weight stays as it was', () => {
+    const items = ported.orderedItems([A, B, C], entries);
+    expect(items.map(item => item.name)).toStrictEqual([
+      'CORNETTO SURG. GR.80 (Cornetto crema)', 'CORNETTO SURG. GR.80 (Cornetto cioccolato)', 'CORNETTO SURG. GR.80',
+    ]);
+  });
+
+  test('the message and the flat list read the same, and never add two products into one line', () => {
+    const items = ported.orderedItems([A, B], entries);
+    const lines = (grouped: boolean) => ported.buildOrderMessage([{ supplierName: 'Etna', items }], { grouped, locationName: 'Club' }).split('\n').filter(l => l.startsWith('- '));
+    expect(lines(true)).toStrictEqual(['- CORNETTO SURG. GR.80 (Cornetto cioccolato): 3', '- CORNETTO SURG. GR.80 (Cornetto crema): 2']);
+    expect(lines(false)).toStrictEqual(lines(true));
+  });
+
+  test('a clash with the same list name cannot be told apart, and stays as it is', () => {
+    const flour = { id: 'x', name: 'Flour', weight: '1kg' };
+    const items = ported.orderedItems([flour, { ...flour, id: 'y' }], { x: { qty: 1 }, y: { qty: 1 } });
+    expect(items.map(item => item.name)).toStrictEqual(['Flour', 'Flour']);
+  });
+
+  test('an order sent again reads the same as the first send', () => {
+    const items = ported.itemsFromQuantities({ a: 2, b: 3 }, { a: A, b: B }, {}, null);
+    expect(items.map(item => item.name)).toStrictEqual(['CORNETTO SURG. GR.80 (Cornetto cioccolato)', 'CORNETTO SURG. GR.80 (Cornetto crema)']);
+  });
+
+  test('orderedRows hands back the ingredient behind each line', () => {
+    expect(ported.orderedRows([A, B], entries).map(row => [row.id, row.ingredient])).toStrictEqual([['a', A], ['b', B]]);
+  });
+});

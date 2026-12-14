@@ -56,7 +56,7 @@ describe('Food cost: a part that fails', () => {
     expect(main().getByText('This part didn’t load.')).toBeInTheDocument();
     expect(main().getByRole('button', { name: 'Reload' })).toBeInTheDocument();
     // The list still works: it opens the suggested prices.
-    await user.click(screen.getByRole('button', { name: 'Suggested prices' }));
+    await user.click(screen.getByRole('button', { name: 'Overview' }));
     // The screen is still one screen: one h1, the rail still there.
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
     expect(screen.getByRole('navigation', { name: 'All sections' })).toBeInTheDocument();
@@ -68,7 +68,7 @@ describe('Food cost: a part that fails', () => {
     renderFoodcost('/food-cost', { source: sourceWith([product('Green')]) });
 
     expect(await screen.findByText('This part didn’t load.', undefined, LOAD)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Suggested prices' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Overview' })).not.toBeInTheDocument();
   });
 
   it('shows the section\'s heading even when both parts are down', async () => {

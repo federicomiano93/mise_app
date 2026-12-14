@@ -1,20 +1,26 @@
 import { useEffect, useId, useImperativeHandle, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MutableRefObject, ReactNode, Ref } from 'react';
-import { ChevronDown } from 'lucide-react';
+import { Camera, ChevronDown } from 'lucide-react';
 import { readPackIngredients } from '@mise/shared/allergen-match';
 import type { PackReading } from '@mise/shared/allergen-match';
-import { ALLERGENS, ALLERGEN_GROUPS, NUTRIENTS, isTracesOnly } from '@mise/shared/allergen-model';
+import { ALLERGENS, ALLERGEN_GROUPS, NUTRIENTS, NUTRIENT_KEYS, isTracesOnly } from '@mise/shared/allergen-model';
 import type { AllergenCode, NutrientKey } from '@mise/shared/allergen-model';
 import type { SheetStatus } from '@mise/shared/sheet-status';
+import { localNumber } from '@mise/shared/currency';
 import { allergenGroupName, allergenName, nutrientName, outputLanguage } from '@mise/shared/market';
 import { allergensOn, nutritionOn } from '@mise/shared/venue-features';
 import { useT } from '../i18n/useT';
+import { useMoney } from '../session/useMoney';
 import { useSession } from '../session/SessionContext';
+import { Button } from '../ui/Button';
 import {
-  allergenStatus, nutritionMissing, proposeFromPack, proposedNote, tickByHand, withChecked, withNutrient, withPackText, withSheet,
+  allergenStatus, lapseForPhotoText, namedButNotTicked, nutritionMissing, proposeFromPack, proposedNote, tickByHand, withChecked, withNutrient, withPackText, withSheet,
 } from './allergenCardModel';
 import type { AllergenWorking, Column } from './allergenCardModel';
 import type { ItemLike } from './ingredientCardModel';
+import { PackPhotoSheet } from './PackPhotoSheet';
+import type { PackPhotoChoice, PackPhotoReader } from './PackPhotoSheet';
+import { packPhotoOn } from './packPhotoGate';
 import styles from './AllergenSections.module.css';
 
 // The ingredient card's pack list, allergens and nutrition (parity C98–C116): the drawing half of allergenCardModel.ts, which
@@ -44,6 +50,8 @@ import styles from './AllergenSections.module.css';
 // 2026). The other help text waits for the shared «?» (T14).
 
 export const PAUSE_MS = 450;
+// How long after the photo sheet closes its «Filled in» sentence is set, so it is announced.
+export const USED_DELAY_MS = 300;
 // After a finger lifts with no click following (a scroll, a release off the box), a held proposal runs after this long.
 export const RELEASE_FALLBACK_MS = 700;
 
@@ -67,6 +75,9 @@ type Props = {
   refusedNutrient: { key: NutrientKey; reason: 'invalid' | 'thousands' } | null;
   nutrientBoxes: NutrientBoxes;
   controls: Ref<AllergenControls>;
+  // «Fill from a photo» (step 3e-8): given only by the suppliers section's own card. The button is drawn when this is given AND the
+  // venue's switch is on (read live, on every draw: the switch can be thrown on another phone) AND a half of these sections is on.
+  packPhoto?: PackPhotoReader;
 };
 
 // Space on a focused checkbox toggles it on the key-up, like a tap: R2.
@@ -165,18 +176,24 @@ function SheetChoice({ value, onChoose }: { value: SheetStatus | ''; onChoose(ne
   );
 }
 
-export function AllergenSections({ working, opened, now, onChange, refusedNutrient, nutrientBoxes, controls }: Props) {
+export function AllergenSections({ working, opened, now, onChange, refusedNutrient, nutrientBoxes, controls, packPhoto }: Props) {
   const { t } = useT();
   const { location } = useSession();
   const allergens = allergensOn(location);
   const nutrition = nutritionOn(location);
   const lang = outputLanguage(location);
+  const money = useMoney();
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
 
   const [packOpen, setPackOpen] = useState(false);
   const [algOpen, setAlgOpen] = useState(false);
   const [nutOpen, setNutOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoUsed, setPhotoUsed] = useState(false);
+  // The allergens the photographed text names and the card does not carry (a box somebody unticked is theirs).
+  const [photoNamed, setPhotoNamed] = useState<readonly AllergenCode[]>([]);
+  const usedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // The venue's switch as of the latest draw: a proposal still waiting when the venue hides allergens must do nothing.
   const allergensRef = useRef(allergens);
   allergensRef.current = allergens;
@@ -267,7 +284,42 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
     stopTimer();
     endPress();
     if (afterPress.current !== null) clearTimeout(afterPress.current);
+    if (usedTimer.current !== null) clearTimeout(usedTimer.current);
   }, []);
+
+  // ⚠️⚠️ «USE ON THE CARD» WRITES THE WORKING COPY ONLY, like typing — and NEVER the stamp or the «I have checked» box. The text goes
+  // into the pack box and the proposal runs AT ONCE, through the same `propose()` a typed pause ends in (so the boxes are pre-ticked
+  // and a stored check lapses exactly as it does for typing); a nutrient not read empties its box (below); 0 is a real value.
+  // Nothing is saved until the card's Save.
+  function applyPhoto(choice: PackPhotoChoice) {
+    const before = latest.current.packText;
+    let next = latest.current;
+    if (choice.text !== null) next = withPackText(next, choice.text);
+    if (choice.values !== null) {
+      // ⚠️ THE TABLE REPLACES THE WHOLE TABLE: a figure the photo did not read EMPTIES its box. An old figure left beside new ones
+      // would be a table of two packets. The nutrition head says how many are still empty, as for any incomplete table.
+      for (const key of NUTRIENT_KEYS) {
+        const value = choice.values[key];
+        next = withNutrient(next, key, value === null ? '' : localNumber(String(value), money, false));
+      }
+      setNutOpen(true);
+    }
+    emit(next);
+    if (choice.text !== null) {
+      stopTimer();
+      deferred.current = false;
+      propose();
+      // ⚠️ A NEW LIST, A NEW CHECK: see lapseForPhotoText. And the fold is opened, so the questions and the «nothing recognised» line
+      // are seen, with the allergens the pack names and the card does not carry.
+      emit(lapseForPhotoText(latest.current, before));
+      setPhotoNamed(allergensRef.current ? namedButNotTicked(latest.current, choice.text) : []);
+      setPackOpen(true);
+    }
+    setPhotoOpen(false);
+    // ⚠️ SAID A MOMENT AFTER THE SHEET HAS CLOSED: a sentence set while the dialog still holds the page's «inert» is not announced.
+    if (usedTimer.current !== null) clearTimeout(usedTimer.current);
+    usedTimer.current = setTimeout(() => { usedTimer.current = null; setPhotoUsed(true); }, USED_DELAY_MS);
+  }
 
   function propose() {
     stopTimer();
@@ -291,6 +343,10 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
       if (latest.current.packText !== lastRead.current) propose();
     },
   }));
+
+  // The door is read live: a switch thrown off on another phone closes the sheet (and it does not come back with the switch).
+  const photoDoor = packPhoto !== undefined && packPhotoOn(location) && (allergens || nutrition);
+  useEffect(() => { if (!photoDoor) setPhotoOpen(false); }, [photoDoor]);
 
   const status = allergenStatus(working, opened, now);
   const note = proposedNote(working);
@@ -344,6 +400,7 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
   function findings() {
     const lines: string[] = [];
     if (reading.text.trim() !== '' && !reading.read.recognisedAnything) lines.push(t('sup.alg.pack.recognisedNothing'));
+    if (photoNamed.length > 0) lines.push(t('sup.pack.alsoNames', { names: photoNamed.map(code => allergenName(code, lang)).filter(Boolean).join(', ') }));
     for (const question of reading.read.questions) {
       const word = reading.text.slice(question.from, question.to);
       const options = question.could.map(code => allergenName(code, lang)).filter(Boolean).join(' / ');
@@ -375,6 +432,33 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
   return (
     <div className={styles.sections} onPointerDownCapture={pressStarted}
       onKeyDownCapture={event => { if (isSpace(event) && isCheckbox(event.target)) pressStarted(); }}>
+      {/* ⚠️ OUTSIDE EVERY FOLD, at the top: a closed fold would hide the one door to it. The sentence under it is there, empty,
+          before it speaks. */}
+      {photoDoor ? (
+        <div className={styles.photo}>
+          <Button variant="secondary" className={styles.photoDoor} onPress={() => {
+            if (usedTimer.current !== null) clearTimeout(usedTimer.current);
+            usedTimer.current = null;
+            setPhotoUsed(false);
+            setPhotoOpen(true);
+          }}>
+            <Camera aria-hidden="true" />
+            <span>{t('sup.pack.fill')}</span>
+          </Button>
+          <p role="status" className={photoUsed ? styles.note : styles.quiet}>{photoUsed ? t('sup.pack.used') : ''}</p>
+        </div>
+      ) : null}
+      {photoDoor && packPhoto !== undefined && photoOpen ? (
+        <PackPhotoSheet
+          read={packPhoto.read}
+          allergens={allergens}
+          nutrition={nutrition}
+          hasText={working.packText.trim() !== ''}
+          hasNutrition={NUTRIENT_KEYS.some(key => working.nutrition[key].trim() !== '')}
+          onUse={applyPhoto}
+          onClose={() => { setPhotoOpen(false); }}
+        />
+      ) : null}
       {allergens ? (
         <>
           <Fold
@@ -394,6 +478,7 @@ export function AllergenSections({ working, opened, now, onChange, refusedNutrie
               value={working.packText}
               onChange={event => {
                 emit(withPackText(latest.current, event.target.value));
+                setPhotoNamed([]);
                 stopTimer();
                 deferred.current = false;
                 timer.current = setTimeout(onPause, PAUSE_MS);

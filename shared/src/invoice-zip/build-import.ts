@@ -25,11 +25,15 @@
 // classify.spec.ts, keywords.spec.ts, products.spec.ts and parity.spec.ts).
 
 import type { IngredientKind } from '../ingredient-kind';
-import { formatPackSize, invoiceNameOf } from './classify';
+import { buildExpenseEntries } from '../expenses-build';
+import type { ExpenseEntry } from '../expenses-model';
+import { formatPackSize, invoiceNameOf, parsePack } from './classify';
 import type { LineType } from './classify';
 import { loadInvoices } from './fatturapa';
-import type { InvoiceLine, InvoiceRead, LoadOptions, SkippedFile } from './fatturapa';
-import { PIECES, roundHalfUp, unitClass } from './pricing';
+import type { InvoiceLine, InvoiceRead, LoadOptions, LoadResult, SkippedFile } from './fatturapa';
+import { PIECES, params as makeParams, roundHalfUp, unitClass } from './pricing';
+import { readLoosePack } from './loose-pack';
+import { doubtfulPrices } from './price-doubt';
 import {
   EGG_PACK_WORD, NO_SDI_REASON, TYPE_ORDER, buildCatalogue, descriptionOf, evaluate, latestOf, makeConfig,
   paramsFromCells, proposeName, proposePackWord, proposeParams, typeOf, unitCell, vatOf,
@@ -77,6 +81,9 @@ export interface ImportPrice {
   qty: number;
   reliability: string;
   fromPack?: true;
+  // Mise 2 only (`everyKind`): the reading behind this price is not certain, so the screen shows the row as «to check» (price-doubt.ts,
+  // loose-pack.ts). `weight`: the weight was read from a loose spelling; `price`: the price is not believable for the product.
+  doubt?: 'weight' | 'price';
 }
 
 // One product as the screen lists it (`products`).
@@ -183,6 +190,12 @@ export interface ImportResult {
   otherXml: number;
   // Only when the option `alreadyImported` was given (Mise 2): the invoices it set aside, in the order they were read.
   alreadyImported?: AlreadyImportedDocument[];
+  // Only with the option `expenses` (Mise 2): one entry per distinct invoice, and how many documents were left out of it
+  // (a p7m file, an unreadable file, another document type, no readable date, a month to come).
+  expenses?: ExpenseEntry[];
+  expensesUnread?: number;
+  // The entries could not be worked out (a bug, never a reason to refuse the file): the screen says the register was not updated.
+  expensesFailed?: true;
 }
 
 // options: { parseXml (required: text -> tree), now (Date | ms | ISO text), salt, noVatKey(taxCode, name),
@@ -194,20 +207,44 @@ export interface BuildOptions extends LoadOptions, ConfigOptions {
   alreadyImported?: ReadonlySet<string>;
   // Mise 2 only: every readable product is imported, with its kind (see the head of this file).
   everyKind?: boolean;
+  // Mise 2 only (the costs register): the result also carries `expenses` and `expensesUnread`. Built from EVERY invoice the reader
+  // found, BEFORE `alreadyImported` sets any aside (a venue's old zips are how its register is filled). The venue id that makes the
+  // register's ids is `salt` (the screen passes the venue's id there for the suppliers without a VAT number); `now` sets how far back
+  // the register goes. Without the option the result has neither key.
+  expenses?: boolean;
 }
 
 // What one product looks like in the result and, when it can be imported, in the file.
 // -> { row, ingredient } where `ingredient` is null when the product stays out (and row.leftOutReason says why).
-function describeProduct(catalogue: Catalogue, product: Product, everyKind = false): { row: ProductRow; ingredient: ImportIngredient | null } {
+function describeProduct(catalogue: Catalogue, product: Product, everyKind = false, allowLoose = true): { row: ProductRow; ingredient: ImportIngredient | null } {
   const supplier = catalogue.suppliers.get(product.supplierKey) as CatalogueSupplier;
-  const proposal = proposeParams(product, catalogue.config);
+  let proposal = proposeParams(product, catalogue.config);
+  const latestLine = latestOf(product).lines[0] as InvoiceLine;
+  const type = typeOf(product);
+  // MISE 2 (`everyKind`, 13 Dec 2026): food sold by the piece whose weight parsePack could not read may carry it in a loose spelling
+  // («G850», a trailing «250»). The reading is used, and every price made from it is marked `doubt: 'weight'` (loose-pack.ts).
+  let weightDoubt = false;
+  let looseUsed = false;
+  if (allowLoose && everyKind && type === IMPORTED_TYPE && !proposal.egg && unitClass(latestLine.unit)[0] === PIECES) {
+    const lines = latestOf(product).lines;
+    const reading = readLoosePack(latestLine.description, lines.map((ln) => parsePack(ln.description)).find(Boolean) ?? null);
+    if (reading) {
+      weightDoubt = true;
+      if (reading.pack && proposal.pack === null) {
+        looseUsed = true;
+        const { size, unit, count } = reading.pack;
+        proposal = makeParams({
+          priceUnit: unit === 'kg' || unit === 'g' ? 'kg' : 'l', pack: { size, unit }, packCount: count && count > 1 ? count : null,
+          egg: false, eggWeightKg: proposal.eggWeightKg,
+        });
+      }
+    }
+  }
   const cells = {
     unit: unitCell(proposal.priceUnit),
     weight: proposal.pack ? formatPackSize(proposal.pack.size, proposal.pack.unit) : '',
     count: proposal.packCount || '',
   };
-  const latestLine = latestOf(product).lines[0] as InvoiceLine;
-  const type = typeOf(product);
   const imported = everyKind || type === IMPORTED_TYPE;
   let { params, problems } = paramsFromCells(cells.unit, cells.weight, cells.count, proposal);
   // MISE 2 (`everyKind`): a packaging, resale or other product invoiced by the piece whose weight the description does not give
@@ -228,10 +265,18 @@ function describeProduct(catalogue: Catalogue, product: Product, everyKind = fal
     ...(everyKind && type === 'rivendita' ? { singleBottles: true } : {}),
   });
   const { points } = evaluation;
+  // A loose weight is kept only when it gives at least one price a person can look at: otherwise the product stays unreadable, as before.
+  if (looseUsed && !points.some((p) => p.reliability !== NEEDS_CHECK)) return describeProduct(catalogue, product, everyKind, false);
+  // MISE 2 (`everyKind`): the prices nobody can vouch for, by their own look (price-doubt.ts); a loose weight marks every price.
+  const priceDoubts = everyKind
+    ? doubtfulPrices({ type, description: descriptionOf(product), params, unit: latestLine.unit }, points.map((p) => p.price),
+      points.map((p) => p.reliability !== NEEDS_CHECK))
+    : points.map(() => false);
+  const doubtOf = (index: number): 'weight' | 'price' | null => (weightDoubt ? 'weight' : (priceDoubts[index] ? 'price' : null));
   // ⚠️ THE VAT OF THE NEWEST PAID LINE: a free line carries 0 % because it is outside the tax base, not because the
   // goods are zero-rated, and a VAT of 0 is a real answer. Never paid = null, «not stated».
   const paidLine = [...product.entries].reverse().flatMap((entry) => entry.lines).find((ln) => (ln.total ?? 0) > 0);
-  const name = proposeName(product);
+  const name = proposeName(product, everyKind && type === 'packaging');
   const packUnit = proposePackWord(product);
 
   const row: ProductRow = {
@@ -254,13 +299,14 @@ function describeProduct(catalogue: Catalogue, product: Product, everyKind = fal
     vatRate: vatOf(paidLine ? paidLine.vatRate : null),
     reliability: evaluation.reliability,
     note: evaluation.note,
-    prices: points.map((p) => ({
+    prices: points.map((p, index) => ({
       invoiceId: p.invoiceId, line: p.line, invoiceDate: p.date, pricePerUnit: p.price, qty: p.qty,
       good: p.reliability !== NEEDS_CHECK,
       // How far this price can be trusted, and whether it was worked out from the pack weight written in the
       // invoice description: the app re-reads such a price with the weight the venue keeps (invoice-import-model.js).
       reliability: p.reliability,
       ...(p.note === NOTE.WEIGHT_FROM_DESCRIPTION ? { fromPack: true as const } : {}),
+      ...(doubtOf(index) ? { doubt: doubtOf(index) as 'weight' | 'price' } : {}),
     })),
     lastPrice: points.length ? (points[points.length - 1] as { price: number }).price : null,
     minPrice: points.length ? Math.min(...points.map((p) => p.price)) : null,
@@ -341,14 +387,25 @@ const rowOrder = (_catalogue: Catalogue) => (a: ProductRow, b: ProductRow): numb
   || cmp(a.key, b.key)
 );
 
+// The costs register's half of a file. ⚠️ IT NEVER THROWS: whatever goes wrong here, the import of the products goes on as it was.
+function costsOf(loaded: LoadResult, options: BuildOptions): Pick<ImportResult, 'expenses' | 'expensesUnread' | 'expensesFailed'> {
+  try {
+    const { entries, unread } = buildExpenseEntries([...loaded.documents, ...(loaded.costOnly ?? [])], { venueId: options.salt || '', now: options.now });
+    return { expenses: entries, expensesUnread: unread + loaded.p7mCount + loaded.skipped.length + (loaded.simplified ?? 0) };
+  } catch {
+    return { expenses: [], expensesUnread: 0, expensesFailed: true };
+  }
+}
+
 // read: what the zip reader returned for the files the owner picked (app/src/suppliers/invoiceImport/zipRead.ts).
 // options: { parseXml (required: text -> tree), now (Date | ms | ISO text), salt, noVatKey(taxCode, name),
 //            eggWeightG (default 50), excludedSuppliers }
 // -> { importFile, products, excluded, skippedFiles, p7mCount, documents, duplicates, otherXml }
 export function buildImportFromRead(read: InvoiceRead, options: BuildOptions = {}): ImportResult {
-  const loaded = loadInvoices(read, options);
+  const loaded = loadInvoices(read, options.expenses === true ? { ...options, withNet: true } : options);
   // ⚠️ SET ASIDE AFTER loadInvoices, never before: it is what drops the duplicates and the owner's own sales invoices, and an
   // invoice imported before must still count as a duplicate of its twin in the same file.
+  const costs = options.expenses === true ? costsOf(loaded, options) : null;
   const skip = options.alreadyImported;
   const setAside = skip ? loaded.documents.filter((doc) => skip.has(doc.docId)) : [];
   const load = skip ? { ...loaded, documents: loaded.documents.filter((doc) => !skip.has(doc.docId)) } : loaded;
@@ -405,5 +462,6 @@ export function buildImportFromRead(read: InvoiceRead, options: BuildOptions = {
     duplicates: load.duplicates,
     otherXml: load.otherXml,
     ...(skip ? { alreadyImported: setAside.map((doc) => ({ docId: doc.docId, sdiId: doc.sdiId, date: doc.date })) } : {}),
+    ...(costs ?? {}),
   };
 }

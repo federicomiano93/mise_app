@@ -6,6 +6,7 @@
 // FULL port of js/orders/invoice-zip/products.js: same exported names, same values, same behaviour input for
 // input. Typing only differs. parity.spec.ts compares the exports.
 
+import { packagingName } from './packaging-name';
 import {
   classify, cleanName, eggsPerPack, isEgg, isUnattributedDiscount, packInfo, packWord, parsePack, parsePackText,
   piecesOf, productKey,
@@ -223,8 +224,9 @@ export function proposeParams(product: Product, config: ProductConfig): PricingP
   return makeParams({ priceUnit, pack, packCount, egg: false, eggWeightKg: eggWeight });
 }
 
-export function proposeName(product: Product): string {
-  return cleanName(descriptionOf(product), product.code);
+// MISE 2 (`packaging`, 13 Dec 2026): a packaging product keeps its sizes and its pack word (packaging-name.ts).
+export function proposeName(product: Product, packaging = false): string {
+  return packaging ? packagingName(descriptionOf(product), product.code) : cleanName(descriptionOf(product), product.code);
 }
 
 // Eggs bought by the tray are a carton of N eggs in Mise («Cartone, contiene 30 × uovo»):

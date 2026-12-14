@@ -51,8 +51,9 @@ import { TargetField } from './TargetField';
 import { PerKgBlock } from './PerKgBlock';
 import { ProductSummary } from './ProductSummary';
 import {
-  NUMBER_KEY, RECIPE_LINE_OPENS_IN, clearNumber, costable, emptyWorking, firstBadWeight, followsTotal, hasRecipeLine, isNumberField, isShown, marginPointFor, newLineKey,
-  packSizeShown, piecesShown, plainNumber, rawBoxText, recipeLineKg, recipeLossHint, recipeWeighing, settleRaw, toProduct, vatRateOf,
+  NUMBER_KEY, RECIPE_LINE_OPENS_IN, clearNumber, costable, emptyWorking, firstBadMarkup, firstBadResaleQty, firstBadWeight, followsTotal, hasRecipeLine, isNumberField, isResaleLine,
+  isShown, marginPointFor, newLineKey,
+  packSizeShown, piecesShown, plainNumber, rawBoxText, recipeLineKg, recipeLossHint, recipeWeighing, resaleUnfinished, settleRaw, toProduct, vatRateOf,
   workingFrom, workingFromDraft,
 } from './productEditorModel';
 import type { NumberField, WeightField, Working, WorkingComponent } from './productEditorModel';
@@ -200,6 +201,12 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
   // Save was refused for want of a recipe line (D8): the «Made of» section is red until one is added.
   const [showLinesError, setShowLinesError] = useState(false);
   const [badNumber, setBadNumber] = useState<NumberField | WeightField | null>(null);
+  // The resale line whose «Markup ×» Save refused (its key), or null.
+  const [badMarkup, setBadMarkup] = useState<string | null>(null);
+  // The resale line whose quantity Save refused (empty or zero), by its key, or null.
+  const [badResaleQty, setBadResaleQty] = useState<string | null>(null);
+  // «By the piece» filled the pieces box with 1 and nobody has typed in it since: leaving the way of selling takes the 1 away again.
+  const autoPieces = useRef(false);
   const [nameNote, setNameNote] = useState('');
   const [picking, setPicking] = useState<Picking | null>(null);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -306,6 +313,10 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
   const registerQty = useCallback((key: string, node: HTMLInputElement | null) => {
     if (node) qtyBoxes.current.set(key, node); else qtyBoxes.current.delete(key);
   }, []);
+  const markupBoxes = useRef(new Map<string, HTMLInputElement>());
+  const registerMarkup = useCallback((key: string, node: HTMLInputElement | null) => {
+    if (node) markupBoxes.current.set(key, node); else markupBoxes.current.delete(key);
+  }, []);
   // The line just added: straight to its amount, the next thing a person fills in.
   const focusQtyOf = useRef<string | null>(null);
   useLayoutEffect(() => {
@@ -326,6 +337,7 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
   // ── Editing ────────────────────────────────────────────────────────────────────────────────────
   const setNumber = (field: NumberField, text: string) => {
     if (badNumber === field) setBadNumber(null);
+    if (field === 'piecesPerBatch') autoPieces.current = false;
     edit(current => ({ ...current, [NUMBER_KEY[field]]: text }));
   };
 
@@ -401,6 +413,27 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
     });
   };
 
+  // A resale item: the same list as the packaging, the line told apart by its (empty, required) markup box.
+  const addResale = () => {
+    setPicking({
+      mode: 'resale',
+      query: '',
+      apply: choice => {
+        const key = newLineKey();
+        edit(current => ({ ...current, packaging: [...current.packaging, { key, ingredientId: choice.id, qty: '1', markup: '' }] }));
+        focusQtyOf.current = key;
+      },
+    });
+  };
+
+  const setMarkup = (key: string, text: string) => {
+    if (badMarkup === key) setBadMarkup(null);
+    edit(current => ({
+      ...current,
+      packaging: current.packaging.map(line => (line.key === key && line.markup !== undefined ? { ...line, markup: text } : line)),
+    }));
+  };
+
   // Point an existing line at something else of the same kind.
   const changeLine = (key: string, kind: LineKind) => {
     setPicking({
@@ -421,6 +454,7 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
   };
 
   const setQty = (key: string, text: string) => {
+    if (badResaleQty === key) setBadResaleQty(null);
     edit(current => ({
       ...current,
       components: current.components.map(line => (line.key === key ? { ...line, qty: text } : line)),
@@ -535,6 +569,23 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
       say(t('fc.checkNumber', { field: t(NUMBER_LABEL[badWeight]) }));
       return;
     }
+    // ⚠️ A RESALE LINE NEEDS ITS MARKUP (1 to 20): an item with none would be costed as packaging, so its price would never reach the
+    // suggested price. The same way as a number box: stop, jump to it, mark it, say it.
+    const badMarkupKey = firstBadMarkup(next);
+    if (badMarkupKey !== null) {
+      setBadMarkup(badMarkupKey);
+      reveal(markupBoxes.current.get(badMarkupKey));
+      say(t('fc.checkMarkup'));
+      return;
+    }
+    // …AND ITS QUANTITY (above 0): a resale item with none costs nothing and would sell for nothing. Same way: stop, jump, mark, say.
+    const badQtyKey = firstBadResaleQty(next);
+    if (badQtyKey !== null) {
+      setBadResaleQty(badQtyKey);
+      reveal(qtyBoxes.current.get(badQtyKey));
+      say(t('fc.checkResaleQty'));
+      return;
+    }
     if (next !== working) setWorking(next);
 
     // ⚠️ A COOKED WEIGHT HEAVIER THAN THE RAW ONE NEVER BLOCKS THE SAVE (owner, Nov 2026: «in ogni caso posso salvare lo stesso»). It is
@@ -627,11 +678,15 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
 
   // ── What is drawn ──────────────────────────────────────────────────────────────────────────────
   const modeKey = working.sellingMode === '' ? null : working.sellingMode;
+  const packagingLines = working.packaging.filter(line => !isResaleLine(line));
+  const resaleLines = working.packaging.filter(isResaleLine);
   const vatChoices = vatRatesFor(country);
   const nameInvalid = showNameError && working.name.trim() === '';
   const linesInvalid = showLinesError && !hasRecipeLine(working);
   const labourNeedsRate = (costed.labourMinutes ?? 0) > 0 && canManage && snap.settingsLoaded && !(Number(snap.tables.labourCostPerHour) > 0);
   const semiCard = working.kind === 'semi';
+  // A resale line with no markup or quantity yet: no suggested price (the models would read it as packaging and answer by the old formula).
+  const resaleHeld = resaleUnfinished(working);
   const usedIn = id === null ? 0 : cardsUsing(snap.products, id).length;
   // The category is a WORD of the Ricettario's list (categoriesModel.ts). A card made from a recipe takes its recipe's and only says
   // it; any other card picks one. A name that is no word, or a document that is gone, reads as none.
@@ -663,12 +718,16 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
       key={line.key}
       rowKey={line.key}
       kind={kind}
+      {...('markup' in line && line.markup !== undefined
+        ? { markup: line.markup, markupInvalid: badMarkup === line.key, registerMarkup, onMarkup: (text: string) => { setMarkup(line.key, text); } }
+        : {})}
       name={lineName(t, line, snap.tables, loaded)}
       supplier={'kind' in line && line.kind === 'ingredient' ? supplierOf(ingredientOf(snap.tables, line.ingredientId), snap.suppliers) : ''}
       cost={lineMoney(t, money, line, snap.tables).text}
       note={lineNote(t, money, line, snap.tables, loaded)}
       {...('kind' in line && line.kind === 'semi' ? { semi: semiLineView(t, money, line, snap.tables, loaded) } : {})}
       qty={line.qty}
+      qtyInvalid={kind === 'resale' && badResaleQty === line.key}
       unit={'unit' in line ? line.unit : undefined}
       units={'kind' in line && line.kind === 'ingredient' ? lineUnits(ingredientOf(snap.tables, line.ingredientId), line.unit) : undefined}
       registerQty={registerQty}
@@ -728,7 +787,7 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
       />
 
       <div className={shell.body}>
-        {semiCard ? null : <ProductSummary product={costed} tables={snap.tables} />}
+        {semiCard ? null : <ProductSummary product={costed} tables={snap.tables} holdIdeal={resaleHeld} />}
 
         {/* The sections, in the order they are filled (11 Nov 2026: no «Full card» box around them any more, the figures are the
             summary's and the last section is the closed «Cost breakdown»). Nothing here can be closed, so a field Save checks can
@@ -812,7 +871,20 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
               id={`${ids}-mode`}
               className={styles.select}
               value={working.sellingMode}
-              onChange={event => { edit(current => ({ ...current, sellingMode: event.target.value as SellingMode | '' })); }}
+              // ⚠️ «BY THE PIECE» STARTS THE PIECES BOX AT 1 (13 Dec 2026), only on this choice by the person: an empty box is filled, one already
+              // typed never replaced, and opening a card fills nothing. Not for packs.
+              // When the way of selling leaves the pieces box off the page, an automatic 1 goes with it (back to what the box held: nothing).
+              onChange={event => {
+                const mode = event.target.value as SellingMode | '';
+                const fill = mode === 'piece' && working.piecesPerBatch.trim() === '';
+                const wasAuto = autoPieces.current;
+                autoPieces.current = fill || (wasAuto && piecesShown({ ...working, sellingMode: mode }));
+                edit(current => {
+                  const next = { ...current, sellingMode: mode };
+                  if (fill) return { ...next, piecesPerBatch: '1' };
+                  return wasAuto && !piecesShown(next) ? { ...next, piecesPerBatch: '' } : next;
+                });
+              }}
             >
               <option value="">{t('fc.choose')}</option>
               <option value="piece">{t('fc.byThePiece')}</option>
@@ -831,7 +903,15 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
                   className={styles.select}
                   aria-label={t('fc.aria.unit')}
                   value={working.packUnit}
-                  onChange={event => { edit(current => ({ ...current, packUnit: event.target.value as PackUnit | '' })); }}
+                  onChange={event => {
+                    const packUnit = event.target.value as PackUnit | '';
+                    const wasAuto = autoPieces.current;
+                    autoPieces.current = wasAuto && piecesShown({ ...working, packUnit });
+                    edit(current => {
+                      const next = { ...current, packUnit };
+                      return wasAuto && !piecesShown(next) ? { ...next, piecesPerBatch: '' } : next;
+                    });
+                  }}
                 >
                   <option value="">{t('fc.choose')}</option>
                   {PACK_UNITS.map(unit => (
@@ -890,17 +970,34 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
 
         {semiCard ? null : (
         <CardSection title={t('fc.packaging')} help={t('fc.help.pack')}>
-          {working.packaging.length === 0 ? null : (
+          {packagingLines.length === 0 ? null : (
             <>
               <p className={styles.label}>
                 {t('fc.packagingQtyFor', { per: t(modeKey === null ? 'fc.packagingPer.unit' : PACKAGING_PER[modeKey]) })}
               </p>
               <ul className={styles.lines}>
-                {working.packaging.map(line => renderLine(line, 'packaging'))}
+                {packagingLines.map(line => renderLine(line, 'packaging'))}
               </ul>
             </>
           )}
           <Button className={styles.add} onPress={addPackaging}>{t('fc.addPackaging')}</Button>
+        </CardSection>
+        )}
+
+        {/* Resale (13 Dec 2026): something bought and sold as it is, with a markup of its own. Hidden wherever packaging is. */}
+        {semiCard ? null : (
+        <CardSection title={t('fc.resale')} help={t('fc.help.resale')}>
+          {resaleLines.length === 0 ? null : (
+            <>
+              <p className={styles.label}>
+                {t('fc.packagingQtyFor', { per: t(modeKey === null ? 'fc.packagingPer.unit' : PACKAGING_PER[modeKey]) })}
+              </p>
+              <ul className={styles.lines}>
+                {resaleLines.map(line => renderLine(line, 'resale'))}
+              </ul>
+            </>
+          )}
+          <Button className={styles.add} onPress={addResale}>{t('fc.addResale')}</Button>
         </CardSection>
         )}
 
@@ -986,6 +1083,7 @@ export function ProductForm({ id, product, draft, titleRef, onSaved, onBackToRea
               product={costed}
               tables={snap.tables}
               sellingPrice={costed.sellingPrice}
+              held={resaleHeld}
               onUse={price => { setNumber('sellingPrice', String(price)); }}
             />
           </CardStack>

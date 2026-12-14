@@ -6,6 +6,7 @@ import { ingredientDisplayName } from '@mise/shared/ingredient-name';
 import { outputLanguage } from '@mise/shared/market';
 import { unitChoices } from '@mise/shared/record-choices';
 import { packChoicesWithExtras } from '@mise/shared/pack-words';
+import { useDataServices } from '../data/DataContext';
 import { useT } from '../i18n/useT';
 import { useMoney } from '../session/useMoney';
 import { IngredientCard } from '../records/IngredientCard';
@@ -58,7 +59,11 @@ export function IngredientCardScreen({ id, newKind, preset }: Props) {
   const snapshot = useSuppliers();
   const handBack = useHandBack();
   const deletions = useIngredientDeletions();
-  const { canManage, location } = useSession();
+  const { canManage, location, locationId } = useSession();
+  const services = useDataServices();
+  // ⚠️ «Fill from a photo» is this section's own card only: a card opened from another section (a recipe's allergen card) has none.
+  const packSource = useMemo(() => services.packPhoto(locationId as string), [services, locationId]);
+  const packPhoto = useMemo(() => ({ read: packSource.readPack }), [packSource]);
   const mayPrice = useMayWritePrices();
   const money = useMoney();
   const [runDelete, deleteDialog, counting] = useDeleteIngredient();
@@ -202,6 +207,7 @@ export function IngredientCardScreen({ id, newKind, preset }: Props) {
         country={location?.country}
         money={money}
         readHistory={store.readPriceHistory}
+        packPhoto={cameFromElsewhere(state) ? undefined : packPhoto}
         titleRef={title}
         onSave={(payload, options) => {
           const saved = store.saveIngredient(id, payload, options);

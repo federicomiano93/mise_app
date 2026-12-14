@@ -154,8 +154,9 @@ describe('a file goes through every step', () => {
     await second.user.click(button('Done'));
     await waitFor(() => { expect(second.router.state.location.pathname).toBe('/suppliers'); });
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-    // «Done» adds the file to the log (the log was emptied above); no ingredient, price or decision is written.
-    expect(importing.writes.slice(written).map(write => write.kind)).toEqual(['importLog']);
+    // «Done» adds the file to the log (the log was emptied above) and its invoices to the costs register; no ingredient, price or
+    // decision is written.
+    expect(importing.writes.slice(written).map(write => write.kind)).toEqual(['importLog', 'expenses']);
     expect(importing.ingredients).toHaveLength(2);
   });
 });
@@ -511,7 +512,8 @@ describe('every kind of product', () => {
     const water = item('ing-water', { name: 'Acqua naturale', supplierId: 'sup-1', supplierCode: 'AQ', kind: 'resale', weight: '0.5 l' });
     const { user, importing } = await open({ ingredients: [water] });
     // This month the line no longer names a drink: the reader takes it for an ingredient. The code still finds the water.
-    await toIngredients(user, invoiceZip([{ ...WATER, desc: 'SABRINELLA NATURALE 1/2 LT X 12' }]));
+    // Billed in pieces: a carton («CT») of a small piece with no count is now a doubtful price that waits for a look.
+    await toIngredients(user, invoiceZip([{ ...WATER, desc: 'SABRINELLA NATURALE 1/2 LT X 12', unit: 'PZ' }]));
     await importAll(user, 'Import 1 product');
     expect(importing.ingredients).toHaveLength(1);
     expect(importing.ingredients[0]).toMatchObject({ id: 'ing-water', kind: 'resale', name: 'Acqua naturale' });

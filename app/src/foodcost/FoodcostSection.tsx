@@ -14,12 +14,13 @@ import { FoodcostDetail } from './FoodcostDetail';
 import { FoodcostList } from './FoodcostList';
 import { messageText } from './foodcostMessages';
 import { FROM_LIST, FROM_PRICES, ScrollTopContext, cameFromList, cameFromPrices } from './foodcostNav';
-import { FOODCOST_PATH, pricesPath, productPath, resolveFoodcostPath, settingsPath } from './foodcostPath';
+import { FOODCOST_PATH, expensesPath, isSheet, pricesPath, productPath, resolveFoodcostPath, settingsPath } from './foodcostPath';
 import type { ShownView } from './foodcostPath';
 import { FoodcostReturnProvider, carriedCard, carryCard, forgetCarriedCard } from './foodcostReturn';
 import type { CardOpener, FoodcostReturn } from './foodcostReturn';
-import { HandBackProvider, PRICES_OPENER, SETTINGS_OPENER, productOpener, useHandBackState } from './handBack';
+import { HandBackProvider, EXPENSES_OPENER, PRICES_OPENER, SETTINGS_OPENER, productOpener, useHandBackState } from './handBack';
 import { ProductPreviewDialog } from './ProductPreviewDialog';
+import { useMayOpenExpenses } from './useMayOpenExpenses';
 import styles from './FoodcostSection.module.css';
 
 // Food cost: the products worst food cost first and, beside them from 1000px, the chosen product,
@@ -62,7 +63,17 @@ function FoodcostScreen() {
   if ('redirect' in resolved) {
     return <Navigate to={resolved.redirect} replace state={navigationType === 'POP' ? KEEP_FOCUS : state} />;
   }
-  return <FoodcostLayout view={resolved.view} />;
+  return <GatedLayout view={resolved.view} state={state} navigationType={navigationType} />;
+}
+
+// The costs register is for whoever runs the place in an Italian venue (the rules read it for nobody else): anybody else who opens its
+// address is sent to the list, never to a page that could only say «could not be read».
+function GatedLayout({ view, state, navigationType }: { view: ShownView; state: unknown; navigationType: string }) {
+  const may = useMayOpenExpenses();
+  if (view.kind === 'expenses' && !may) {
+    return <Navigate to={FOODCOST_PATH} replace state={navigationType === 'POP' ? KEEP_FOCUS : state} />;
+  }
+  return <FoodcostLayout view={view} />;
 }
 
 function FoodcostLayout({ view }: { view: ShownView }) {
@@ -71,7 +82,7 @@ function FoodcostLayout({ view }: { view: ShownView }) {
   const { pathname, search, state } = useLocation();
   // One move of the section is a new pathname OR a new query.
   // ⚠️ The prices sheet writes its filters in the query with a replace: typing is not a move (no scroll reset, no fresh boundary).
-  const place = view.kind === 'prices' ? pathname : pathname + search;
+  const place = isSheet(view) ? pathname : pathname + search;
   const split = useMediaQuery(SPLIT_QUERY);
   const handBack = useHandBackState();
   const { canManage } = useSession();
@@ -91,9 +102,9 @@ function FoodcostLayout({ view }: { view: ShownView }) {
   // split, with something already open beside the list, picking another is lateral and replaces it
   // — and keeps whatever the entry it replaces knew about where Back goes.
   const openScreen = (to: string, extra: object = {}) => {
-    // «Suggested prices» is a screen of its own, not a detail beside the list: a product opened from it is one level down (a push), so
+    // «Overview» is a screen of its own, not a detail beside the list: a product opened from it is one level down (a push), so
     // Back — the card's and the browser's — returns to the sheet with its filters, on the split too.
-    if (split && view.kind !== 'list' && view.kind !== 'prices') {
+    if (split && view.kind !== 'list' && !isSheet(view)) {
       void navigate(to, { replace: true, state: { ...(cameFromList(state) ? FROM_LIST : KEEP_FOCUS), ...(cameFromPrices(state) ? FROM_PRICES : {}), ...extra } });
     } else {
       // On a phone the list is hidden behind what opens, and the page shrinks to it: the place in
@@ -120,7 +131,7 @@ function FoodcostLayout({ view }: { view: ShownView }) {
     handBack.expect(productOpener(id));
     setPreviewId(id);
   };
-  // «Close»: the row that opened the preview takes the focus again (or «Suggested prices» if it is gone), once the dialog has gone —
+  // «Close»: the row that opened the preview takes the focus again (or «Overview» if it is gone), once the dialog has gone —
   // a focus given while the dialog still holds it would be pulled back into it.
   const closed = useRef(false);
   const closePreview = () => {
@@ -151,6 +162,10 @@ function FoodcostLayout({ view }: { view: ShownView }) {
     handBack.viaPrices();
     openScreen(productPath(id), FROM_PRICES);
   };
+  const openExpenses = () => {
+    handBack.expect(EXPENSES_OPENER);
+    openScreen(expensesPath);
+  };
   const openSettings = () => {
     // The gear of the Settings view itself (on the split): already here, nothing to open.
     if (view.kind === 'settings') return;
@@ -172,7 +187,9 @@ function FoodcostLayout({ view }: { view: ShownView }) {
     const area = scrollArea();
     // The same address twice is StrictMode running the effect again, not a move.
     if (before === null || before.place === place || area === null) return;
-    if (view.kind === 'prices') {
+    if (view.kind === 'expenses') {
+      area.scrollTop = 0;
+    } else if (view.kind === 'prices') {
       // Back to the sheet finds its place again; arriving from the list starts at the top.
       area.scrollTop = before.kind !== 'prices' && pricesTop.current !== null ? pricesTop.current : 0;
       pricesTop.current = null;
@@ -270,15 +287,16 @@ function FoodcostLayout({ view }: { view: ShownView }) {
         // ⚠️ THE GEAR IS DRAWN ONLY FOR WHOEVER RUNS THE PLACE (`canManage`): Settings holds a wage figure. The session is known before
         // this screen exists (SectionRoute), so it is never drawn and then taken away. `null` keeps the title row one white band either way.
         // On a phone the gear is the LIST's: a detail fills the page and has its own Back (on the split it stays on every view).
-        gear={canManage && view.kind !== 'prices' && (split || view.kind === 'list') ? <SettingsGear ref={gearNode} aria-current={view.kind === 'settings' ? 'true' : undefined} onPress={openSettings} /> : null}
+        gear={canManage && !isSheet(view) && (split || view.kind === 'list') ? <SettingsGear ref={gearNode} aria-current={view.kind === 'settings' ? 'true' : undefined} onPress={openSettings} /> : null}
       >
-        <div className={styles.layout} data-view={view.kind === 'list' ? 'list' : view.kind === 'prices' ? 'prices' : 'detail'}>
+        <div className={styles.layout} data-view={view.kind === 'list' ? 'list' : isSheet(view) ? 'prices' : 'detail'}>
           <div className={styles.list}>
             <PartBoundary>
               <FoodcostList
                 openProductId={view.kind === 'product' || view.kind === 'history' ? view.id : null}
                 onOpenProduct={openProduct}
                 onOpenPrices={openPrices}
+                onOpenExpenses={openExpenses}
               />
             </PartBoundary>
           </div>

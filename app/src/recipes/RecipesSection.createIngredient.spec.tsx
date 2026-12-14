@@ -187,7 +187,7 @@ describe('the door in the chooser', () => {
     await view.user.click(dialog.getByRole('button', { name: CREATE }));
     const region = await cardRegion();
     expect(screen.queryByRole('dialog', { name: 'Link to' })).not.toBeInTheDocument();
-    expect(region.getByRole('textbox', { name: 'Name in the message' })).toHaveValue('Rye flour');
+    expect(region.getByRole('textbox', { name: 'Order list name' })).toHaveValue('Rye flour');
   });
 });
 
@@ -196,7 +196,7 @@ describe('the card', () => {
     const view = await open('/recipes/new');
     const region = await openCard(view);
     expect(await card()).toBeInTheDocument();
-    expect(region.getByRole('textbox', { name: 'Name in the message' })).toHaveValue('Rye flour');
+    expect(region.getByRole('textbox', { name: 'Order list name' })).toHaveValue('Rye flour');
     expect(region.queryByRole('combobox', { name: /type|kind/i })).not.toBeInTheDocument();
     expect(region.queryByRole('button', { name: /photo/i })).not.toBeInTheDocument();
     // The cursor starts on the card's title, as when the same card opens on its own screen.
@@ -314,14 +314,13 @@ describe('Save in the card', () => {
   it('⚠️ writes one ingredient, links the row to it when the recipe is saved, names the row, says so and focuses the amount', async () => {
     const view = await startRecipe();
     const region = await openCard(view);
-    await view.user.type(region.getByRole('textbox', { name: 'Name in lists' }), 'Rye');
     await saveCard(view, region);
     const writes = view.suppliers.writes.filter(write => write.op === 'ingredient-save');
     expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({ data: { name: 'Rye flour', shortName: 'Rye' } });
+    expect(writes[0]).toMatchObject({ data: { name: 'Rye flour', shortName: '' } });
     // Nothing has been written to the recipe yet.
     expect(view.source.recipeWrites).toEqual([]);
-    expect(ingredientBoxes(view.region)[0]).toHaveValue('Rye');
+    expect(ingredientBoxes(view.region)[0]).toHaveValue('Rye flour');
     await waitFor(() => { expect(amountBoxes(view.region)[0]).toHaveFocus(); });
     expect(screen.getByText('Ingredient saved.').closest('[role="status"]')).not.toBeNull();
 
@@ -331,7 +330,7 @@ describe('Save in the card', () => {
     await waitFor(() => { expect(view.source.recipeWrites).toHaveLength(1); });
     const row = (view.source.recipeWrites[0]!.data!.ingredients as Record<string, unknown>[])[0]!;
     expect(linkOf(row)).toMatchObject({ kind: 'ingredient', refId: writes[0]!.id });
-    expect(row.label).toBe('Rye');
+    expect(row.label).toBe('Rye flour');
   });
 
   it('⚠️ for a price writer the price and its history go in the same batch', async () => {

@@ -43,6 +43,7 @@
 import { lineUnit, cleanUnit, qtyWithUnit } from './order-unit';
 import { labelWord } from './market';
 import { linePackWord, packTypeOf, qtyWithPack } from './pack-type';
+import { ingredientDisplayName, supplierMessageName } from './ingredient-name';
 
 // One line of a message: a name, its weight, a quantity and, only for an ingredient that can be ordered in more
 // than one unit, the unit.
@@ -86,17 +87,47 @@ export const compareLabels: (a: string, b: string) => number = new Intl.Collator
 // filtering `entries` its own way, so the two can never quietly select a
 // different set of rows from the same draft.
 export function orderedItems(ingredients?: readonly unknown[] | null, entries?: unknown): OrderItem[] {
+  return orderedRows(ingredients, entries).map(row => row.item);
+}
+
+// ⚠️ MISE 2 ONLY (two names, review of Dec 2026): two lines of ONE order that would read the same — the same name the supplier
+// reads AND the same weight — get the list name behind, «CORNETTO SURG. GR.80 (Cornetto crema)», so the message, the flat list and the
+// print agree and two products are never added into one line. When the list name is the same as the sent name there is nothing to
+// add, and the lines stay as they are (nothing can tell them apart).
+function withListNames<T extends { item: OrderItem; list: string }>(rows: T[]): T[] {
+  const key = (item: OrderItem): string => `${String(item.name || '').trim().toLowerCase()}|${String(item.weight || '').trim().toLowerCase()}`;
+  const counts = new Map<string, number>();
+  rows.forEach(row => counts.set(key(row.item), (counts.get(key(row.item)) || 0) + 1));
+  return rows.map(row => {
+    if ((counts.get(key(row.item)) as number) < 2) return row;
+    const name = String(row.item.name || '').trim();
+    const list = row.list.trim();
+    if (!list || list.toLowerCase() === name.toLowerCase()) return row;
+    return { ...row, item: { ...row.item, name: `${name} (${list})` } };
+  });
+}
+
+// The rows of orderedItems with the ingredient each one came from, so a screen that needs the ingredient behind a line (the summary
+// sheet: its price) pairs by identity, never by the text of the label.
+export interface OrderedRow { id: string; ingredient: unknown; item: OrderItem }
+export function orderedRows(ingredients?: readonly unknown[] | null, entries?: unknown): OrderedRow[] {
   const byId = entries as Record<string, { qty?: number } & Record<string, unknown>> | null | undefined;
-  return (ingredients || [])
+  const rows = (ingredients || [])
     .filter(ing => (byId?.[(ing as { id: string }).id]?.qty || 0) > 0)
     .map(ing => {
-      const i = ing as { id: string; name?: unknown; weight?: unknown };
-      const item: OrderItem = { name: i.name, weight: i.weight || '', qty: byId![i.id]!.qty };
+      const i = ing as { id: string; weight?: unknown };
+      // ⚠️ MISE 2 ONLY: what the supplier reads is the invoice name when there is one (supplierMessageName), not the list name.
+      const base: OrderItem = { name: supplierMessageName(ing), weight: i.weight || '', qty: byId![i.id]!.qty };
       const unit = lineUnit(ing, byId![i.id]);
-      if (unit) return { ...item, unit };
-      const pack = linePackWord(ing, byId![i.id]);
-      return pack ? { ...item, pack } : item;
+      let item: OrderItem = base;
+      if (unit) item = { ...base, unit };
+      else {
+        const pack = linePackWord(ing, byId![i.id]);
+        if (pack) item = { ...base, pack };
+      }
+      return { id: i.id, ingredient: ing, item, list: ingredientDisplayName(ing) };
     });
+  return withListNames(rows).map(({ id, ingredient, item }) => ({ id, ingredient, item }));
 }
 
 // One supplier's items as sorted `{ label, qty }` lines — the EXACT shape and
@@ -275,21 +306,28 @@ export function itemsFromQuantities(
   const live = ingredientsById as Record<string, { name?: unknown; weight?: unknown; unit?: unknown; packUnit?: unknown; packCount?: unknown } | undefined> | null | undefined;
   const frozen = names as Record<string, unknown> | null | undefined;
   const unitOf = units as Record<string, unknown> | null | undefined;
-  return Object.keys(qs)
+  const rows = Object.keys(qs)
     .map(id => {
       const l = live?.[id];
-      const item: OrderItem = {
-        name: l?.name || frozen?.[id] || labelWord('deletedIngredient', language),
+      const base: OrderItem = {
+        // The same name the first send used (supplierMessageName); a deleted ingredient falls back to the one frozen on the day.
+        name: (l && supplierMessageName(l)) || frozen?.[id] || labelWord('deletedIngredient', language),
         weight: (l && l.weight) || '',
         qty: num(qs[id]),
       };
       const unit = cleanUnit(unitOf?.[id]);
-      if (unit) return { ...item, unit };
-      // Mise 2 only: no unit was frozen into the record, so the line reads as the card's CURRENT package word, if it has one.
-      const pack = l ? packTypeOf(l) : '';
-      return pack ? { ...item, pack } : item;
+      let item: OrderItem = base;
+      if (unit) item = { ...base, unit };
+      else {
+        // Mise 2 only: no unit was frozen into the record, so the line reads as the card's CURRENT package word, if it has one.
+        const pack = l ? packTypeOf(l) : '';
+        if (pack) item = { ...base, pack };
+      }
+      return { item, list: l ? ingredientDisplayName(l) : '' };
     })
-    .filter(it => (it.qty as number) > 0)
+    .filter(row => (row.item.qty as number) > 0);
+  return withListNames(rows)
+    .map(row => row.item)
     .sort((a, b) => compareLabels(itemLabel(a.name, a.weight), itemLabel(b.name, b.weight)));
 }
 

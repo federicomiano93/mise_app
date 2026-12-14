@@ -12,7 +12,7 @@
 //
 // The numbers this file freezes are what somebody will actually buy.
 
-import { ingredientLabel, ingredientsOf, recordedName, wholeNumber } from './archive';
+import { ingredientDisplayLabel, ingredientsOf, recordedName, wholeNumber } from './archive';
 import { addDays, isBefore, toISODate } from './day';
 import { cleanUnit, entryUnit, lineUnit, recordUnit, sameUnit } from './order-unit';
 import { supplierLabel } from './supplier-label';
@@ -132,7 +132,8 @@ export function buildOrderRequest({
       const unit = lineUnit(ing, lines[ing.id]);
       if (unit) units[ing.id] = unit;
       // Frozen the day it was sent, so a list still names what was asked for after the ingredient is renamed or deleted.
-      names[ing.id] = ingredientLabel(ing);
+      // ⚠️ THE LIST NAME, not what a supplier reads: this list is an internal request between colleagues, never sent to a supplier.
+      names[ing.id] = ingredientDisplayLabel(ing);
       supplierOf[ing.id] = supplierId;
       used = true;
     });

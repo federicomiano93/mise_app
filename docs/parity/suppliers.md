@@ -1565,3 +1565,103 @@ Found by code review and by driving a real drinks supplier's zip on the emulator
   on that save. Acceptable for a rollback only.
 - **Specs:** `allergen-model.spec`, `allergen-match.spec`, `allergen-terms.spec`, `market.spec`, `nuts-unspecified-label.spec`,
   `allergenCardModel.spec`, `toComplete.spec`, `SuppliersSection.toComplete.spec`, `SuppliersSection.ingredient.allergens.spec`.
+
+## Invoice reader fixes — as built (13 Dec 2026)
+
+Mise 2 only; the current app and `tests/*.mjs` are unchanged. Found by running the reader on a real year of invoices and comparing
+before and after each step (counts and families only; no real line is kept in the repo).
+
+- **«Uguale a»** (`invoice-import-model.ts` `ingredientLabel`): the option shows the stored invoice name first, the list name in
+  brackets; one name when the two are equal ignoring case and spaces. The archive's own `ingredientLabel` is not touched.
+- **Types** (`keywords.ts`, twins in `invoice-import/classify.py`, order in `classify`): five new patterns after `BEVERAGE_RE`:
+  `NOT_GOODS_RE` (utility, levy and labour bills, start of line, excluded as costs), `NONFOOD_FIRST_RE` (cleaning and personal-care
+  goods, before the food words), `PACKAGING_FIRST_RE` (pirottini, ribbons, napkins, trays… anywhere; scatola, vassoi, piatti… only at
+  the start of the line), `FOOD_MORE_RE` (a pasta, a degreased ham, a cake), `DRINK_FIRST_RE` (a juice at the start of the line, cola
+  in any spelling). `keywords.spec.ts` compares each with its Python twin; the seven original patterns are untouched. `nastro` is
+  not caught before «azzurro» (a beer). A box size (`N×N×N`, or two numbers with a decimal) is taken out before the size is read
+  (`withoutBoxSize`), unless a real unit follows or precedes it; no food word and no weight left means packaging.
+- **Weights and prices:** `CL.75`; the capsule count is multiplied in again for packs in grams (`singleBottles` is for litres only);
+  `loose-pack.ts` reads doubtful weights for food sold by the piece (`G850`, `L1`, `4x2.5` with a decimal, a trailing 50–5000 as
+  grams, never a range end or a code word); `price-doubt.ts` marks prices outside 0.30–100 €/kg-l for food (salt, water, ice exempt
+  from the floor), drinks above 12 €/l (not wine), a carton of a small piece with no count, and a price 5× from the product's own
+  median. The mark is `doubt: 'weight' | 'price'` on the price point (never saved); the model turns it into the check reasons
+  `weight-doubt` / `price-doubt` (`CHECK_REASONS`, a Mise 2 difference in `parity.spec.ts`), skipped when the stored price in the same
+  unit is within 30 %. ⚠️ A NEW row with such a reason is shown under «Da controllare» but, like the older-invoice reason, is created
+  by «import all» unless the person answers «Do not import»; a matched row writes nothing until confirmed.
+- **Names:** `lot-text.ts` `stripLot` takes «LOTTO code» and «SCAD./EXP/TMC date» out of `normaliseName`, `invoiceNameOf`, `cleanName`
+  and `foldInvoiceName` (both sides of a comparison, so items saved with such text still match). Packaging names keep sizes and the
+  word «Scatola» (`packaging-name.ts`, with `everyKind`); a leading code is dropped only when it is digits plus one or two letters that
+  are not a unit, or four digits and more.
+- **Specs:** `keywords.spec`, `classify.spec` («Mise 2 only»), `lot-text.spec`, `every-kind.spec`, `parity.spec`,
+  `invoice-import-model.spec`, `importWords.spec`, `IngredientRow.spec`; Python `test_classify.py` mirrors the classifier tests by hand.
+- **After the review (13 Dec 2026):** a NEW row with a doubted weight or price is held like a matched one (`needsConfirmation`): «Use this
+  price» creates it, «Leave it for now» leaves it for the next import. Every doubted point is tried against the stored price, not only the
+  newest. Loose weights run after `stripLot`, refuse a code word before the number (LOT, PZ, CF, X, DIAM, MIS, MOD …) and anything above
+  25 kg or l, and are dropped when they leave no price to look at. The start-of-line words (`scatol`, `vassoi`, `spugna`, `griglia`, `pul.`)
+  split into `PACKAGING_START_RE` / `NONFOOD_START_RE` and give way to a real weight (and, for the cleaning ones, to a food word);
+  `FOODISH_BOX_RE` keeps a box size from making wafers or pizza discs packaging. `foldInvoiceName` trims the separators lot text leaves, and
+  a remembered «do not import» is also looked up under the key the name had before lot text was removed (`legacyNormaliseName`).
+  `price-doubt.ts` leaves «da verificare» prices out of the median.
+
+## 3e-8 — as built (13 Dec 2026)
+
+Fill an ingredient's pack list, allergens and nutrition from a photo of the packet. Items C117–C130 stand; what differs:
+
+- **The reader also reads the nutrition table** (his ask of 29 Nov). `functions/pack-photo-model.js`: the strict tool gains `nutritionFound`,
+  `nutritionPer` (`100g | 100ml | other`) and one `number | null` per nutrient key (the eight of `NUTRIENTS`); the prompt says per 100 g / per 100 ml
+  column only, never the portion, null when not printed, «<0,1» is null, nothing computed (no kJ from kcal). A value outside the ceilings of
+  `shared/src/allergen-model.ts` (kj 4000, kcal 1000, the rest 100, never negative) comes back `null`, not clamped; 0 stays 0 (a test compares
+  the keys and ceilings with the TypeScript file). The answer is `{ ok, text, notes, nutrition: {per, values} | null, remaining }`; `ok` is true
+  when either half was read; `text` is `''` (never null) when only the table was read, because the rollback copy writes `answer.text` on `ok: true`.
+  Charging, order of checks, limits unchanged; the log says only whether a table was found.
+- **No separate capture screen** (C119): a `SheetDialog` over the untouched card (`records/PackPhotoSheet.tsx`), so what was typed survives.
+  «Take a photo» (camera) and «From gallery» (no `capture`), up to 5 thumbnails with a remove each, «Read». Offline is said before the call (C121);
+  closing mid-read asks nothing and never loses the card; `markBusy` is held by the call; a late answer does nothing (C129).
+- **WHAT WAS READ is shown first, nothing is written** (C128 replaced): «Ingredient list» and «Nutrition per 100 g», each with a checkbox, unticked
+  with «The card already has one» when the card holds something (no «Replace?» question: the person chooses). Per 100 ml: heading says so, never
+  ticked by itself. `other`: not offered, one line says why. A half the venue hides (allergens/nutrition off) is not offered; both off: no button.
+- **«Use on the card»** puts the text in the pack box and runs the same `propose()` typing ends in at once (pre-ticks boxes; a stored check lapses
+  exactly as for typing), and writes the figures into their boxes in the venue's number layout (a figure not read empties its box: see below). ⚠️ It never
+  ticks «I have checked» and never touches the stamp (`packPhotoKeys.spec.ts` reads the code). Truncated at 4000 is said in the sheet.
+- **Where the button is:** the section's own ingredient card only (`IngredientCardScreen`), above the folds, never from Orders, Recipes or the
+  import. Drawn when `locations/{lid}.packPhoto === true` (read live), the card is food, and allergens or nutrition is on.
+- **The switch** (C118): third row of Settings › ingredient card, `canManageVenue` only; asks with the cost on the way ON, never on the way OFF; the
+  venue is read again in every case (a call the phone gave up on may still have changed it).
+- Phrases: `shared/src/pack-photo-model.ts` (19 codes, `sup.pack.err.*`); only «offline» mentions the connection.
+- **After the first review (13 Dec 2026):**
+  - ⚠️ A photographed text that DIFFERS from the card's always drops «I have checked» and voids the stamp (`lapseForPhotoText`), whether or not a box
+    moved (a list that only asks questions moved none); the pack fold opens so the questions are seen. A word the pack names that a person had
+    unticked (reconcileTicks leaves it) is named on the card: «The pack also names: Milk» (`namedButNotTicked`, food words by country).
+  - ⚠️ Choosing the table REPLACES the whole table: a figure not read EMPTIES its box; the nutrition head says how many are empty.
+  - Prompt: only sodium printed → salt null; a printed comma is a decimal mark, «1.550 kJ» is 1550; «as sold» column only, a pack with only «as prepared» → `other`.
+    `{per:'other'}` is kept even with nothing read (server and `readPackAnswer`), so «not per 100 g» can be said.
+  - `nutritionDoubts` (shared): kJ/kcal ratio outside 3.8–4.6 (both over 20), saturates over fat, sugars over carbohydrate (0.1 g), fat+carbs+protein+salt over 105
+    → the table opens UNTICKED with «These values do not add up». Numbers are never corrected. Per 100 ml adds «The card is per 100 g: the values may change.»
+  - Focus: back on «Read» after a failed or empty read; after a removal to the next remove button, else the gallery picker. A tap on the scrim (and Escape) closes
+    only an idle sheet, not while reading nor over an unused answer; the × always does. Figures in the sheet use the venue's number layout; thumbnails are «Photo n»;
+    the «Filled in» line is set 300 ms after the sheet closes (announced); the sheet closes when the switch goes off; `session/busy.ts` names the sheet.
+  - Cost sentence: «a few pence» / «pochi centesimi». ⚠️ No figure could be supported from the repo (no price note exists for the readers) and the model's price is not
+    written anywhere in it, so «about a cent» and «200 packets» were dropped.
+  - Old client, table-only answer: `text: ''` makes the rollback copy return silently with nothing written (a read that did nothing); accepted.
+- **Specs:** `SuppliersSection.packPhoto.spec`, `packPhotoKeys.spec`, `packPhotoSource.spec`, `pack-photo-model.spec` (shared), `tests/pack-photo-model.test.mjs`.
+- **Not verified:** the real reader (never called: paid); a real photo on the tablet; the sheet's look at 296/360/1024 (specs only).
+
+## Two names per ingredient — as built (13 Dec 2026)
+
+Federico's decision (mockup `mockup-nomi-e-spese.html`, section 1): an ingredient shows TWO names, not three. No rules change, no field, no migration.
+
+- **The card** has «Nome in fattura» (read-only, only when the ingredient has one; hint «Lo legge il fornitore nel tuo ordine.») and ONE editable box, «Nome lista ordini» / «Order list name» (required, `NAME_MAX` 200, no hint). It opens with the displayed name (`shortName || name`), so opening is not a change. The old «Nome nelle liste» box and its two hints are gone.
+- **Save** (`nameKeys` in `ingredientCardModel.ts`, used by `buildSave` and the card of before's `buildLegacySave`): ⚠️ THE NAMES COLLAPSE ONLY WHEN THE PERSON EDITED THE NAME BOX. Any other save (a price, a category) writes `name` and `shortName` exactly as stored and keeps nothing. An edited box writes `name` = the box and `shortName` = `''` (a merge needs the empty string to clear one). ⚠️ NOTHING IS LOST: an edited old card with a list name, no `invoiceName` and a different `name` also writes `invoiceName` = the old `name` (cut at 1000), so the supplier goes on reading what they read before. The store then settles the payload against the item AS STORED NOW (`settleNames`): an invoice name an import wrote meanwhile is never overwritten, and a CHANGED SUPPLIER writes `invoiceName` = `''` (the wording is the old supplier's, and the import matches per supplier, `poolFor`). The invoice import treats a kept name like any other: the next invoice with the same article code that reads differently offers the «name changed» question.
+- **What the supplier reads** (`supplierMessageName`, `shared/src/ingredient-name.ts`, Mise 2 only, listed in the parity whitelist): the invoice name when there is one, else `name`. Used by `orderedItems` (the message; the weight stays out unless two lines read the same), `itemsFromQuantities` (an order sent again), `order-summary.ts` (the match key, so the price stays on the sheet, whose cost lines show the list name) and `archive.ts` `ingredientLabel` (what is frozen into `names` of a sent order). Sorting follows the text sent.
+- **Unchanged on purpose:** `ingredientDisplayName` (`shortName || name`) for every screen; labels keep reading `name`; `shortName` is still whitelisted and searched. `order-request-model.ts` (an internal list between colleagues) now freezes `ingredientDisplayLabel`, the list name.
+- **Other writers of an ingredient, none touches the names:** the recipe editor's allergen card (`confirmPayload`/`undoPayload`: the stored `name` as it is), the merge, the invoice import (`shortName: ''` only for a NEW ingredient, an existing one gets only `invoiceName`/codes), quick create (one name box, same card).
+- **What changes for a record already made:** nothing is rewritten. A sent order keeps its frozen `names`; History shows the live list name while the ingredient exists, else the frozen text.
+- **Specs:** `ingredient-name.spec` (`supplierMessageName`), `order-text.spec`, `order-summary.spec`, `archive.spec`, `order-request-model.spec`, `parity.spec`, `ingredientCardModel.spec`, `legacyPriceModel.spec`, `SuppliersSection.ingredient.*.spec`, `AllergenCard` specs.
+
+### Two names — fixes after the review (13 Dec 2026)
+
+- **Import:** `invoiceNameRead` offers the rename (the person chooses) also when the row only BECOMES the main code or has no code (first-code and no-code paths), so a kept old name can be replaced by the real description; a Mise 2 difference on purpose (`invoice-import-names.spec` M14 says it per implementation). The fuzzy step (`bestSimilarity`) scores `invoiceName` too, so a collapsed item whose code and description both changed is a question, never a silent `new`; the exact match (`namesOf`) is untouched.
+- **A clash in one order:** two lines with the same sent name AND weight get the list name behind, «CORNETTO SURG. GR.80 (Cornetto crema)» (`orderedRows`/`orderedItems`/`itemsFromQuantities`, `withListNames`). `order-summary.ts` pairs a line with its ingredient by id (`orderedRows`), never by label, and sorts the cost lines by the label it shows.
+- **Another supplier:** a line carrying `usualSupplierId` (line-supplier.ts) is sent under `name`, never the usual supplier's invoice wording. `supplierMessageName` drops leading `*` and spaces (WhatsApp bold).
+- **Searches that lost the old wording** now read the real `invoiceName` too: the recipe link chooser, its suggestions and `nameTaken` (`catalogue-model.ts`), the Food cost picker, the stocktake search and the merge search. `supplier.shortName` («Name in lists» on the SUPPLIER card) is unchanged.
+- **The card** shows «The supplier reads it too in your order.» under the box only while there is no invoice name; an old card with two names quotes the one the supplier reads: «The supplier reads «…» in your order.».

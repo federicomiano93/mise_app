@@ -99,12 +99,13 @@ describe('the ingredient card', () => {
     expect(region.getByRole('region', { name: /categories/i })).toBeInTheDocument();
   });
 
-  it('has the two switches, named, with their notes, and no pack-photo switch (that is step 3e-8)', async () => {
+  it('has the two panel switches, named, with their notes, and the pack-photo switch third, OFF by default (step 3e-8)', async () => {
     const { region } = await openSettings();
     const card = within(region.getByRole('region', { name: 'The ingredient card' }));
     expect(card.getByRole('switch', { name: 'Track allergens' })).toBeChecked();
     expect(card.getByRole('switch', { name: 'Track nutrition' })).toBeChecked();
-    expect(card.getAllByRole('switch')).toHaveLength(2);
+    expect(card.getAllByRole('switch')).toHaveLength(3);
+    expect(card.getByRole('switch', { name: 'Read a packet from a photo' })).not.toBeChecked();
     expect(card.getByText(/Off: no allergen boxes on a product/)).toBeInTheDocument();
   });
 

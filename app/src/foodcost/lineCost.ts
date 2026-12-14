@@ -1,4 +1,4 @@
-import { componentLineCost, packagingLineCost } from '@mise/shared/foodcost-model';
+import { componentLineCost, packagingLineCost, resaleLineCost } from '@mise/shared/foodcost-model';
 import type { CostTables } from '@mise/shared/foodcost-model';
 import type { Money } from '@mise/shared/currency';
 import { fcMoney } from '@mise/shared/fc-number';
@@ -24,7 +24,8 @@ type Translate = (key: MessageKey, params?: MessageParams) => string;
 
 // What a line is, as the cost model reads it. A recipe line is { recipeId, qtyKg }; an ingredient line
 // { kind: 'ingredient', ingredientId, qty, unit }; a packaging item { ingredientId, qtyPcs }.
-export type LineCostKind = 'recipe' | 'ingredient' | 'packaging';
+// A resale line is a packaging item with a markup (resaleLineCost: bought by weight, it is costed through its piece weight).
+export type LineCostKind = 'recipe' | 'ingredient' | 'packaging' | 'resale';
 
 export type LineCost = {
   // '' when there is nothing to say (the line's recipe or item no longer exists: the note says so).
@@ -53,10 +54,10 @@ export function lineCostView(
   let qty: unknown;
   let partial = false;
 
-  if (kind === 'packaging') {
+  if (kind === 'packaging' || kind === 'resale') {
     const ingredient = lookupIngredient(tables, entry.ingredientId);
     if (ingredient === null) return NONE;
-    ({ rate, rateUnit, cost, reason } = packagingLineCost(entry, ingredient));
+    ({ rate, rateUnit, cost, reason } = kind === 'resale' ? resaleLineCost(entry, ingredient) : packagingLineCost(entry, ingredient));
     qty = entry.qtyPcs;
   } else {
     const line = componentLineCost(kind === 'ingredient' ? { ...entry, kind: 'ingredient' } : entry, tables);

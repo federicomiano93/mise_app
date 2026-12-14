@@ -144,6 +144,17 @@ function world(lid) {
       nodate: [base(lid, {}), 'stays'],
       wrongtype: [base(lid, { updatedAt: old(500) }), 'stays'],
     },
+    // The costs register: the six stored keys, dated by the invoice's own day (London calendar of NOW: 18 Nov 2026).
+    expenses: {
+      old: [{ bakery: lid, date: '2024-11-17', supplierKey: 'k', supplierName: 'S', net: 10, guess: 'other' }, 'gone'],
+      edge: [{ bakery: lid, date: '2024-11-18', supplierKey: 'k', supplierName: 'S', net: 10, guess: 'other' }, 'stays'],
+      fresh: [{ bakery: lid, date: '2026-11-17', supplierKey: 'k', supplierName: 'S', net: 10, guess: 'other' }, 'stays'],
+      nodate: [{ bakery: lid, supplierKey: 'k', supplierName: 'S', net: 10, guess: 'other' }, 'stays'],
+      malformed: [{ bakery: lid, date: '17/11/2023', supplierKey: 'k', supplierName: 'S', net: 10, guess: 'other' }, 'stays'],
+      badday: [{ bakery: lid, date: '2023-02-30', supplierKey: 'k', supplierName: 'S', net: 10, guess: 'other' }, 'stays'],
+      wrongtype: [{ bakery: lid, date: old(1000), supplierKey: 'k', supplierName: 'S', net: 10, guess: 'other' }, 'stays'],
+      ancient: [{ bakery: lid, date: '2019-12-31', supplierKey: 'k', supplierName: 'S', net: 10, guess: 'other' }, 'stays'],
+    },
   };
 }
 
@@ -160,6 +171,8 @@ const EXPECTED = {
   devices: { wouldDelete: 1, skipped: 1, kept: 0 },
   errors: { wouldDelete: 1, skipped: 0, kept: 0 },
   usage: { wouldDelete: 1, skipped: 0, kept: 0 },
+  // 'old' goes; 'malformed', 'badday' and 'ancient' are returned by the range filter and refused by the model.
+  expenses: { wouldDelete: 1, skipped: 3, kept: 0 },
 };
 
 async function seed() {
@@ -185,9 +198,10 @@ const byKind = results => Object.fromEntries(results.map(r => [r.kind, r]));
 console.log('\nReport-only: every kind off');
 await seed();
 {
-  check('the shipped switch has every kind off', same(ENABLED, ALL_OFF));
+  // ⚠️ Every kind ships OFF but the costs register (decided with its plan): the report-only half below runs with all of them off.
+  check('the shipped switch has every kind off but the costs register', same(ENABLED, { ...ALL_OFF, expenses: true }));
   const log = recordingLog();
-  const results = byKind(await runRetention({ db, now: NOW, enabled: ENABLED, log }));
+  const results = byKind(await runRetention({ db, now: NOW, enabled: ALL_OFF, log }));
   for (const spec of KINDS) {
     const r = results[spec.kind];
     const want = EXPECTED[spec.kind];
@@ -242,6 +256,29 @@ await seed();
   // A second night finds nothing more to delete.
   const again = byKind(await runRetention({ db, now: NOW, enabled: ALL_ON, log: recordingLog() }));
   check('a second run deletes nothing more', KINDS.every(spec => again[spec.kind].deleted === 0));
+}
+
+// ── 2b. The SHIPPED switch: only the costs register deletes, nothing of any other kind is touched ──
+console.log('\nThe shipped switch');
+await seed();
+{
+  const log = recordingLog();
+  const results = byKind(await runRetention({ db, now: NOW, enabled: ENABLED, log }));
+  check('expenses: deletes its old invoices in both venues', results.expenses.mode === 'delete' && results.expenses.deleted === 2
+    && results.expenses.skipped === 6 && results.expenses.failedVenues.length === 0, JSON.stringify(results.expenses));
+  check('every other kind only reports', KINDS.filter(k => k.kind !== 'expenses').every(k =>
+    results[k.kind].mode === 'report-only' && results[k.kind].deleted === 0));
+  let untouched = true;
+  for (const lid of VENUES) {
+    for (const [collection, docs] of Object.entries(world(lid))) {
+      for (const [id, [, expected]] of Object.entries(docs)) {
+        const there = await exists(`locations/${lid}/${collection}/${id}`);
+        const shouldBe = collection === 'expenses' ? expected === 'stays' : true;
+        if (there !== shouldBe) { untouched = false; check(`shipped switch: ${lid}/${collection}/${id}`, false); }
+      }
+    }
+  }
+  check('the old invoice is gone, the one dated exactly 24 months ago, a missing and a malformed date all stay, and every other kind is whole', untouched);
 }
 
 // ── 3. The cap: a kind stops for the night at the cap, and the others go on ──

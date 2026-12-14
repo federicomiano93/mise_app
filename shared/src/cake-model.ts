@@ -11,7 +11,7 @@
 
 import type { CostTables, PackagingLine, Product, ProductComponent, SemiLine, SemiLineReason, CostResult } from './foodcost-model';
 import {
-  PRODUCT_MODEL, componentLineCost, costProduct, effectiveTarget, labourBatchCost, productCooking, productionCost, suggestedGrossPrice,
+  PRODUCT_MODEL, componentLineCost, costProduct, effectiveTarget, labourBatchCost, productCooking, productionCost, resaleFigures, suggestedGrossPrice,
 } from './foodcost-model';
 import { costPerKg } from './per-kg-model';
 import { roundTo } from './price-model';
@@ -455,7 +455,7 @@ export function cakeTotals(cake: Cake, tables: CostTables): CakeTotals {
     status: cost.status,
     // ⚠️ A line with no grams counts as 0 g and is left out of the product: the cost is then incomplete, never «cheap».
     partial: pc.partial || missingLines > 0,
-    suggestedGross: suggestedGrossPrice({ unitCost: pc.unitCost, vatRate: product.vatRate, targetPct: effectiveTarget(product, tables) }),
+    suggestedGross: suggestedGrossPrice({ unitCost: pc.unitCost, vatRate: product.vatRate, targetPct: effectiveTarget(product, tables), ...resaleFigures(product, tables) }),
     perSlice: {
       cost: perSliceOf(pc.unitCost),
       total: perSliceOf(pc.totalUnitCost),

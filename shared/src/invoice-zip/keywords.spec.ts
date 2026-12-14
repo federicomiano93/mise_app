@@ -22,11 +22,15 @@ const pythonSource: string = pythonText;
 const pythonSourceRef = { current: pythonText };
 
 const NAMES =['NOISE_RE', 'COSTS_RE', 'DISCOUNT_RE', 'FOOD_RE', 'READY_RE', 'PACKAGING_RE', 'BEVERAGE_RE'] as const;
+// ⚠️ MISE 2 (13 Dec 2026): eight more patterns, after the seven, in keywords.ts and classify.py alone (never in the frozen current
+// app, so the source-text comparison with js/ above does not read them). Each is compared with its Python twin like the others.
+const MISE2_NAMES = ['NOT_GOODS_RE', 'NONFOOD_FIRST_RE', 'NONFOOD_START_RE', 'PACKAGING_FIRST_RE', 'PACKAGING_START_RE', 'FOODISH_BOX_RE',
+  'FOOD_MORE_RE', 'DRINK_FIRST_RE'] as const;
 
 // ⚠️ MISE 2 (14 Nov 2026): the non-food words (tools, clothing, cleaning) are a pattern of their own in keywords.ts, NONFOOD_RE,
 // the line type «altro». In classify.py and in the frozen current app they are still the tail of PACKAGING_RE, so the port's
 // packaging pattern is compared as PACKAGING_RE + «|» + NONFOOD_RE: not one word may be added to or lost from either side.
-const portPattern = (name: (typeof NAMES)[number]): RegExp => (name === 'PACKAGING_RE'
+const portPattern = (name: (typeof NAMES)[number] | (typeof MISE2_NAMES)[number]): RegExp => (name === 'PACKAGING_RE'
   ? new RegExp(`${keywords.PACKAGING_RE.source}|${keywords.NONFOOD_RE.source}`, keywords.PACKAGING_RE.flags)
   : keywords[name]);
 
@@ -114,11 +118,11 @@ function toJavaScript(python: string): string {
 
 describe('the keyword patterns of keywords.ts are those of invoice-import/classify.py', () => {
   test('keywords.ts holds exactly the seven patterns, and Mise 2\'s NONFOOD_RE', () => {
-    expect(Object.keys(keywords).sort()).toStrictEqual([...NAMES, 'NONFOOD_RE'].sort());
+    expect(Object.keys(keywords).sort()).toStrictEqual([...NAMES, ...MISE2_NAMES, 'NONFOOD_RE'].sort());
     expect(keywords.NONFOOD_RE.flags).toBe('iu');
   });
 
-  test.each(NAMES)('%s has the same words in the same order, and the flags iu', (name) => {
+  test.each([...NAMES, ...MISE2_NAMES])('%s has the same words in the same order, and the flags iu', (name) => {
     const port = portPattern(name);
     expect(port.flags, `${name}: flags`).toBe('iu');
     expect(

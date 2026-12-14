@@ -2,10 +2,10 @@
 // (UK/EU GDPR, his decision of 18 Nov 2026). WHAT goes and WHEN is retention-model.js; this
 // file only reads, asks the model, deletes and logs.
 //
-// ⚠️ IT SHIPS DELETING NOTHING. Every kind is off in ENABLED (retention-model.js): the function
-// still runs the queries every night and logs, per kind, how many records it WOULD delete and how
-// many it skipped. The owner reads a week of those lines in production before switching any kind
-// on, one line at a time.
+// ⚠️ IT SHIPS DELETING NOTHING, EXCEPT THE COSTS REGISTER. Every other kind is off in ENABLED
+// (retention-model.js): the function still runs the queries every night and logs, per kind, how many
+// records it WOULD delete and how many it skipped. The owner reads a week of those lines in
+// production before switching any kind on, one line at a time. `expenses` ships on (see there).
 //
 // ⚠️ SAFETY, each pinned by tests/retention-model.test.mjs or tests/rules/retention-check.mjs:
 //   • a record whose date cannot be read is never deleted (the model says 'skip');

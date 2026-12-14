@@ -12,6 +12,8 @@ type Props = {
   // The product as typed (normalised) — or as stored, in the read view — and the tables its figures are worked out from.
   product: unknown;
   tables: CostTables;
+  // A resale line is half typed: the ideal price is not shown (it would be the old formula's).
+  holdIdeal?: boolean;
 };
 
 type Shown = { preview: ProductPreview; costed: boolean };
@@ -24,7 +26,7 @@ type Shown = { preview: ProductPreview; costed: boolean };
 // ⚠️ A FAULT HERE MUST NOT TAKE THE CARD DOWN (P17): the summary is a reading aid, and the form is drawn beside it.
 // ⚠️ IT STAYS MOUNTED when there is nothing to show, so whether «Details» is open survives the product being un-costed for a
 // moment (a cleared price) and costed again.
-export function ProductSummary({ product, tables }: Props) {
+export function ProductSummary({ product, tables, holdIdeal = false }: Props) {
   const { t } = useT();
   const money = useMoney();
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -33,11 +35,12 @@ export function ProductSummary({ product, tables }: Props) {
   const shown = useMemo((): Shown | null => {
     try {
       const costed = productionCost(product, tables).batchCost !== null;
-      return { preview: productPreview(product, tables, foodcostTranslate(t)), costed };
+      const preview = productPreview(product, tables, foodcostTranslate(t));
+      return { preview: holdIdeal ? { ...preview, idealGross: null, idealNet: null } : preview, costed };
     } catch {
       return null;
     }
-  }, [product, tables, t]);
+  }, [product, tables, t, holdIdeal]);
   const extras = useMemo(() => (shown !== null && shown.costed ? summaryExtras(product, tables) : null), [shown, product, tables]);
 
   if (shown === null) return null;

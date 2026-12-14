@@ -71,6 +71,8 @@ export function IngredientRow({
     if (row.checkReason === CHECK_REASONS.PRICE_JUMP) {
       return t('sup.imp.check.priceJump', { limit: Math.round(AVERAGED_PRICE_JUMP_LIMIT * 100) });
     }
+    if (row.checkReason === CHECK_REASONS.WEIGHT_DOUBT) return t('sup.imp.check.weightDoubt');
+    if (row.checkReason === CHECK_REASONS.PRICE_DOUBT) return t('sup.imp.check.priceDoubt');
     if (row.checkReason === CHECK_REASONS.OLDER_INVOICE) {
       // ⚠️ THE ROW'S CURRENT STATUS DECIDES (review R7): a NEW row answered «do not import» is no longer created.
       return t(row.status === 'new' ? 'sup.imp.check.olderInvoiceNew' : 'sup.imp.check.olderInvoice', { date: shortDate(row.checkDate, locale) });
@@ -118,7 +120,8 @@ export function IngredientRow({
           (a question answered «Same as X» can get a reason too). */}
       {row.checkReason && (row.held || needsConfirmation(row)) ? (
         <Choice label={t('sup.imp.ing.confirm.label')} value={confirmed ? USE : HOLD} onChange={value => { onConfirm(value === USE); }}>
-          <option value={HOLD}>{t('sup.imp.ing.confirm.hold')}</option>
+          {/* On a NEW row the hold means it is not created at all: said plainly, next to a «Create» chosen above. */}
+          <option value={HOLD}>{t(row.status === 'new' ? 'sup.imp.ing.confirm.holdNew' : 'sup.imp.ing.confirm.hold')}</option>
           <option value={USE}>{t('sup.imp.ing.confirm.use')}</option>
         </Choice>
       ) : null}

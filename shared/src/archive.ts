@@ -25,7 +25,7 @@
 // merged) stay readable by both the history view and the suggestion engine, so
 // nothing had to be migrated.
 
-import { ingredientDisplayName } from './ingredient-name';
+import { ingredientDisplayName, supplierMessageName } from './ingredient-name';
 import { supplierLabel } from './supplier-label';
 import { compareLabels } from './order-text';
 import {
@@ -171,11 +171,12 @@ export function buildSupplierArchive(
 // The label an order shows for an ingredient: "Bacon 2.27kg". One definition, so a
 // name frozen into a record matches what the live row would have shown.
 //
-// ⚠️ THIS IS THE LABEL OF WHAT WAS SENT: it keeps the INVOICE name on purpose, and it is what is
+// ⚠️ THIS IS THE LABEL OF WHAT WAS SENT: the name the supplier reads (supplierMessageName: the invoice name when there is
+// one, else `name`) plus the weight, on purpose, and it is what is
 // frozen into `names`. To put an ingredient on a SCREEN use ingredientDisplayLabel below.
 export function ingredientLabel(ing?: unknown): string {
   const r = ing as Row | null | undefined;
-  return [r?.name, r?.weight].filter(Boolean).join(' ');
+  return [supplierMessageName(ing), r?.weight].filter(Boolean).join(' ');
 }
 
 // The label a SCREEN shows for an ingredient: the «name to show» when there is one (ingredient-name.ts),

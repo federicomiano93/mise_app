@@ -3,7 +3,8 @@
 // back-filled.
 //
 // ⚠️ ONLY THE INVOICE IMPORT WRITES THESE THREE KEYS (and the merge tool, which carries them over): neither app's card lets a person
-// type an article code or an invoice description (ingredientCardModel.ts `buildSave` never sends them). So an item that holds one
+// type an article code or an invoice description (`buildSave` sends an `invoiceName` only to keep the OLD name of a card that had a list
+// name — nameKeys — and such an item gets the tag too, a known side effect). So an item that holds one
 // was made or linked by an import:
 //   • `supplierCode` — the supplier's article code of the pack (written when an import creates the item, or links an item that
 //     had none);

@@ -99,3 +99,20 @@ describe('planning the save', () => {
     expect(plan.ok && plan.changedLines).toBe(2);
   });
 });
+
+describe('a resale line on the card (13 Dec 2026)', () => {
+  it('comes back from the lab save with its markup: the lab owns weights and pieces, never the lines of packaging', () => {
+    const jar = { ...bread, packaging: [{ ingredientId: 'BOX', qtyPcs: 1 }, { ingredientId: 'JAR', qtyPcs: 1, markup: 2.5 }] };
+    const tables: CostTables = {
+      ...TABLES,
+      ingredients: {
+        ...TABLES.ingredients,
+        BOX: { id: 'BOX', name: 'Box', kind: 'packaging', priceUnit: 'pcs', pricePerUnit: 0.2 },
+        JAR: { id: 'JAR', name: 'Jar', priceUnit: 'pcs', pricePerUnit: 3.35 },
+      },
+    };
+    const plan = planLabSave(jar, tables, typed(startDraft(newDraft(jar), NOW), 'cooked', '900'), NOW + 60_000, ISO);
+    expect(plan.ok).toBe(true);
+    if (plan.ok) expect(plan.product.packaging).toEqual(jar.packaging);
+  });
+});

@@ -24,6 +24,8 @@ const SALT_LINE = { kind: 'ingredient', ingredientId: 'salt', qty: 20, unit: 'g'
 const GHOST_LINE = { kind: 'ingredient', ingredientId: 'ghost', qty: 5, unit: 'g' };
 
 const SECTIONS = ['Product', 'Made of', 'Baking', 'Packaging', 'Work', 'Price'];
+// The form has the Resale section after the packaging (13 Dec 2026); the read view draws it only when the card has such a line.
+const FORM_SECTIONS = ['Product', 'Made of', 'Baking', 'Packaging', 'Resale', 'Work', 'Price'];
 // The form's «?» texts; the read view says the same, except where a sentence only makes sense with boxes to type in (READ_HELP, step 3b).
 const HELP: Record<string, RegExp> = {
   'Summary per piece': /^The figures are for one piece\. Food cost is the cost of ingredients and packaging/,
@@ -95,7 +97,7 @@ describe('the order of the card', () => {
 
   it('form: the same order, the summary first, the foot last', async () => {
     await form('Green', GREEN());
-    expect(sectionTitles()).toEqual(SECTIONS);
+    expect(sectionTitles()).toEqual(FORM_SECTIONS);
     const order = [
       summary(), screen.getByRole('region', { name: 'Product' }), screen.getByRole('region', { name: 'Price' }),
       screen.getByRole('button', { name: 'Cost breakdown' }), screen.getByRole('button', { name: 'Margin history' }),
@@ -309,7 +311,7 @@ describe('«Still missing:» in the card', () => {
     const list = screen.getByText('Still missing:').parentElement as HTMLElement;
     expect(within(list).getByText('Add at least one recipe or ingredient to this product')).toBeInTheDocument();
     expect(within(list).getByText('Choose the VAT rate')).toBeInTheDocument();
-    expect(sectionTitles()).toEqual(SECTIONS);
+    expect(sectionTitles()).toEqual(FORM_SECTIONS);
   });
 
   it('is in the read view too, after a save leaves nothing costed', async () => {

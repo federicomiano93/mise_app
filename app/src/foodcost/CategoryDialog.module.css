@@ -1,0 +1,57 @@
+/* The seven categories of «Category for {supplier}»: radio rows, each one label so the whole row is the touch target (48px). */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  min-height: var(--hit);
+  padding: var(--s2) var(--s4);
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.row:first-child {
+  border-top: 0;
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+
+.row:last-child {
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
+
+/* The chosen row is told by its tint as well as by the radio. */
+.row[data-checked="true"] {
+  background: var(--accent-tint);
+}
+
+.radio {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+}
+
+.row[data-checked="true"] .name {
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s2);
+}

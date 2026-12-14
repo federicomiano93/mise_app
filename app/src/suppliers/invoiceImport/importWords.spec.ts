@@ -137,7 +137,11 @@ describe('the review sentences (tests/invoice-import-review.test.mjs)', () => {
       expect(typeof en[key], key).toBe('string');
       expect(typeof italian[key], key).toBe('string');
     }
+    expect(italian['sup.imp.check.weightDoubt']).toBe('Peso letto dalla descrizione in modo incerto: controllalo.');
+    expect(italian['sup.imp.check.priceDoubt']).toBe('Prezzo insolito per questo prodotto: controllalo.');
     for (const language of [en, italian]) {
+      expect(typeof language['sup.imp.check.weightDoubt']).toBe('string');
+      expect(typeof language['sup.imp.check.priceDoubt']).toBe('string');
       expect(language['sup.imp.check.priceJump']).toMatch(/\{limit\}/);
       expect(language['sup.imp.check.olderInvoice']).toMatch(/\{date\}/);
       expect(language['sup.imp.check.olderInvoiceNew']).toMatch(/\{date\}/);

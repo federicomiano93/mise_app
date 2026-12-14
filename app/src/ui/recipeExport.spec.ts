@@ -105,16 +105,16 @@ describe('a real PDF', () => {
     expect(pdf).toMatch(/\/Title \(Pizza di prova\)/);
   });
 
-  it('draws a line under a row that has a divider, besides the one above the Total', async () => {
+  it('draws a line under a row that has a divider, and none above the Total', async () => {
     const lines = (pdf: string) => (pdf.match(/\sl\s+S/g) ?? []).length;
     const divided: ExportModel = { ...SIX, rows: SIX.rows.map((row, i) => (i === 1 ? { ...row, dividerAfter: true } : row)) };
     const pdf = await pdfText(divided);
     expect(pageCount(pdf)).toBe(1);
-    expect(lines(pdf)).toBe(2);
-    expect(lines(await pdfText(SIX)), 'the Total\'s own line').toBe(1);
-    // A line under the last ingredient is the Total's own line: still one.
+    expect(lines(pdf)).toBe(1);
+    expect(lines(await pdfText(SIX))).toBe(0);
+    // A line under the last ingredient would sit right above the Total: not drawn.
     const trailing: ExportModel = { ...SIX, rows: SIX.rows.map((row, i) => (i === 5 ? { ...row, dividerAfter: true } : row)) };
-    expect(lines(await pdfText(trailing))).toBe(1);
+    expect(lines(await pdfText(trailing))).toBe(0);
   });
 
   it('ends with a Total row: the caller\'s word, and the printed rows added up', async () => {

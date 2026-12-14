@@ -1,0 +1,150 @@
+/* «Edit by hand» on the standard label: the bar on top, the rows scrolling, Cancel / Save always in reach (the sheet scrolls inside its overlay,
+   so the bar and the footer stick to its edges). */
+
+.sheet {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s4) var(--s3);
+}
+
+/* ⚠️ THE LIVE REGIONS ARE NEVER display: none WHEN EMPTY (that can take them out of the accessibility tree): empty, they are 1px, clipped and out
+   of the flow, so they add no gap of their own. */
+.undoRow:empty,
+.notice:empty,
+.bracket:empty,
+.tooLong:empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+}
+
+/* The removed name is cut to one line with an ellipsis and the button stays on the same row. */
+.undoRow {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  color: var(--ink-2);
+}
+
+.removed {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Its words start where the line's words start: the quiet button's own side padding is taken back. */
+.undoRow .undo {
+  flex: none;
+  margin-right: calc(var(--s3) * -1);
+}
+
+.notice {
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+  font-weight: 600;
+}
+
+.notice p,
+.bracket p {
+  margin: 0;
+}
+
+.bracket {
+  color: var(--warn-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.add {
+  align-self: flex-start;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-md);
+  background: var(--sunken);
+}
+
+.previewTitle {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.line {
+  margin: 0;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.allergen {
+  font-weight: 700;
+}
+
+/* Sticks to the bottom of the scrolling sheet: Save never scrolls out of reach of a long list. */
+.footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s3);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  background: var(--surface);
+}
+
+.tooLong {
+  color: var(--danger-ink);
+  font-weight: 600;
+}
+
+.tooLong p {
+  margin: 0;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--s3);
+}
+
+/* ⚠️ FROM 700px THE OVERLAY HAS 16px OF PADDING, and a sticky bar sits inside it: 16px of the scrolling body showed below the footer and above the
+   top bar. The offsets are the padding's, negative, so the bars sit on the very edges of the screen. */
+@media (min-width: 700px) {
+  .sheet > header {
+    top: calc(var(--s4) * -1);
+  }
+
+  .footer {
+    bottom: calc(var(--s4) * -1);
+  }
+}
+
+@media (max-width: 699.98px) {
+  .footer {
+    border-radius: 0;
+  }
+}

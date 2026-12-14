@@ -42,6 +42,7 @@ import { normalizeVat } from './vat-number';
 import { sameUnitWeight } from './price-changes-model';
 import { isFood } from './ingredient-kind';
 import { NOTE, LEFT_OUT } from './invoice-zip/reasons';
+import { stripLot } from './invoice-zip/lot-text';
 
 export const IMPORT_FORMAT = 'mise-invoice-import';
 export const IMPORT_VERSION = 1;
@@ -90,6 +91,10 @@ export const CHECK_REASONS = Object.freeze({
   PRICE_JUMP: 'price-jump',
   OLDER_INVOICE: 'older-invoice',
   WEIGHT_RESCALED: 'weight-rescaled',
+  // MISE 2 (13 Dec 2026): the invoice reader marked a price as read from a loose weight spelling, or as not believable for the
+  // product (build-import.ts `doubt`). Not in the frozen current app.
+  WEIGHT_DOUBT: 'weight-doubt',
+  PRICE_DOUBT: 'price-doubt',
 });
 
 // ── Shapes ──────────────────────────────────────────────────────────────────────
@@ -103,6 +108,8 @@ export interface ImportPoint {
   qty: number | null;
   reliability?: string;
   fromPack?: true;
+  // MISE 2: why the reader doubts this price (never saved; it only makes the row «to check»).
+  doubt?: 'weight' | 'price';
 }
 
 // A point inside a plan: the same, with its id `inv-<invoiceId>-<line>`.
@@ -350,12 +357,14 @@ function similarity(a: string, b: string): number {
 
 function bestSimilarity(
   fileNormalised: string,
-  record: { name?: unknown; shortName?: unknown } | null | undefined,
+  record: { name?: unknown; shortName?: unknown; invoiceName?: unknown } | null | undefined,
   normalize: (value: unknown) => string,
 ): number {
   return Math.max(
     similarity(fileNormalised, normalize(record?.name)),
     similarity(fileNormalised, normalize(record?.shortName)),
+    // Mise 2 (two names): the description an old name was kept as. Only this fuzzy step, which asks a question; never the exact match.
+    similarity(fileNormalised, normalize(record?.invoiceName)),
   );
 }
 
@@ -408,6 +417,7 @@ function parsePrice(raw: unknown): ImportPoint | null {
     invoiceId, line: line as number, invoiceDate: raw.invoiceDate, pricePerUnit, qty: positive(raw.qty),
     ...(reliability ? { reliability } : {}),
     ...(raw.fromPack === true ? { fromPack: true as const } : {}),
+    ...(raw.doubt === 'weight' || raw.doubt === 'price' ? { doubt: raw.doubt } : {}),
   };
 }
 
@@ -601,9 +611,16 @@ export function supplierWrites(
 
 const pointId = (p: ImportPoint): string => `inv-${p.invoiceId}-${p.line}`;
 
+// MISE 2: the person compares the file's line with what they pick, and the file's line speaks the invoice's words — so the
+// option leads with the stored invoice name and keeps the list name in brackets; one name only when the two say the same.
 const ingredientLabel = (ing: ExistingIngredient | null | undefined): string => {
   const short = typeof ing?.shortName === 'string' ? ing.shortName.trim() : '';
-  return short || String(ing?.name || '');
+  const listName = short || String(ing?.name || '');
+  const invoice = typeof ing?.invoiceName === 'string' ? ing.invoiceName.trim() : '';
+  if (!invoice) return listName;
+  if (!listName) return invoice;
+  const squash = (v: string): string => v.toLowerCase().replace(/\s+/g, '');
+  return squash(invoice) === squash(listName) ? listName : `${invoice} (${listName})`;
 };
 
 const candidateOf = (ing: ExistingIngredient): Candidate => ({ id: ing.id as string, label: ingredientLabel(ing) });
@@ -761,7 +778,7 @@ function matchedRow(base: BaseRow, existing: ExistingIngredient, ctx: PlanContex
   const vatRate = base.vatRate !== null && base.vatRate !== undefined ? base.vatRate : vatRateOf(doc?.vatRate);
   const check = newPoints.length === 0 ? null : checkOf({
     weightUnreadable: weightRead.unreadable === true, rescaled: factor !== 1 ? weightRead : null,
-    updateCurrent, latest, base, doc, storedUnit,
+    updateCurrent, latest, base, doc, storedUnit, newPoints,
   });
   // ⚠️ THE INVOICE NAME NEVER HOLDS A PRICE: a backfill (`patchInvoiceName`) is written with the row, and a rename
   // (`invoiceRename`) is a separate choice of the person (invoice-import-plan withRename).
@@ -793,7 +810,15 @@ function matchedRow(base: BaseRow, existing: ExistingIngredient, ctx: PlanContex
 }
 
 // Letter case and runs of spaces are not a different name; punctuation and digits still are.
-export const foldInvoiceName = (text?: unknown): string => String(text ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+// MISE 2 (13 Dec 2026): the lot and expiry text a supplier writes in the description is not part of the name (lot-text.ts), on BOTH sides
+// of the comparison, so an item saved with such text still matches the same invoice name without it.
+export const foldInvoiceName = (text?: unknown): string => {
+  const raw = String(text ?? '');
+  const stripped = stripLot(raw);
+  // The separators the lot text leaves behind go too (the same ones invoiceNameOf trims), but only when there was lot text to take out.
+  const folded = stripped.toLowerCase().replace(/\s+/g, ' ').trim();
+  return stripped === raw ? folded : folded.replace(/^[\s\-,;:/]+|[\s\-,;:/]+$/g, '');
+};
 
 // The newest invoice date the venue already holds for the MAIN pack of an ingredient: its stored invoice points that
 // carry the main code, or no code at all (stored before packs existed). ⚠️ NEVER the shared price date nor another
@@ -833,7 +858,7 @@ function invoiceNameRead(
   if (!isMain && !becomesMain && !codeless) return none;
   const stored = typeof existing.invoiceName === 'string' ? existing.invoiceName.trim() : '';
   if (!stored) return { write: file, rename: null };
-  if (!isMain || foldInvoiceName(stored) === foldInvoiceName(file)) return none;
+  if (foldInvoiceName(stored) === foldInvoiceName(file)) return none;
   if (newest && floor && newest < floor) return none;
   return { write: null, rename: { stored, file } };
 }
@@ -849,7 +874,7 @@ interface Check {
 // the first that holds: an unreadable stored weight, a price re-read with another pack, a big move from a «media»
 // reading, an older invoice's price.
 function checkOf(
-  { weightUnreadable, rescaled: rescale, updateCurrent, latest, base, doc, storedUnit }: {
+  { weightUnreadable, rescaled: rescale, updateCurrent, latest, base, doc, storedUnit, newPoints }: {
     weightUnreadable: boolean;
     rescaled: WeightRead | null;
     updateCurrent: boolean;
@@ -857,12 +882,22 @@ function checkOf(
     base: BaseRow;
     doc: Record<string, unknown> | undefined;
     storedUnit: string | null;
+    newPoints: readonly PlanPoint[];
   },
 ): Check | null {
   if (weightUnreadable) return { reason: CHECK_REASONS.WEIGHT_UNREADABLE };
   // ⚠️ A FACTOR OTHER THAN 1 IS NEVER APPLIED SILENTLY, whatever the status of the row (even with no price in force):
   // the card's Singola/Cartone may not describe the packaging of the invoice line at all.
   if (rescale) return { reason: CHECK_REASONS.WEIGHT_RESCALED, stored: rescale.storedLabel as string, file: rescale.fileLabel as string };
+  // MISE 2: a price the reader doubts waits for a look, unless the price already stored for this item, in the same unit, is within the
+  // jump limit of it (then the stored price vouches for the reading).
+  // EVERY doubted point is tried, newest first: one that the stored price does not vouch for is enough to wait for a look.
+  const stored = typeof doc?.pricePerUnit === 'number' ? doc.pricePerUnit : null;
+  const unvouched = [...newPoints].reverse().find(p => p.doubt !== undefined && !(stored !== null && stored > 0 && storedUnit === base.priceUnit
+    && roundTo(Math.abs(p.pricePerUnit - stored) / stored, 6) <= AVERAGED_PRICE_JUMP_LIMIT));
+  if (unvouched && unvouched.doubt) {
+    return { reason: unvouched.doubt === 'weight' ? CHECK_REASONS.WEIGHT_DOUBT : CHECK_REASONS.PRICE_DOUBT };
+  }
   if (!updateCurrent || !latest) return null;
   const was = typeof doc?.pricePerUnit === 'number' ? doc.pricePerUnit : null;
   // Rounded to 6 decimals first: 1.3 against 1 is 0.30000000000000004 in floating point, and +30% is not MORE than 30%.
@@ -876,10 +911,14 @@ function checkOf(
 
 function newRow(base: BaseRow): IngredientRow {
   const latest = base.allPoints[base.allPoints.length - 1];
-  const check = base.latestUnverified === true && latest ? { reason: CHECK_REASONS.OLDER_INVOICE, date: latest.invoiceDate } : null;
+  // MISE 2: a doubted price comes first (nothing stored can vouch for a NEW item); its reason carries no date.
+  const doubted = [...base.allPoints].reverse().find(p => p.doubt !== undefined);
+  const check = doubted && doubted.doubt
+    ? { reason: doubted.doubt === 'weight' ? CHECK_REASONS.WEIGHT_DOUBT : CHECK_REASONS.PRICE_DOUBT }
+    : (base.latestUnverified === true && latest ? { reason: CHECK_REASONS.OLDER_INVOICE, date: latest.invoiceDate } : null);
   return {
     ...base, status: 'new', newPoints: base.allPoints.slice(), updateCurrent: true,
-    ...(check ? { checkReason: check.reason, checkDate: check.date } : {}),
+    ...(check ? { checkReason: check.reason, ...(check.date ? { checkDate: check.date } : {}) } : {}),
   };
 }
 

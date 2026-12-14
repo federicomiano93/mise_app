@@ -193,11 +193,12 @@ export function ReadCooking({ product, tables }: { product: Product; tables: Cos
 export function ReadPackaging({ product, working, tables, loaded }: Lines) {
   const { t } = useT();
   const money = useMoney();
-  if (product.packaging.length === 0) return <NothingYet />;
+  // The saved list holds packaging and resale lines together; the working copy lists them in the same order.
+  const items = product.packaging.flatMap((line, index) => (line.markup === undefined ? [{ line, shown: working.packaging[index] }] : []));
+  if (items.length === 0) return <NothingYet />;
   return (
     <ReadLines
-      items={product.packaging.map((line, index): LineItem => {
-        const shown = working.packaging[index];
+      items={items.map(({ line, shown }): LineItem => {
         if (!shown) return { name: '', missing: false, amount: null, cost: '', note: '' };
         const name = lineName(t, shown, tables, loaded);
         return {
@@ -205,6 +206,35 @@ export function ReadPackaging({ product, working, tables, loaded }: Lines) {
           missing: name.missing,
           amount: positive(line.qtyPcs) ? amountText(t, money, line.qtyPcs, 'pcs') : null,
           cost: lineMoney(t, money, shown, tables).text,
+          note: lineNote(t, money, shown, tables, loaded),
+        };
+      })}
+    />
+  );
+}
+
+// ── Resale ────────────────────────────────────────────────────────────────────────────────────────
+// Only drawn when the card has resale lines (ProductRead): name, quantity, the line's money and «×2,5». Null otherwise.
+export function hasResale(product: Product): boolean {
+  return product.packaging.some(line => line.markup !== undefined);
+}
+
+export function ReadResale({ product, working, tables, loaded }: Lines) {
+  const { t } = useT();
+  const money = useMoney();
+  const items = product.packaging.flatMap((line, index) => (line.markup !== undefined ? [{ line, shown: working.packaging[index], markup: line.markup }] : []));
+  return (
+    <ReadLines
+      items={items.map(({ line, shown, markup }): LineItem => {
+        if (!shown) return { name: '', missing: false, amount: null, cost: '', note: '' };
+        const name = lineName(t, shown, tables, loaded);
+        const cost = lineMoney(t, money, shown, tables).text;
+        const times = t('fc.markupTimes', { n: plainCount(markup, money) });
+        return {
+          name: name.text,
+          missing: name.missing,
+          amount: positive(line.qtyPcs) ? `${amountText(t, money, line.qtyPcs, 'pcs')} · ${times}` : times,
+          cost,
           note: lineNote(t, money, shown, tables, loaded),
         };
       })}
@@ -241,6 +271,8 @@ export function ReadLabour({ product, note, split = null }: { product: Product; 
 // ── Price ─────────────────────────────────────────────────────────────────────────────────────────
 // ⚠️ THE TARGET SHOWN IS THE ONE THE CARD IS MEASURED AGAINST (effectiveTarget): its own, or else its category's, and then the row says
 // whose it is. The tables carry the category's number; the category's name comes from the card's own category.
+// ⚠️ NOT THE LIGHT'S TARGET WHEN THE CARD HAS A RESALE ITEM: the summary above measures the food cost against the BLENDED target
+// (measuredTarget) and says "with resale"; this row is the number the person set, the one the suggested price starts from.
 export function ReadPrice({ product, tables }: { product: Product; tables: CostTables }) {
   const { t } = useT();
   const money = useMoney();

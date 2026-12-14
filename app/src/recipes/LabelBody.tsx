@@ -31,7 +31,7 @@ import { useIssueText } from './useIssueText';
 import { LabelCard } from './LabelCard';
 import { LabelCheckCard } from './LabelCheckCard';
 import { LabelOverridePanel } from './LabelOverridePanel';
-import type { OverrideDraft } from './LabelOverridePanel';
+import type { OverrideDraft } from './labelOverrideDraft';
 import { IncompleteLine, PrintAnywayButton, usePrintAnyway } from './PrintAnyway';
 import { LabelSheet } from './LabelSheet';
 import type { SheetSource } from './LabelSheet';
@@ -580,6 +580,9 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
             draft={draft}
             onDraftChange={onDraftChange}
             staleId={staleId}
+            checkOf={text => (judged === null || lang === null ? null : checkLabelText(text, { lang, declared: judged.allergens, mayContain: judged.mayContain }))}
+            describe={issueText}
+            overridden={anyway.active}
           />
         ) : null}
         <LabelCard label={shown} shows={shows} {...(printedLine === null ? {} : { ingredientsText: printedLine })} />

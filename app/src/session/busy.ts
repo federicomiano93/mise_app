@@ -28,7 +28,9 @@
 // or discarded (bookings/BookingEditor.tsx). The receipt printer's screen holds it while the address or the plain-letters choice
 // differs from the one saved on this device (bookings/PrinterScreen.tsx), and the bookings settings while they differ from the ones
 // they opened on (bookings/BookingSettingsScreen.tsx). The note to Claude holds it while text is typed and not yet sent or discarded
-// (feedback/FeedbackDialog.tsx).
+// (feedback/FeedbackDialog.tsx). The ingredient card's «Fill from a photo» sheet holds it for as long as a paid read is in the air, even if
+// the sheet is closed meanwhile (records/PackPhotoSheet.tsx).
+// The costs register holds it while a supplier's category is being chosen (foodcost/CategoryDialog.tsx).
 // ⚠️ DELIBERATELY NOT A HOLDER: an unsaved cake set aside for the Recipes (cakes/cakeParking.ts). It sits in memory with nobody on its
 // screen, possibly for ever; a hold for it would keep the device off every update and every rollback, and the person who left it may
 // never come back. Losing it to a reload the app starts by itself is still the price, but a forced close no longer loses it: while a cake form

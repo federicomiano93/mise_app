@@ -69,7 +69,7 @@ export function mergeCandidates<T extends MergeIngredient>(
     .filter(i => i && typeof i.id === 'string' && i.id && i.id !== a.id
       && (i.supplierId || '') === (a.supplierId || '') && kindOf(i) === 'ingredient')
     .filter(i => {
-      const names = `${normalizeIngredientName(i.name)} ${normalizeIngredientName(i.shortName)}`;
+      const names = `${normalizeIngredientName(i.name)} ${normalizeIngredientName(i.shortName)} ${normalizeIngredientName((i as { invoiceName?: unknown }).invoiceName)}`;
       return words.every(w => names.includes(w));
     })
     .map(i => ({
