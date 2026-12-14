@@ -450,7 +450,7 @@ describe('Mise 2 PDF: the first row lower, and a Total row', () => {
     expect(lay.lines).toStrictEqual([]);
   });
 
-  test('the Total row: label and weight bold, a 0.75 pt line above it as wide as the block, with a divider\'s 14 pt of air', () => {
+  test('the Total row: label and weight bold, no line above it, 65 pt under the last ingredient', () => {
     const plain = ported.pdfLayout({ title: 'T', rows: [{ name: 'Farina di prova', text: '1000 g' }, { name: 'Acqua di prova', text: '700 g' }] }, measure);
     const lay = ported.pdfLayout({ title: 'T', rows: [{ name: 'Farina di prova', text: '1000 g' }, { name: 'Acqua di prova', text: '700 g' }], total: { label: 'Totale', text: '1700 g' } }, measure);
     const label = lay.items.find(i => i.text === 'Totale')!;
@@ -460,19 +460,55 @@ describe('Mise 2 PDF: the first row lower, and a Total row', () => {
     expect(label.y).toBe(weight.y);
     expect(label.x).toBe(NAME_X);
     const lastRowY = plain.items.at(-1)!.y;
-    expect(label.y - lastRowY).toBeCloseTo(30 + 14, 9);
-    expect(lay.lines).toHaveLength(1);
-    const line = lay.lines[0]!;
-    expect(line).toMatchObject({ x1: NAME_X, x2: WEIGHT_RIGHT, width: 0.75 });
-    expect(line.y > lastRowY && line.y < label.y).toBe(true);
+    expect(label.y - lastRowY).toBeCloseTo(30 + 2.5 * 14, 9);
+    expect(lay.lines).toStrictEqual([]);
     // The ingredient rows stay where they were.
     plain.items.forEach((item, i) => { expect(lay.items[i]).toStrictEqual(item); });
   });
 
-  test('a divider on the last ingredient is the Total\'s own line: one line, not two', () => {
-    const rows = [{ name: 'Farina di prova', text: '1000 g' }, { name: 'Acqua di prova', text: '700 g', dividerAfter: true }];
-    const lay = ported.pdfLayout({ title: 'T', rows, total: { label: 'Totale', text: '1700 g' } }, measure);
+  test('a divider on the last ingredient is not drawn, and changes nothing: it would sit right above the Total', () => {
+    const rows = [{ name: 'Farina di prova', text: '1000 g' }, { name: 'Acqua di prova', text: '700 g' }];
+    const marked = [rows[0]!, { ...rows[1]!, dividerAfter: true }];
+    const total = { label: 'Totale', text: '1700 g' };
+    const lay = ported.pdfLayout({ title: 'T', rows: marked, total }, measure);
+    expect(lay.lines).toStrictEqual([]);
+    expect(lay).toStrictEqual(ported.pdfLayout({ title: 'T', rows, total }, measure));
+  });
+
+  test('the lines between the groups stay as they were: 0.75 pt, as wide as the block, 14 pt of air', () => {
+    const rows = [{ name: 'Farina', text: '1000 g', dividerAfter: true }, { name: 'Acqua', text: '700 g' }, { name: 'Sale', text: '20 g' }];
+    const lay = ported.pdfLayout({ title: 'T', rows, total: { label: 'Totale', text: '1720 g' } }, measure);
+    const y = (text: string): number => lay.items.find(i => i.text === text)!.y;
     expect(lay.lines).toHaveLength(1);
+    expect(lay.lines[0]).toMatchObject({ x1: NAME_X, x2: WEIGHT_RIGHT, width: 0.75 });
+    expect(lay.lines[0]!.y > y('Farina') && lay.lines[0]!.y < y('Acqua')).toBe(true);
+    expect(y('Acqua') - y('Farina')).toBeCloseTo(44, 9);
+    expect(y('Sale') - y('Acqua')).toBeCloseTo(30, 9);
+    expect(y('Totale') - y('Sale')).toBeCloseTo(65, 9);
+  });
+
+  test('a Total with no ingredient above it sits on the first row', () => {
+    const lay = ported.pdfLayout({ title: 'T', rows: [], total: { label: 'Totale', text: '0 g' } }, measure);
+    expect(lay.items.find(i => i.text === 'Totale')!.y).toBe(158);
+  });
+
+  // Every list from 1 to 300 ingredients, with no groups, a few and one under every row.
+  test.each([['no groups', 0], ['a line every 10 rows', 10], ['a line under every row', 1]] as const)('1 to 300 ingredients, %s: one A4 page, the Total never closer than two groups', (_name, every) => {
+    for (let count = 1; count <= 300; count += 1) {
+      const rows = Array.from({ length: count }, (_, i) => ({ name: 'Farina', text: '100 g', dividerAfter: every > 0 && (i + 1) % every === 0 }));
+      const lay = ported.pdfLayout({ title: 'T', rows, total: { label: 'Totale', text: '1 g' } }, measure);
+      const ys = lay.items.filter(i => i.x === NAME_X).map(i => i.y);
+      expect(ys, String(count)).toHaveLength(count + 1);
+      expect(ys.at(-1)!, String(count)).toBeLessThanOrEqual(ported.PAGE_H - 60 + EPS);
+      const gaps = ys.slice(1).map((y, i) => y - ys[i]!);
+      const above = gaps.pop()!;
+      // Between two groups, or between two rows where the list has no group.
+      expect(above, String(count)).toBeGreaterThanOrEqual(Math.max(0, ...gaps) - EPS);
+      // The space follows the leading; from 12 pt of leading down it is a divider's 14 pt, until that gives way too.
+      const extra = above - lay.leading;
+      if (lay.leading > 12) expect(extra, String(count)).toBeCloseTo((lay.leading * 35) / 30, 9);
+      else expect(extra, String(count)).toBeLessThanOrEqual(14 + EPS);
+    }
   });
 
   test('the Total row takes part in the vertical fit: a long recipe and its Total still end above the bottom margin', () => {
@@ -480,7 +516,7 @@ describe('Mise 2 PDF: the first row lower, and a Total row', () => {
     const lastY = Math.max(...lay.items.map(i => i.y));
     expect(lastY).toBeLessThanOrEqual(ported.PAGE_H - 60 + EPS);
     expect(lay.items.at(-1)!.y).toBe(lastY);
-    // 21 rows keep the 30 pt leading alone; with the Total row and its air they no longer do.
+    // 21 rows keep the 30 pt leading alone; with the Total row and its space they no longer do.
     const rows = Array.from({ length: 21 }, (_, i) => ({ name: `Ingrediente ${i + 1}`, text: `${100 + i} g` }));
     expect(ported.pdfLayout({ title: 'T', rows }, measure).leading).toBe(30);
     expect(ported.pdfLayout({ title: 'T', rows, total: { label: 'Totale', text: '2310 g' } }, measure).leading).toBeLessThan(30);

@@ -2201,11 +2201,12 @@ tests against it alone and lists the two functions as left out of the port on pu
 
 **The PDF page** (every PDF, recipe book AND Calculator; `shared/src/recipe-export.ts`). The first row sits 88 pt under the title
 (`FIRST_ROW_GAP`, was 48). A Total row closes the list: its label (the caller's word — «Total» / «Totale» in the recipe book,
-`calc.totalDough` in the Calculator, the same one the Excel file already had) and its weight both bold, a 0.75 pt line above it as wide
-as the 300 pt block with a divider's 14 pt of air; a divider under the last ingredient is that same line. Its weight is the rows AS
+`calc.totalDough` in the Calculator, the same one the Excel file already had) and its weight both bold. Since 13 Dec 2026 (the
+owner's decision) NO line is drawn above it, only space: 65 pt from the last ingredient (30 of leading + 2.5 × a divider's 14), which
+shrinks with the leading and never goes below the gap between two groups; a divider under the last ingredient is not drawn. Its weight is the rows AS
 PRINTED added up in grams (`printedTotalGrams`: weighable rows only, pieces, spoons and «to taste» left out); a list with nothing to
 weigh has NO Total row — nor, since the review of PR #563, does the Excel file (`xlsxSheet` used to write «Total 0 g» for a list of
-pieces; `js/` still does, the rollback copy). It takes part in the fit like any row (counted with its line and air on the vertical, its label measured bold on
+pieces; `js/` still does, the rollback copy). It takes part in the fit like any row (counted with its space on the vertical, its label measured bold on
 the horizontal). Weights stay right-aligned by per-character measurement (no kerning). `recipe-dividers.spec.ts` now checks the port's
 page against the original's moved down by 40 pt.
 
@@ -2232,7 +2233,7 @@ gram, the protection, pieces and «to taste», a ml row and a kg row with their 
 warning line under the Total in English and Italian, the Total as the rows added up, the mixed-unit warning and where it is not); `app/src/recipes/cleanStepReaders.spec.ts`
 (the table, the guided run, the export model and «Use as base recipe» agree at several batches, by total and from a row, and every
 Total is its rows added up); `shared/src/recipe-export.spec.ts` («Mise 2 PDF: the first row lower, and a Total row»: 158 pt, the
-Total as the printed rows added up for several models, none for pieces only, bold with its line and air, a divider under the last row,
+Total as the printed rows added up for several models, none for pieces only, bold with its space and no line, a divider under the last row, 1 to 300 ingredients on one page,
 the vertical and horizontal fit, 1-4 digit weights on one right edge within 0.1 pt; «titleFileName»); `app/src/ui/recipeExport.spec.ts`
 (a real PDF with its Total row, no rounding of its own), `ExportSheet.spec.tsx` (no rounding question), `RecipesSection.export.spec.tsx`
 (the title as the file name, the Total word handed to the PDF). Not driven on the emulator or a device; the owner checks the PDFs
