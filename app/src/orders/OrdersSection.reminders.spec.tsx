@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { addDays, parseISODate, spellLongDate, spellShortDate, todayISO, toISODate, weekdayOf } from '@mise/shared/day';
 import { nextOrderOffer } from '@mise/shared/order-day';
@@ -11,6 +11,15 @@ import { LOAD, ingredient, renderOrders, split, supplier } from '../testing/rend
 
 // «Orders», step 3f-6: today's orders over the list, the bell and its panel — the orders typed on an earlier day and never placed,
 // what was added that nobody was told about, the calendar notices — and the notifications in the Orders settings.
+
+// ⚠️ THE DAY IS FIXED, before any import reads it. The app joins the planted holidays with its built-in UK list (ukHolidays.ts), so on the
+// real calendar these specs went red by themselves: on 20 Dec 2026 «tomorrow» was a Monday, and so was 28 December, a third true notice.
+// Wednesday 10 June 2026 has no built-in holiday in the 14 days the notices look ahead. Only Date is faked: the waits stay real.
+vi.hoisted(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 5, 10, 12, 0, 0));
+});
+afterAll(() => { vi.useRealTimers(); });
 
 // The two browser halves are replaced: what is asked of the browser's notifications is what these specs read and drive.
 const browser = vi.hoisted(() => ({
