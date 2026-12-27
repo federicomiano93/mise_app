@@ -47,6 +47,9 @@ export const KEEP_PREFIXES: readonly string[] = Object.freeze([
   OFFLINE_CACHE_OWNER_KEY,
   // Kiosk mode: a setting of THIS DEVICE (a lab tablet), not of a person or a venue.
   'kiosk-',
+  // «Show the weight» of the bookings' A4 slot sheet (Mise 2, app/src/bookings/SlotSheetDialog.tsx): how THIS
+  // device prints, no personal data. The other bookings- keys (the printer) stay out: they belong to a venue.
+  'bookings-slot-sheet-',
   // The device count: this device's random id and the day each account last reported. Wiped on
   // every switch, one phone would count as a new device each time.
   'device-id',

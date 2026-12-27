@@ -1,4 +1,4 @@
-const CACHE_NAME = 'theitalianclub-v782';
+const CACHE_NAME = 'theitalianclub-v783';
 // Firebase SDK modules (loaded from gstatic) are cached SEPARATELY from CACHE_NAME
 // so they survive the cache-version bump that happens on every deploy — otherwise
 // the offline SDK would be wiped each release until the next online load. The name
@@ -161,10 +161,10 @@ const ASSET_HASHES = {
   "./js/frame-buster.js": '3a3ddd85bf56a39c',
   "./reset-password.html": '586afe6261aa10f9',
   "./dist/i18n.js": 'f0ebe202cb983e3e',
-  "./dist/index.js": '1316caefe3d6a702',
-  "./dist/calculator.js": '494ecdc9849ce260',
-  "./dist/orders.js": 'deace4378de5edf2',
-  "./dist/suppliers.js": 'cc018c6eb6cbf18d',
+  "./dist/index.js": '759dc31719a9c3ea',
+  "./dist/calculator.js": '520bc31d26286cdc',
+  "./dist/orders.js": '3a966b27293a5398',
+  "./dist/suppliers.js": 'ec06760f85b51322',
   "./dist/install-guide.js": 'beda437b74a9c6f8',
   "./js/allergen-model.js": 'a9ad7592da832a56',
   "./js/calculator-config.js": '5dd726117544e2d4',
@@ -176,7 +176,7 @@ const ASSET_HASHES = {
   "./js/i18n-dom.js": '24249af4367511e5',
   "./js/i18n.js": '0df72bb0c34f4a66',
   "./js/keyboard-done.js": 'de05a6dd1f3aac26',
-  "./js/local-data.js": '91aa7f1699c897a1',
+  "./js/local-data.js": '0efbe0870f82a852',
   "./js/location.js": '6aaf53615a8739d1',
   "./js/market.js": 'b9b3e27e43e99dd4',
   "./js/preview-ribbon.js": 'ee39b7ee13f78c02',
@@ -189,11 +189,11 @@ const ASSET_HASHES = {
   "./js/update-gate.js": '95f4f9f99e1fd1f4',
   "./js/vendor/jspdf.esm.js": 'c59e9f48f24c403f',
   "./js/vendor/write-excel-file.esm.js": '9c9b6920e629cb74',
-  "./dist/catalogue.js": 'bc567ea4321efab1',
-  "./dist/pastries.js": '9393c11bcd1459dc',
-  "./dist/foodcost.js": 'd1423630f327afdd',
-  "./dist/inventory.js": 'bc35deebaaee069d',
-  "./dist/clients.js": '63e40f66d307d38e',
+  "./dist/catalogue.js": '5c02d0b2a372d300',
+  "./dist/pastries.js": '452e2668f763cf49',
+  "./dist/foodcost.js": '0bd80238a0b62e7b',
+  "./dist/inventory.js": '35d469ef3fc70ae5',
+  "./dist/clients.js": '766902effc5c9414',
   "./qr.png": '761a95e5bc25e2ba',
   "./dist/tokens.css": 'ec4a097cd572be90',
   "./dist/auth.css": 'cf2810b6fbcabb0c',

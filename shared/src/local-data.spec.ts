@@ -87,6 +87,11 @@ describe.each([
     expect(m.keysToClear([...m.KEEP_PREFIXES])).toStrictEqual([]);
   });
 
+  test('the A4 slot sheet\'s switch stays (this device), the bookings\' printer goes (the venue\'s network)', () => {
+    expect(m.keysToClear(['bookings-slot-sheet-weight', 'bookings-printer-host', 'bookings-printer-plain']))
+      .toStrictEqual(['bookings-printer-host', 'bookings-printer-plain']);
+  });
+
   test('keysToClear clears an unknown key, and a kept name that only appears inside it', () => {
     expect(m.keysToClear(['unknown-key'])).toStrictEqual(['unknown-key']);
     // startsWith, not includes: a prefix in the middle of a key protects nothing, and neither does
