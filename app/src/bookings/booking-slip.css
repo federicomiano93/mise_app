@@ -46,9 +46,29 @@
   border-top: 0.3mm dashed #000;
 }
 
-/* ── The lab slip: the name big with [N], a dashed line, the products, the notes highlighted ── */
+/* ── The lab slip: the name big, the pieces boxed on the right, a dashed line, the products, the notes highlighted ── */
+
+.bk-slip-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 2mm;
+}
+
+/* The pieces of the whole booking: never wrapped, never cut; the name takes what is left. */
+.bk-slip-count {
+  flex: none;
+  padding: 0 2mm;
+  border: 0.6mm solid #000;
+  font-size: 30pt;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
 
 .bk-slip-who {
+  flex: 1 1 auto;
+  min-width: 0;
   font-size: 18pt;
   font-weight: 700;
   line-height: 1.15;
@@ -70,6 +90,11 @@
 
 .bk-slip-product strong {
   font-weight: 700;
+}
+
+.bk-slip--lab .bk-slip-product + .bk-slip-size {
+  margin-top: -1mm;
+  font-size: 13pt;
 }
 
 /* The line's note, each comma-separated piece white on black AROUND ITS WORDS ONLY (inline, never a block), so «senza cipolla»

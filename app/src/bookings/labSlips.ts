@@ -47,8 +47,8 @@ export function labSlips(booking: Booking, perPiece: ReadonlySet<string>, mode: 
   return slips;
 }
 
-// The [N] after the customer's name on every lab slip: how many slips «Uno per pezzo» makes for this booking, i.e. how many pieces
-// the customer has (his paper slips: «Anna Finta [3]»). The same on «Tutto insieme», so the number on the bench never changes.
+// The number boxed beside the customer's name on every lab slip: how many slips «Uno per pezzo» makes for this booking, i.e. how many pieces
+// the customer has. The same on «Tutto insieme», so the number on the bench never changes.
 export function pieceCount(booking: Booking, perPiece: ReadonlySet<string>): number {
   return booking.lines.reduce((sum, line) => sum + (isPieceLine(line, perPiece) ? line.qty : 1), 0);
 }

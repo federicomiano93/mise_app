@@ -258,8 +258,8 @@ function Shown({ booking, onBack, inPlace = false, onClose, justOpened }: { book
       if (!ok) return;
       mode = choice.current;
     }
-    // «Anna Finta [3]» on every lab slip: how many pieces the customer has — what «Uno per pezzo» would print — on «Tutto insieme» too.
-    const who = `${booking.customerName} [${pieceCount(booking, perPiece)}]`;
+    // The name and, boxed, how many pieces the customer has — what «Uno per pezzo» would print — on «Tutto insieme» too.
+    const who = { name: booking.customerName, count: pieceCount(booking, perPiece) };
     // ⚠️ RUNAWAY PRINTING (a mistyped quantity): counted before anything is built. Above 30 the person is asked, above 300 nothing
     // prints. The same on the browser and the direct path.
     if (kind === 'lab') {
@@ -301,7 +301,7 @@ function Shown({ booking, onBack, inPlace = false, onClose, justOpened }: { book
     const throughBrowser = (from = 0) => {
       if (kind === 'lab') {
         printSlip(
-          <LabSlips who={who} generalNote={booking.notes} slips={slips.slice(from)} locale={paperLocale} unitWord={paperUnit} />,
+          <LabSlips {...who} generalNote={booking.notes} slips={slips.slice(from)} locale={paperLocale} unitWord={paperUnit} />,
           undefined,
           mode === 'perPiece' ? 'piece' : 'receipt',
         );
@@ -318,7 +318,7 @@ function Shown({ booking, onBack, inPlace = false, onClose, justOpened }: { book
     const paper = { locale: paperLocale, units: paperUnit, plain: printer?.plain === true };
     // ⚠️ ONE DOCUMENT PER SLIP on the direct path: the printer cuts after each, so the per-piece slips come out separately.
     const documents: SlipLine[][] = kind === 'lab'
-      ? labSlipDocuments({ ...paper, who, slips, generalNote: booking.notes })
+      ? labSlipDocuments({ ...paper, ...who, slips, generalNote: booking.notes })
       : [customerSlipLines({ ...paper, booking, words: customerWords, venueName: venueName ?? '', money })];
     // «Mise Stampa» takes every slip at once and says itself how it went. More than it takes: the browser, as with no printer.
     if (printer === null) {

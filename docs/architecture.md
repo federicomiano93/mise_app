@@ -52,6 +52,8 @@ both, and the switch keeps the address) and it has consequences that every chang
   `bookings-printer-host` and `bookings-printer-plain` (Mise 2 only, `app/src/bookings/printerHost.ts`, bookings step 3: the
   receipt printer's address on the shop's network and «plain letters only», a setting of THIS device) are NOT kept either: the
   printer belongs to a venue's network, so sign-out and a venue switch forget it and the device asks again.
+  `bookings-slot-sheet-weight` (Mise 2 only, `app/src/bookings/SlotSheetDialog.tsx`: «Show the weight» on the A4 slot sheet) IS kept,
+  under its own prefix `bookings-slot-sheet-`: how this device prints, nothing of a venue or a person.
   `orders-draft-refused` (Mise 2 only, `app/src/orders/refusedNote.ts`: a draft write the server refused after the person had left
   Orders, said at the next opening; stamped with the venue and the person) is NOT kept either, for the same reason
   (`shared/src/local-data.spec.ts` pins it through both files' `keysToClear`).

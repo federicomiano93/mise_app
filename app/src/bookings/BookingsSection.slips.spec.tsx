@@ -11,7 +11,7 @@ import { PRINTER_HOST_KEY } from './printerHost';
 import { SLIP_HOST_ID, SLIP_PAGE_ID, SLIP_PIECE_PAGE_ID, closeSlipHost } from './slipHost';
 
 // Bookings rebuild step 4: «Laboratorio» asks one slip per piece or all together (only when it means something), the per-piece
-// slips, the [N], the highlighted notes, the customer slip, and the same through the receipt printer. ⚠️ Fake customers only.
+// slips, the boxed number of pieces, the highlighted notes, the customer slip, and the same through the receipt printer. ⚠️ Fake customers only.
 
 const LOAD = { timeout: 5000 };
 const TODAY = todayISO();
@@ -107,7 +107,8 @@ describe('the question «Slips for the lab»', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(slips()).toHaveLength(1);
     // Every line one: [2].
-    expect(host().querySelector('.bk-slip-who')).toHaveTextContent('Anna Finta [2]');
+    expect(host().querySelector('.bk-slip-who')).toHaveTextContent(/^Anna Finta$/);
+    expect(host().querySelector('.bk-slip-count')).toHaveTextContent(/^2$/);
   });
 
   it('is not asked for a booking with no per-piece product', async () => {
@@ -116,7 +117,8 @@ describe('the question «Slips for the lab»', () => {
     await waitFor(() => { expect(print).toHaveBeenCalledTimes(1); });
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(slips()).toHaveLength(1);
-    expect(host()).toHaveTextContent('Luca Prova [1]');
+    expect(host().querySelector('.bk-slip-who')).toHaveTextContent(/^Luca Prova$/);
+    expect(host().querySelector('.bk-slip-count')).toHaveTextContent(/^1$/);
     expect(host()).toHaveTextContent('12 × Cannoli siciliani');
   });
 
@@ -134,15 +136,19 @@ describe('the question «Slips for the lab»', () => {
 });
 
 describe('the lab slips through the browser', () => {
-  it('«One per piece»: 3 scacciate + 12 cannoli give 4 slips, each a page of the short paper, each «Anna Finta [4]»', async () => {
+  it('«One per piece»: 3 scacciate + 12 cannoli give 4 slips, each a page of the short paper, each «Anna Finta» with a boxed 4', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const { user } = await pressLab();
     await user.click(within(await screen.findByRole('alertdialog', { name: 'Slips for the lab' })).getByRole('button', { name: 'Print' }));
     expect(print).toHaveBeenCalledTimes(1);
     expect(slips()).toHaveLength(4);
-    for (const slip of slips()) expect(slip.querySelector('.bk-slip-who')).toHaveTextContent('Anna Finta [4]');
-    // One piece says no quantity, its weight stays; the cannoli are one slip of 12.
-    expect(slips()[0]?.querySelector('.bk-slip-product')).toHaveTextContent(/^Scacciata broccoli 1,5 kg$/);
+    for (const slip of slips()) {
+      expect(slip.querySelector('.bk-slip-who')).toHaveTextContent(/^Anna Finta$/);
+      expect(slip.querySelector('.bk-slip-count')).toHaveTextContent(/^4$/);
+    }
+    // One piece says no quantity, its weight stays on its own line; the cannoli are one slip of 12.
+    expect(slips()[0]?.querySelector('.bk-slip-product')).toHaveTextContent(/^Scacciata broccoli$/);
+    expect(slips()[0]?.querySelector('.bk-slip-size')).toHaveTextContent(/^1,5 kg$/);
     expect(slips()[3]?.querySelector('.bk-slip-product')).toHaveTextContent(/^12 × Cannoli siciliani$/);
     expect((document.getElementById(SLIP_PIECE_PAGE_ID) as HTMLLinkElement).media).toBe('print');
     expect((document.getElementById(SLIP_PAGE_ID) as HTMLLinkElement).media).toBe('not all');
@@ -160,15 +166,16 @@ describe('the lab slips through the browser', () => {
     for (const secret of ['09:00', '10:00', 'No. 12', '€', '24,00', 'Pickup']) expect(host(), secret).not.toHaveTextContent(secret);
   });
 
-  it('«All together»: one slip with every line, still [4], on the receipt paper', async () => {
+  it('«All together»: one slip with every line, still 4, on the receipt paper', async () => {
     vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const { user } = await pressLab();
     const question = await screen.findByRole('alertdialog', { name: 'Slips for the lab' });
     await user.click(within(question).getByRole('radio', { name: 'All together' }));
     await user.click(within(question).getByRole('button', { name: 'Print' }));
     expect(slips()).toHaveLength(1);
-    expect(host().querySelector('.bk-slip-who')).toHaveTextContent('Anna Finta [4]');
-    expect(host()).toHaveTextContent('3 × Scacciata broccoli 1,5 kg');
+    expect(host().querySelector('.bk-slip-count')).toHaveTextContent(/^4$/);
+    expect(host().querySelector('.bk-slip-product')).toHaveTextContent(/^3 × Scacciata broccoli$/);
+    expect(host().querySelector('.bk-slip-size')).toHaveTextContent(/^1,5 kg$/);
     expect(host()).toHaveTextContent('12 × Cannoli siciliani');
     expect((document.getElementById(SLIP_PAGE_ID) as HTMLLinkElement).media).toBe('print');
     expect((document.getElementById(SLIP_PIECE_PAGE_ID) as HTMLLinkElement).media).toBe('not all');
@@ -235,7 +242,7 @@ describe('the lab slips straight to the receipt printer', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(4);
     for (const body of bodies(fetchSpy)) {
       expect(body.match(/<beginNonFiscal /g)).toHaveLength(1);
-      expect(body).toContain('font="4" data="Anna Finta [4]"');
+      expect(body).toContain('font="4" data="Anna Finta          4"');
     }
     expect(bodies(fetchSpy)[0]).toContain('font="4" data="senza cipolla"');
     expect(bodies(fetchSpy)[3]).toContain('font="2" data="12 × Cannoli siciliani"');

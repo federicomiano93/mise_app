@@ -38,15 +38,20 @@ type Paper = {
 
 // ── The lab ──
 
-// One lab slip, exactly what the owner's paper slips carry and nothing more: the customer's name big with [N] (how many pieces
-// they have), a dashed line, then each product — the quantity when more than one, the name bold, the weight — and under it the
-// line's note, each comma-separated piece highlighted white on black around its words only. ⚠️ NO DATE, NO TIME, NO NUMBER, NO
+// One lab slip, exactly what the owner's paper slips carry and nothing more: the customer's name big with, on the right in a black
+// box, how many pieces they have; a dashed line, then each product — the quantity when more than one, the name bold, the weight on
+// its own line — and under it the line's note, each comma-separated piece highlighted white on black around its words only. ⚠️ NO DATE, NO TIME, NO NUMBER, NO
 // PRICE, NO PHONE, NO ADDRESS: it is stuck on the piece in the oven, and only has to say whose it is and how it is made.
-function LabSlip({ who, lines, locale, unitWord, generalNote }: Paper & { who: string; lines: readonly BookingLine[]; generalNote: string }) {
+function LabSlip({ name, count, lines, locale, unitWord, generalNote }: Paper & {
+  name: string; count: number; lines: readonly BookingLine[]; generalNote: string;
+}) {
   const general = noteParts(generalNote);
   return (
     <div className="bk-slip bk-slip--lab">
-      <p className="bk-slip-who">{who}</p>
+      <div className="bk-slip-head">
+        <p className="bk-slip-who">{name}</p>
+        <span className="bk-slip-count">{count}</span>
+      </div>
       <hr className="bk-slip-rule" />
       <ul className="bk-slip-items">
         {lines.map((line, index) => {
@@ -57,8 +62,8 @@ function LabSlip({ who, lines, locale, unitWord, generalNote }: Paper & { who: s
               <p className="bk-slip-product">
                 {parts.qty !== '' ? <span className="bk-slip-qty">{parts.qty} </span> : null}
                 <strong>{parts.name}</strong>
-                {parts.size !== '' ? <span className="bk-slip-size"> {parts.size}</span> : null}
               </p>
+              {parts.size !== '' ? <p className="bk-slip-size">{parts.size}</p> : null}
               {notes.length > 0 ? (
                 <p className="bk-slip-changes">
                   {notes.map((note, n) => (
@@ -89,13 +94,14 @@ function LabSlip({ who, lines, locale, unitWord, generalNote }: Paper & { who: s
 }
 
 // Every lab slip of one print, each on a page of its own (booking-slip.css breaks the page between them), so «Uno per pezzo»
-// comes out of the printer as separate slips. `who` is «Anna Finta [3]», the same on every slip; `generalNote` the booking's note.
-export function LabSlips({ who, slips, locale, unitWord, generalNote = '' }: Paper & {
-  who: string; slips: readonly (readonly BookingLine[])[]; generalNote?: string;
+// comes out of the printer as separate slips. `name` and `count` (the booking's pieces) are the same on every slip; `generalNote` the
+// booking's note.
+export function LabSlips({ name, count, slips, locale, unitWord, generalNote = '' }: Paper & {
+  name: string; count: number; slips: readonly (readonly BookingLine[])[]; generalNote?: string;
 }) {
   return (
     <>
-      {slips.map((lines, index) => <LabSlip key={index} who={who} lines={lines} locale={locale} unitWord={unitWord} generalNote={generalNote} />)}
+      {slips.map((lines, index) => <LabSlip key={index} name={name} count={count} lines={lines} locale={locale} unitWord={unitWord} generalNote={generalNote} />)}
     </>
   );
 }

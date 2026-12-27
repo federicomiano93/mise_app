@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import type { Root } from 'react-dom/client';
 import slipPageHref from './booking-slip-page.css?url';
 import piecePageHref from './booking-slip-piece-page.css?url';
+import sheetPageHref from './booking-slip-sheet-page.css?url';
 
 // The host a booking's slip prints from (18 Nov 2026): built when a print button is pressed, removed once the person is back
 // in the app. The label's print host (recipes/printHost.tsx) paid for every rule below on the lab tablet; this is the same
@@ -24,11 +25,13 @@ export const SLIP_HOST_ID = 'bookingSlip';
 export const SLIP_PAGE_ID = 'bookingSlipPage';
 // The short page of the lab slips «Uno per pezzo» (bookings rebuild step 4): booking-slip-piece-page.css.
 export const SLIP_PIECE_PAGE_ID = 'bookingSlipPiecePage';
+// The A4 sheets of «Stampa fascia»: booking-slip-sheet-page.css.
+export const SLIP_SHEET_PAGE_ID = 'bookingSlipSheetPage';
 export const SLIP_PAGE_OFF = 'not all';
 export const SLIP_PAGE_ON = 'print';
 
-// Which paper a print is laid out on: the 297 mm page of every slip, or the 100 mm page of the per-piece lab slips.
-export type SlipPage = 'receipt' | 'piece';
+// Which paper a print is laid out on: the 297 mm page of every slip, the 100 mm page of the per-piece lab slips, or A4.
+export type SlipPage = 'receipt' | 'piece' | 'sheet';
 
 // A static file, linked switched off as soon as this module loads (the browser downloads it anyway, so it is there when Print
 // is pressed), never CSS built at run time (the page's CSP).
@@ -46,9 +49,11 @@ function pageLink(id: string, href: string): HTMLLinkElement {
 
 const slipPageLink = (): HTMLLinkElement => pageLink(SLIP_PAGE_ID, slipPageHref);
 const piecePageLink = (): HTMLLinkElement => pageLink(SLIP_PIECE_PAGE_ID, piecePageHref);
+const sheetPageLink = (): HTMLLinkElement => pageLink(SLIP_SHEET_PAGE_ID, sheetPageHref);
 
-slipPageLink();
-piecePageLink();
+const PAGE_LINKS: Readonly<Record<SlipPage, () => HTMLLinkElement>> = { receipt: slipPageLink, piece: piecePageLink, sheet: sheetPageLink };
+
+for (const link of Object.values(PAGE_LINKS)) link();
 
 const BACK_IN_PAGE = ['pointerdown', 'keydown'] as const;
 
@@ -63,8 +68,7 @@ export function closeSlipHost(): void {
   root.unmount();
   node.remove();
   document.documentElement.classList.remove(SLIP_PRINTING_CLASS);
-  slipPageLink().media = SLIP_PAGE_OFF;
-  piecePageLink().media = SLIP_PAGE_OFF;
+  for (const link of Object.values(PAGE_LINKS)) link().media = SLIP_PAGE_OFF;
 }
 
 // Puts the slip in the document (flushSync: it is there before print() is called) and opens the browser's print dialog.
@@ -75,7 +79,7 @@ export function printSlip(content: ReactNode, print: () => void = () => { window
   node.id = SLIP_HOST_ID;
   document.body.appendChild(node);
   document.documentElement.classList.add(SLIP_PRINTING_CLASS);
-  (page === 'piece' ? piecePageLink() : slipPageLink()).media = SLIP_PAGE_ON;
+  PAGE_LINKS[page]().media = SLIP_PAGE_ON;
   const root = createRoot(node);
   const back = () => { closeSlipHost(); };
   // Capture phase: the removal happens before anything the tap or key goes on to do.

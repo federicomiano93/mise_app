@@ -7,6 +7,8 @@ import type { MessageKey } from '../i18n/en';
 import { Button } from '../ui/Button';
 import { useStatusMessage } from '../ui/StatusMessage';
 import { dayCounts, dayRows, dayToShow, monthMayBeCut, monthOf } from './bookingModel';
+import { sheetBookings } from './slotSheet';
+import { SlotSheetDialog } from './SlotSheetDialog';
 import type { Booking, BookingStatus } from './bookingModel';
 import { BookingLines } from './BookingLines';
 import { BookingsCalendar } from './BookingsCalendar';
@@ -69,10 +71,14 @@ export function BookingsList({ day, onDay, today, selectedId, shown, open = null
   // with an empty box: a name typed for one day would hide another day's rows without a word.
   const [query, setQuery] = useState('');
   const [queryDay, setQueryDay] = useState(day);
+  // «Stampa fascia»: its dialog, closed by a new day.
+  const [sheetOpen, setSheetOpen] = useState(false);
   if (queryDay !== day) {
     setQueryDay(day);
     setQuery('');
+    setSheetOpen(false);
   }
+  const forSheet = sheetBookings(held, day);
   const matches = dayRows(held, day, query);
   // ⚠️ THE OPEN BOOKING'S ROW IS ALWAYS DRAWN, even when the search would hide it: its card then has ONE stable parent and key, so a
   // search typed beside it never remounts it (the focus stays in the box, a print in flight keeps its state).
@@ -195,7 +201,19 @@ export function BookingsList({ day, onDay, today, selectedId, shown, open = null
       </div>
 
       <section className={styles.day} aria-labelledby={`${ids}-day`}>
-        <h3 id={`${ids}-day`} ref={dayHeading} tabIndex={-1} className={styles.dayTitle}>{spellDate(day, locale)}</h3>
+        <div className={styles.dayHead}>
+          <h3 id={`${ids}-day`} ref={dayHeading} tabIndex={-1} className={styles.dayTitle}>{spellDate(day, locale)}</h3>
+          {/* Every slip of one time slot on A4 (28 Dec 2026): only for a day with something still to hand over. */}
+          {!loading && forSheet.length > 0 ? (
+            <Button variant="secondary" className={styles.sheet} onPress={() => { setSheetOpen(true); }}>
+              <Printer aria-hidden="true" />
+              <span>{t('bookings.sheet.button')}</span>
+            </Button>
+          ) : null}
+        </div>
+        {sheetOpen && !loading ? (
+          <SlotSheetDialog day={day} today={today} bookings={forSheet} onClose={() => { setSheetOpen(false); }} />
+        ) : null}
         <div className={styles.search}>
           <label htmlFor={`${ids}-search`} className="visually-hidden">{t('bookings.search.label')}</label>
           <Search aria-hidden="true" className={styles.searchIcon} />

@@ -6,7 +6,7 @@ import { slipDay, slipLineParts, slipUnitWords } from './bookingWords';
 import { asksSlipChoice, isPieceLine, labSlips, noteParts, perPieceProducts, pieceCount, slipCount } from './labSlips';
 
 // Bookings rebuild step 4: which lab slips a booking prints — one per piece of a «Chiedi per pezzo» product, one for any other line,
-// or one with everything — and the [N] after the name. ⚠️ Fake customers and products.
+// or one with everything — and the number of pieces beside the name. ⚠️ Fake customers and products.
 
 const line = (over: Partial<BookingLine>): BookingLine => ({
   recipeId: null, productId: null, unitPrice: null, packSize: null, packUnit: null, weightKg: null, name: 'X', qty: 1, unit: 'pcs', note: '',
@@ -60,7 +60,7 @@ describe('the slips', () => {
     expect(labSlips(booking, PER_PIECE, 'together')).toEqual([[SCACCIATA, CANNOLI]]);
   });
 
-  it('[N] is how many slips «Uno per pezzo» makes: the pieces the customer has', () => {
+  it('the number is how many slips «Uno per pezzo» makes: the pieces the customer has', () => {
     expect(pieceCount(booking, PER_PIECE)).toBe(4);
     expect(pieceCount({ ...booking, lines: [SCACCIATA] }, PER_PIECE)).toBe(3);
     // With the switch off every line is one.

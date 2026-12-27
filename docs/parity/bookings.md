@@ -673,3 +673,29 @@ scrolling ancestor's bottom, and scrolls that ancestor (else the page) so the bo
 edit or a caret move into an earlier word closes the window. (5) «Unsaved changes» compares the name trimmed (`sameDraft`). (6)
 `z-index` 1, under the form bar's 2, so a scrolled window slides under the bar and never over Save. (7) The two lists are folded once
 at load; the accent range and the no-break space are escapes in the source.
+
+## Slot sheet and boxed number — as built (28 Dec 2026)
+
+Step 0 of the plan of 28 Dec 2026 (0 this, 1 categories, 2 the summary). No rules change, no saved shape changed.
+
+- **The lab slip:** the customer's name on the left and, boxed in black on the right, the pieces of the WHOLE booking (`pieceCount`;
+  it was «Anna Finta [3]»); the weight has its own line under the product. `BookingSlips.tsx` + `booking-slip.css`, and the text twin
+  `slipText.ts`: the number double size against the right edge, on the name's line when both fit 21 columns, else on its own line right
+  after. The number never wraps and is never cut.
+- **«Stampa fascia» / «Print slot»**, beside the picked day's title when the day has a booking still to hand over (to do or ready).
+  `SlotSheetDialog.tsx`: the slots with bookings as radios with their counts, the only one (today the first not ended, else the first)
+  chosen; «Mostra il peso»; the tip to print at 100%. Weight off and one booking with the same product in two weights → a warning. Above
+  300 slips nothing prints, as for the lab slips.
+- **The switch is this DEVICE's:** `bookings-slot-sheet-weight`, under the new kept prefix `bookings-slot-sheet-` in both
+  `js/local-data.js` and `shared/src/local-data.ts`. The printer's keys stay out of the keep-list.
+- **Pure half `slotSheet.ts`:** a booking belongs to the slot with start <= time < end; one outside every slot, or in a venue without
+  slots, to its hour: none is lost. One slip per piece (`labSlips(…, 'perPiece')`), by time, name, number.
+- **The sheet** (`SlotSheetPages.tsx`, `slot-sheet.css`, its own `@page` in `booking-slip-sheet-page.css`): A4 upright, rectangles of
+  65 x 35 mm, 3 a row, 7 rows, side margins 7.5 mm, dashed cut lines shared by neighbours, only used rectangles drawn, day + slot + counts
+  (+ «1/2») on every page. No phone, price, address or booking number.
+- ⚠️ **A note is never cut.** The room a text needs is ESTIMATED, generously (no DOM measuring); the text steps down to 8pt (name 9pt), then
+  the slip takes two rectangles, the row, more rows, and never splits across pages. There is no `overflow: hidden` on the sheet.
+- ⚠️ `SlotSheetPages.tsx`, not `SlotSheet.tsx`: on Windows that name and `slotSheet.ts` are the same file to the resolver.
+- **Measured** (`algprobe/mise-drive/drive-mise2-bookings-sheet.mjs` + `measure-sheet-pdf.py`): IT and EN at 1024, 360, 296, axe; the PDF is
+  210 x 297 mm with cut lines every 65 and 35 mm; an 80-character name, 200 product, 300 + 500 of notes, also all in «W», stay inside
+  their rectangles. **Not done:** the lab tablet, a sheet of real paper under a ruler, the receipt printer.

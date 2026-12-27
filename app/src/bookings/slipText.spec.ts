@@ -3,7 +3,7 @@ import { moneyOf } from '@mise/shared/currency';
 import { bookingFixture } from '../testing/fakeBookingsSource';
 import type { BookingLine } from './bookingModel';
 import { slipUnitWords } from './bookingWords';
-import { BIG_COLUMNS, COLUMNS } from './receiptPrinter';
+import { BIG_COLUMNS, COLUMNS, wrapLines } from './receiptPrinter';
 import { customerSlipLines, labSlipDocuments, labSlipLines, twoColumns } from './slipText';
 
 // The slips as lines for the receipt printer: the same content as the browser's slips (bookings rebuild step 4). ⚠️ Fake customers.
@@ -30,12 +30,13 @@ const paper = { locale: 'it-IT', units: slipUnitWords({ country: 'IT' }) };
 const text = (lines: ReadonlyArray<{ text: string }>) => lines.map(l => l.text).join('\n').replace(/ /g, ' ');
 
 describe('the lab slips for the receipt printer', () => {
-  it('⚠️ one slip: the name with [N] double size, a dashed line, the product bold, each piece of the note double size — nothing else', () => {
-    const lines = labSlipLines({ ...paper, who: 'Anna Finta [14]', lines: [{ ...SCACCIATA, qty: 1 }] });
+  it('⚠️ one slip: the name and the pieces double size, a dashed line, the product bold, each piece of the note double size — nothing else', () => {
+    const lines = labSlipLines({ ...paper, name: 'Anna Finta', count: 14, lines: [{ ...SCACCIATA, qty: 1 }] });
     expect(lines).toEqual([
-      { text: 'Anna Finta [14]', style: 'big' },
+      { text: 'Anna Finta         14', style: 'big' },
       { text: '-'.repeat(COLUMNS), style: 'normal' },
-      { text: 'Scacciata broccoli 1,5 kg', style: 'bold' },
+      { text: 'Scacciata broccoli', style: 'bold' },
+      { text: '1,5 kg', style: 'bold' },
       { text: 'senza cipolla', style: 'big' },
       { text: '+ provola', style: 'big' },
     ]);
@@ -45,29 +46,49 @@ describe('the lab slips for the receipt printer', () => {
   });
 
   it('«Uno per pezzo»: one document per slip, so each is cut on its own; a line of 12 cannoli says «12 ×»', () => {
-    const docs = labSlipDocuments({ ...paper, who: 'Anna Finta [3]', slips: [[{ ...SCACCIATA, qty: 1 }], [{ ...SCACCIATA, qty: 1 }], [CANNOLI]] });
+    const docs = labSlipDocuments({ ...paper, name: 'Anna Finta', count: 3, slips: [[{ ...SCACCIATA, qty: 1 }], [{ ...SCACCIATA, qty: 1 }], [CANNOLI]] });
     expect(docs).toHaveLength(3);
-    expect(docs.every(doc => doc[0]?.text === 'Anna Finta [3]')).toBe(true);
+    expect(docs.every(doc => doc[0]?.text === 'Anna Finta          3')).toBe(true);
     expect(docs[2]?.[2]).toEqual({ text: '12 × Cannoli siciliani', style: 'bold' });
   });
 
   it('«Tutto insieme»: one document with every product and its note', () => {
-    const [doc] = labSlipDocuments({ ...paper, who: 'Anna Finta [14]', slips: [[SCACCIATA, CANNOLI]] });
-    expect(text(doc ?? [])).toBe(['Anna Finta [14]', '-'.repeat(COLUMNS), '2 × Scacciata broccoli 1,5 kg', 'senza cipolla', '+ provola',
+    const [doc] = labSlipDocuments({ ...paper, name: 'Anna Finta', count: 14, slips: [[SCACCIATA, CANNOLI]] });
+    expect(text(doc ?? [])).toBe(['Anna Finta         14', '-'.repeat(COLUMNS), '2 × Scacciata broccoli', '1,5 kg', 'senza cipolla', '+ provola',
       '12 × Cannoli siciliani'].join('\n'));
+  });
+});
+
+describe('the pieces beside the name', () => {
+  const head = (name: string, count: number) => {
+    const out = labSlipLines({ ...paper, name, count, lines: [CANNOLI] });
+    return out.slice(0, out.findIndex(l => l.text.startsWith('-')));
+  };
+
+  it('⚠️ share the name\x27s line when both fit, else stand on their own line against the right edge, whole', () => {
+    expect(BIG_COLUMNS).toBe(21);
+    // 17 + 1 + 3 = 21: still one line. One letter more: two.
+    expect(head('a'.repeat(17), 123)).toEqual([{ text: `${'a'.repeat(17)} 123`, style: 'big' }]);
+    expect(head('a'.repeat(18), 123)).toEqual([{ text: 'a'.repeat(18), style: 'big' }, { text: `${' '.repeat(18)}123`, style: 'big' }]);
+    const long = head('b'.repeat(80), 12);
+    expect(long.at(-1)).toEqual({ text: `${' '.repeat(19)}12`, style: 'big' });
+    // The printer\x27s own wrapping keeps the number\x27s line as it is, after the whole name.
+    const printed = wrapLines(long);
+    expect(printed.at(-1)?.text).toBe(`${' '.repeat(19)}12`);
+    expect(printed.slice(0, -1).map(l => l.text).join('')).toBe('b'.repeat(80));
   });
 });
 
 describe('the booking\x27s general note on the receipt printer', () => {
   it('⚠️ is at the foot of EVERY lab slip, each comma piece double size, in both modes; blank prints nothing', () => {
     const generalNote = 'Suonare due volte, 0,5 kg extra';
-    const one = labSlipLines({ ...paper, who: 'Anna Finta [3]', lines: [{ ...SCACCIATA, qty: 1 }], generalNote });
+    const one = labSlipLines({ ...paper, name: 'Anna Finta', count: 3, lines: [{ ...SCACCIATA, qty: 1 }], generalNote });
     expect(one.slice(-2)).toEqual([{ text: 'Suonare due volte', style: 'big' }, { text: '0,5 kg extra', style: 'big' }]);
-    const docs = labSlipDocuments({ ...paper, who: 'Anna Finta [3]', slips: [[{ ...SCACCIATA, qty: 1 }], [CANNOLI]], generalNote });
+    const docs = labSlipDocuments({ ...paper, name: 'Anna Finta', count: 3, slips: [[{ ...SCACCIATA, qty: 1 }], [CANNOLI]], generalNote });
     for (const doc of docs) expect(doc.slice(-2).map(l => l.text)).toEqual(['Suonare due volte', '0,5 kg extra']);
-    const [together] = labSlipDocuments({ ...paper, who: 'x', slips: [[SCACCIATA, CANNOLI]], generalNote });
+    const [together] = labSlipDocuments({ ...paper, name: 'x', count: 1, slips: [[SCACCIATA, CANNOLI]], generalNote });
     expect(together?.at(-1)).toEqual({ text: '0,5 kg extra', style: 'big' });
-    expect(labSlipLines({ ...paper, who: 'x', lines: [CANNOLI], generalNote: '  ' })).toEqual(labSlipLines({ ...paper, who: 'x', lines: [CANNOLI] }));
+    expect(labSlipLines({ ...paper, name: 'x', count: 1, lines: [CANNOLI], generalNote: '  ' })).toEqual(labSlipLines({ ...paper, name: 'x', count: 1, lines: [CANNOLI] }));
   });
 
   it('is on the customer slip as plain text, after the lines and before the money', () => {
