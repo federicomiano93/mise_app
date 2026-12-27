@@ -67,7 +67,7 @@ jobs:
         run: |
           leaked=""
           for path in .git .github firebase.json firestore.rules package.json functions app shared tests scripts docs \
-                      ci invoice-import print-agent CLAUDE.md README.md .claude; do
+                      ci invoice-import print-agent print-app CLAUDE.md README.md .claude; do
             [ -e "_site/$path" ] && leaked="$leaked $path"
           done
           if [ -n "$leaked" ]; then echo "::error::in the site but must not be:$leaked"; exit 1; fi

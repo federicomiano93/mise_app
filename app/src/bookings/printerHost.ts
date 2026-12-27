@@ -11,6 +11,8 @@
 export const PRINTER_HOST_KEY = 'bookings-printer-host';
 // «Only plain letters» (no accents, no €): for a printer whose character set shows them wrong. '1' when on.
 export const PRINTER_PLAIN_KEY = 'bookings-printer-plain';
+// This device prints with «Mise Stampa», our Android app (printApp.ts), which keeps the printer's address itself. '1' when on.
+export const PRINT_APP_KEY = 'bookings-print-app';
 
 // ES5-compatible on purpose: the same source text runs in the CSP bootstrap, before anything else, on any browser.
 // ⚠️ NO LEADING ZEROS: a browser reads «192.168.000.010» as OCTAL — 192.168.0.8, another machine — so a part is 0 or starts
