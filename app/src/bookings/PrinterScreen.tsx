@@ -50,8 +50,10 @@ export function PrinterScreen() {
   useEffect(() => {
     if (search !== `?${APP_MISSING}`) return;
     setAppMissing(true);
+    // The booking has just said «Sent to the app»: not true after all.
+    say('');
     void navigate(printerPath(), { replace: true, state });
-  }, [search, navigate, state]);
+  }, [search, navigate, state, say]);
   const [wrong, setWrong] = useState(false);
   const [testing, setTesting] = useState(false);
   const [outcome, setOutcome] = useState<PrintOutcome | null>(null);
