@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.mise.receiptprinter"
+    android:versionCode="1" android:versionName="1.0">
+    <!-- 25 is Android 7.1, the shop's tablet. -->
+    <uses-sdk android:minSdkVersion="25" android:targetSdkVersion="34" />
+    <!-- The only permission: to reach the printer on the shop's network. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <application android:label="@string/app_name" android:icon="@drawable/icon" android:allowBackup="false"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity android:name=".SettingsActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <!-- Its own task: when it closes, the tablet goes back to Mise. Not in the recent apps, so an old slip cannot be opened again. -->
+        <activity android:name=".PrintActivity" android:exported="true" android:launchMode="singleTask" android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|locale|layoutDirection|density|fontScale">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="mise-print" android:host="slips" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

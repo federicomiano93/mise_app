@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mise Stampa</string>
+    <string name="intro">Stampa i fogli delle prenotazioni di Mise sulla stampante scontrini del negozio. Non conserva niente e niente esce dal negozio.</string>
+    <string name="host">Indirizzo della stampante</string>
+    <string name="host_wrong">Non è un indirizzo della rete del negozio: quattro numeri con i punti, come 192.168.1.50.</string>
+    <string name="save">Salva</string>
+    <string name="saved">Salvato: %1$s</string>
+    <string name="save_first">Prima salva l\'indirizzo.</string>
+    <string name="test">Stampa una prova</string>
+    <string name="printing">Stampo…</string>
+    <string name="printed">Stampato ✓</string>
+    <string name="reopened">Android ha chiuso questa schermata. Guarda la carta: niente è stato ristampato.</string>
+    <string name="unreachable">Non stampato: la stampante non si raggiunge. Controlla che sia accesa e che questo tablet sia sulla sua rete.</string>
+    <string name="paper">Non stampato: la carta è finita.</string>
+    <string name="cover">Non stampato: il coperchio della stampante è aperto.</string>
+    <string name="unsure">La stampante non ha confermato. Il foglio potrebbe essere uscito lo stesso: guarda la carta prima di ristamparlo.</string>
+    <string name="partial">Stampati %1$d su %2$d.</string>
+    <string name="no_host">Non stampato: manca l\'indirizzo della stampante.</string>
+    <string name="bad_job">Non stampato: questo foglio non si legge. Torna indietro e riprova.</string>
+    <string name="busy">Aspetta: il foglio di prima è ancora in stampa. Questo non è stato stampato.</string>
+    <string name="again">Riprova</string>
+    <string name="reprint">Ristampa</string>
+    <string name="open_settings">Impostazioni stampante</string>
+    <string name="back">Torna indietro</string>
+    <string name="test_job">1\nb*** PROVA ***\nxDoppia grandezza\nbRiga in grassetto\nnàèéìòù ÀÈÉÌÒÙ € ×\nn123456789012345678901234567890123456789012\nn*** PROVA ***</string>
+</resources>

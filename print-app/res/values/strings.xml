@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mise Print</string>
+    <string name="intro">Prints the booking slips from Mise on the shop\'s receipt printer. Nothing is kept and nothing leaves the shop.</string>
+    <string name="host">The printer\'s address</string>
+    <string name="host_wrong">That is not an address of the shop\'s network: four numbers with dots, like 192.168.1.50.</string>
+    <string name="save">Save</string>
+    <string name="saved">Saved: %1$s</string>
+    <string name="save_first">Save the address first.</string>
+    <string name="test">Print a test</string>
+    <string name="printing">Printing…</string>
+    <string name="printed">Printed ✓</string>
+    <string name="reopened">This screen was closed by Android. Look at the paper: nothing was printed again.</string>
+    <string name="unreachable">Not printed: the printer cannot be reached. Check that it is on and that this tablet is on its network.</string>
+    <string name="paper">Not printed: the paper has run out.</string>
+    <string name="cover">Not printed: the printer\'s cover is open.</string>
+    <string name="unsure">The printer did not confirm. The slip may have come out all the same: look at the paper before printing it again.</string>
+    <string name="partial">Printed %1$d of %2$d.</string>
+    <string name="no_host">Not printed: the printer\'s address is not set yet.</string>
+    <string name="bad_job">Not printed: this slip cannot be read. Go back and try again.</string>
+    <string name="busy">Wait: the slip before this one is still printing. This one was not printed.</string>
+    <string name="again">Try again</string>
+    <string name="reprint">Print again</string>
+    <string name="open_settings">Printer settings</string>
+    <string name="back">Go back</string>
+    <string name="test_job">1\nb*** TEST ***\nxDouble size\nbBold line\nnàèéìòù ÀÈÉÌÒÙ € ×\nn123456789012345678901234567890123456789012\nn*** TEST ***</string>
+</resources>

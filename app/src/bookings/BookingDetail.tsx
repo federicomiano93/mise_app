@@ -25,6 +25,8 @@ import { STATUS_WORD } from './BookingsList';
 import { cameFromList, editFromBooking } from './bookingsNav';
 import { BOOKINGS_PATH, editBookingPath } from './bookingsPath';
 import { printSlip } from './slipHost';
+import { openPrintApp } from './openPrintApp';
+import { printAppJob, printAppUrl, usesPrintApp } from './printApp';
 import { PRINT_TIMEOUT_MS, readPrinterSetting, sendToPrinter } from './receiptPrinter';
 import type { PrintOutcome, SlipLine } from './receiptPrinter';
 import { printOutcomeText } from './printWords';
@@ -307,16 +309,28 @@ function Shown({ booking, onBack, inPlace = false, onClose, justOpened }: { book
         printSlip(<CustomerSlip booking={booking} words={customerWords} locale={paperLocale} unitWord={paperUnit} venueName={venueName ?? ''} money={money} />);
       }
     };
-    const printer = readPrinterSetting();
-    if (printer === null) {
+    const withApp = usesPrintApp();
+    const printer = withApp ? null : readPrinterSetting();
+    if (printer === null && !withApp) {
       throughBrowser();
       return;
     }
-    const paper = { locale: paperLocale, units: paperUnit, plain: printer.plain };
+    const paper = { locale: paperLocale, units: paperUnit, plain: printer?.plain === true };
     // ⚠️ ONE DOCUMENT PER SLIP on the direct path: the printer cuts after each, so the per-piece slips come out separately.
     const documents: SlipLine[][] = kind === 'lab'
       ? labSlipDocuments({ ...paper, who, slips, generalNote: booking.notes })
       : [customerSlipLines({ ...paper, booking, words: customerWords, venueName: venueName ?? '', money })];
+    // «Mise Stampa» takes every slip at once and says itself how it went. More than it takes: the browser, as with no printer.
+    if (printer === null) {
+      const job = printAppJob(documents);
+      if (job === null) {
+        throughBrowser();
+        return;
+      }
+      openPrintApp(printAppUrl(job));
+      say(t('bookings.print.appOpened'), 8000);
+      return;
+    }
     const slipName = t(kind === 'lab' ? 'bookings.print.lab' : 'bookings.print.customer');
     setSending(kind);
     // One after another, each waiting for the printer's answer; the first that does not print stops the rest.

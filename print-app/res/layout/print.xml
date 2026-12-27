@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+        android:orientation="vertical" android:padding="32dp">
+        <TextView android:id="@+id/message" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="assertive" android:gravity="center" android:maxWidth="560dp"
+            android:paddingBottom="24dp" android:textColor="#1A1A1A" android:textSize="24sp" />
+        <Button android:id="@+id/again" style="@style/Big" android:visibility="gone" />
+        <Button android:id="@+id/settings" style="@style/Big" android:text="@string/open_settings" android:visibility="gone" />
+        <Button android:id="@+id/back" style="@style/Big" android:text="@string/back" android:visibility="gone" />
+    </LinearLayout>
+</ScrollView>

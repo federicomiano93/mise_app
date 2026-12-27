@@ -9,7 +9,9 @@ import { FormBar } from '../ui/FormBar';
 import { useStatusMessage } from '../ui/StatusMessage';
 import { useConfirm } from '../ui/useConfirm';
 import { cameFromList } from './bookingsNav';
-import { BOOKINGS_PATH } from './bookingsPath';
+import { BOOKINGS_PATH, printerPath } from './bookingsPath';
+import { openPrintApp } from './openPrintApp';
+import { APP_MISSING, isAndroid, printAppJob, printAppUrl, usesPrintApp, writePrintApp } from './printApp';
 import { isPrinterHost } from './printerHost';
 import { readPrinterSetting, sendToPrinter, testPage, writePrinterSetting } from './receiptPrinter';
 import type { PrintOutcome } from './receiptPrinter';
@@ -32,16 +34,28 @@ export function PrinterScreen() {
   const navigate = useNavigate();
   const say = useStatusMessage();
   const [confirm, confirmDialog] = useConfirm();
-  const { state } = useLocation();
+  const { state, search } = useLocation();
   const ids = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const [stored, setStored] = useState(() => readPrinterSetting());
   const [host, setHost] = useState(stored?.host ?? '');
   const [plain, setPlain] = useState(stored?.plain ?? false);
+  // «Print with the Mise Stampa app»: offered on Android, the only place it runs — and wherever it is already on, to turn it off.
+  const [storedApp, setStoredApp] = useState(usesPrintApp);
+  const [withApp, setWithApp] = useState(storedApp);
+  const [offersApp] = useState(() => storedApp || isAndroid());
+  // Chrome comes here when the app is not on this device (printAppUrl). Said once: taken out of the address, so that a reload,
+  // after the app is installed or the choice changed, does not say it again.
+  const [appMissing, setAppMissing] = useState(false);
+  useEffect(() => {
+    if (search !== `?${APP_MISSING}`) return;
+    setAppMissing(true);
+    void navigate(printerPath(), { replace: true, state });
+  }, [search, navigate, state]);
   const [wrong, setWrong] = useState(false);
   const [testing, setTesting] = useState(false);
   const [outcome, setOutcome] = useState<PrintOutcome | null>(null);
-  const dirty = host.trim() !== (stored?.host ?? '') || plain !== (stored?.plain ?? false);
+  const dirty = withApp !== storedApp || (!withApp && (host.trim() !== (stored?.host ?? '') || plain !== (stored?.plain ?? false)));
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const leaving = useRef(false);
@@ -78,7 +92,8 @@ export function PrinterScreen() {
   };
 
   async function save() {
-    const typed = host.trim();
+    // The app keeps the printer's address itself: the one typed here stays as it was saved, for the day it is turned off.
+    const typed = withApp ? stored?.host ?? '' : host.trim();
     if (typed !== '' && !isPrinterHost(typed)) {
       setWrong(true);
       document.getElementById(`${ids}-host`)?.focus();
@@ -87,34 +102,43 @@ export function PrinterScreen() {
     setWrong(false);
     const ok = await confirm({
       title: t('bookings.printer.saveQ'),
-      message: typed === '' ? t('bookings.printer.saveNone') : t('bookings.printer.saveBody', { host: typed }),
+      message: withApp ? t('bookings.printer.saveApp') : typed === '' ? t('bookings.printer.saveNone') : t('bookings.printer.saveBody', { host: typed }),
       okLabel: t('ui.save'),
       cancelLabel: t('common.cancel'),
     });
     if (!ok) return;
-    if (!writePrinterSetting(typed === '' ? null : { host: typed, plain })) {
+    const setting = typed === '' ? null : { host: typed, plain: withApp ? stored?.plain ?? false : plain };
+    if (!writePrinterSetting(setting) || !writePrintApp(withApp)) {
       say(t('bookings.printer.notSaved'), 5000);
       return;
     }
     leaving.current = true;
     // What was typed is the saved setting now: the busy mark is let go (the browser's «leave?» question and the update wait both stop).
-    setStored(typed === '' ? null : { host: typed, plain });
+    setStored(setting);
+    setStoredApp(withApp);
     // ⚠️ THE PAGE LOADS AGAIN: its security policy names the printer only from a load that finds the address saved.
     reloadPage();
+  }
+
+  const testLines = () => testPage({
+    title: t('bookings.printer.testTitle'),
+    bold: t('bookings.printer.testBold'),
+    big: t('bookings.printer.testBig'),
+    accents: 'àèéìòù ÀÈÉÌÒÙ € «» ×',
+    when: new Date().toLocaleString(),
+  });
+
+  function testWithApp() {
+    const job = printAppJob([testLines()]);
+    setAppMissing(false);
+    if (job !== null) openPrintApp(printAppUrl(job));
   }
 
   async function test() {
     if (stored === null || testing) return;
     setTesting(true);
     setOutcome(null);
-    const now = new Date();
-    const result = await sendToPrinter(stored, testPage({
-      title: t('bookings.printer.testTitle'),
-      bold: t('bookings.printer.testBold'),
-      big: t('bookings.printer.testBig'),
-      accents: 'àèéìòù ÀÈÉÌÒÙ € «» ×',
-      when: now.toLocaleString(),
-    }));
+    const result = await sendToPrinter(stored, testLines());
     setOutcome(result);
     setTesting(false);
   }
@@ -130,9 +154,24 @@ export function PrinterScreen() {
         action={<Button variant="primary" className={styles.save} onPress={() => { void save(); }}>{t('ui.save')}</Button>}
       />
       <div className={styles.body}>
+        {appMissing && withApp ? <p className={styles.error} role="alert">{t('bookings.printer.appMissing')}</p> : null}
         <p className={styles.intro}>{t('bookings.printer.intro')}</p>
 
-        <div className={styles.field}>
+        {offersApp ? (
+          <div className={styles.field}>
+            <label className={styles.check}>
+              <input type="checkbox" checked={withApp} aria-describedby={`${ids}-app-hint`} onChange={event => { setWithApp(event.currentTarget.checked); }} />
+              <span>{t('bookings.printer.app')}</span>
+            </label>
+            <p id={`${ids}-app-hint`} className={styles.hint}>{t('bookings.printer.appHint')}</p>
+          </div>
+        ) : null}
+
+        {withApp && storedApp ? (
+          <Button variant="secondary" className={styles.test} onPress={testWithApp}>{t('bookings.printer.test')}</Button>
+        ) : null}
+
+        {withApp ? null : <><div className={styles.field}>
           <label className={styles.label} htmlFor={`${ids}-host`}>{t('bookings.printer.host')}</label>
           <input
             id={`${ids}-host`}
@@ -155,9 +194,9 @@ export function PrinterScreen() {
         <label className={styles.check}>
           <input type="checkbox" checked={plain} onChange={event => { setPlain(event.currentTarget.checked); }} />
           <span>{t('bookings.printer.plain')}</span>
-        </label>
+        </label></>}
 
-        {stored !== null && !dirty ? (
+        {stored !== null && !dirty && !withApp ? (
           <div className={styles.steps}>
             <h3 className={styles.stepsTitle}>{t('bookings.printer.testHeading')}</h3>
             <p className={styles.hint}>{t('bookings.printer.certificate')}</p>
