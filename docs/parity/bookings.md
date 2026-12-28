@@ -724,3 +724,14 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   book's order, «Altro» last; one tap shows that category alone, a second tap or Back returns. «Cerca tra tutti i prodotti» stays. With no
   favourite the window opens on the categories; with no category at all it is the window it was. The settings' list is grouped the same way.
 - **Driven** by `algprobe/mise-drive/drive-mise2-bookings-categories.mjs`. **Not done:** the lab tablet.
+
+## Bookings summary — as built (28 Dec 2026)
+
+- **Door** «Riepilogo» above the printer door; `/bookings/summary` (usage name `bookings-summary`), full width on the split, everybody who
+  sees Bookings. It starts on the picked day (opened by its address alone: today), 31 days at most.
+- **Data:** the section's one listener follows the range (as it follows the form's day); the price list; the recipe book, live only while
+  the screen is open. The sums are `shared/src/booking-needs.ts`, the words `bookings/summaryWords.ts`.
+- **Notices, never a block:** bookings not confirmed, broken stream or cut month; price list refused, recipes refused or not from the server.
+- **Paper** (`SummarySheet.tsx`, page kind `summary`, A4): the same parts with a tick box before each preparation and ingredient, no
+  customer name, phone or note. Numbers, dates and unit words follow the venue's country, the other words the interface.
+- **Not done:** not driven in a browser, not printed, not on the lab tablet.
