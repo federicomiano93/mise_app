@@ -2,8 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { bookingNeeds } from '@mise/shared/booking-needs';
 import { useT } from '../i18n/useT';
-import { useSession } from '../session/SessionContext';
 import { useMoney } from '../session/useMoney';
+import { useOnline } from '../shell/useOnline';
 import { useTodayKey } from '../shell/useTodayKey';
 import { Button } from '../ui/Button';
 import { FormBar } from '../ui/FormBar';
@@ -12,7 +12,7 @@ import { useBookings, useReportFormDay } from './BookingsContext';
 import { cameFromList, summaryDateOf } from './bookingsNav';
 import { BOOKINGS_PATH } from './bookingsPath';
 import { READ_LIMIT } from './bookingsSource';
-import { slipLocale, slipUnitWords, spellDate } from './bookingWords';
+import { spellDate } from './bookingWords';
 import type { UnitWords } from './bookingWords';
 import { printSlip } from './slipHost';
 import { SummaryDates } from './SummaryDates';
@@ -30,10 +30,10 @@ export function BookingsSummary() {
   const { t, locale } = useT();
   const navigate = useNavigate();
   const { state } = useLocation();
-  const { location } = useSession();
   const money = useMoney();
   const today = useTodayKey();
   const ids = useId();
+  const online = useOnline();
   const title = useRef<HTMLHeadingElement>(null);
   const [range, setRange] = useState<SummaryRange>(() => {
     const day = summaryDateOf(state) || today;
@@ -54,24 +54,29 @@ export function BookingsSummary() {
 
   // ⚠️ A SUMMARY THAT LOOKS COMPLETE AND IS NOT: said, never a block.
   const notices: string[] = [];
-  if (status === 'error' || (ready && (!confirmed || monthMayBeCut(items.length, READ_LIMIT)))) notices.push(t('bookings.summary.incomplete'));
-  if (ready && (unavailable || recipes.failed || !recipes.confirmed)) notices.push(t('bookings.summary.noRecipes'));
+  // ⚠️ «confirmed» stays true once the server has answered, so a tablet that lost the signal since is asked about apart.
+  if (status === 'error' || !online || (ready && !confirmed)) notices.push(t('bookings.summary.incomplete'));
+  if (ready && monthMayBeCut(items.length, READ_LIMIT)) notices.push(t('bookings.monthCut'));
+  if (ready && unavailable) notices.push(t('bookings.summary.noList'));
+  if (ready && (recipes.failed || !recipes.confirmed)) notices.push(t('bookings.summary.noRecipes'));
 
-  const needs = ready ? bookingNeeds(items.filter(b => b.date >= range.from && b.date <= range.to), list.items, recipes.byId) : null;
+  const worked = ready ? bookingNeeds(items.filter(b => b.date >= range.from && b.date <= range.to), list.items, recipes.byId) : null;
+  // With the list not read, «no longer among the products» would be false of every one of them: the notice says it once.
+  const needs = worked !== null && unavailable ? { ...worked, uncounted: worked.uncounted.filter(one => one.reason !== 'not-listed') } : worked;
   const some = needs !== null && needs.bookings > 0;
-  const screenUnits: UnitWords = {
+  const units: UnitWords = {
     unit: unit => t(unit === 'kg' ? 'bookings.unit.kg' : 'bookings.unit.pcs'),
     packs: n => t('bookings.unit.packs', { n }),
   };
 
-  // ⚠️ On paper, numbers, dates and unit words follow the venue's country, the other words the interface: as the slot's slips.
+  // On paper as on screen: it stays in the kitchen, read by the people who read the screen (a slip goes to the customer).
+  const content = needs === null ? null : summaryContent(needs, { t, locale, units, money });
   function print() {
-    if (needs === null) return;
-    const paperLocale = slipLocale(location, locale);
-    const spell = (day: string) => spellDate(day, paperLocale);
+    if (content === null) return;
+    const spell = (day: string) => spellDate(day, locale);
     printSlip(
       <SummarySheet
-        content={summaryContent(needs, { t, locale: paperLocale, units: slipUnitWords(location), money })}
+        content={content}
         words={{
           title: t('bookings.summary.title'),
           dates: range.from === range.to ? spell(range.from) : `${spell(range.from)} – ${spell(range.to)}`,
@@ -110,9 +115,9 @@ export function BookingsSummary() {
           {notices.map(notice => <p key={notice} className={styles.broken}>{notice}</p>)}
         </div>
         <SummaryDates range={range} onRange={setRange} />
-        {needs === null ? <p className={styles.line}>{t('bookings.loading')}</p>
+        {content === null ? <p className={styles.line}>{t('bookings.loading')}</p>
           : !some ? <p className={styles.line}>{t('bookings.summary.empty')}</p>
-            : <SummarySections content={summaryContent(needs, { t, locale, units: screenUnits, money })} />}
+            : <SummarySections content={content} />}
       </div>
     </section>
   );

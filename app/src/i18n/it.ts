@@ -3867,6 +3867,7 @@ export const it: Messages = {
   'bookings.summary.print': 'Stampa',
   'bookings.summary.empty': 'Nessuna ordinazione in questi giorni.',
   'bookings.summary.incomplete': 'Le ordinazioni potrebbero non essere tutte: controlla la connessione.',
+  'bookings.summary.noList': 'I prodotti prenotabili non sono stati letti: i pesi mancano.',
   'bookings.summary.noRecipes': 'Le ricette non sono tutte lette: i pesi possono mancare.',
   'bookings.summary.bookings': 'Ordinazioni',
   'bookings.summary.count': { one: '{n} ordinazione', other: '{n} ordinazioni' },

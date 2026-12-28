@@ -61,7 +61,7 @@ function StoreMessages() {
 
 function BookingsScreen() {
   const { t } = useT();
-  const { pathname, state } = useLocation();
+  const { pathname, state, key } = useLocation();
   const navigate = useNavigate();
   const view = parseBookingsPath(useParams()['*']);
   const today = useTodayKey();
@@ -71,9 +71,13 @@ function BookingsScreen() {
   const [day, setDay] = useState<string>(() => dayOfState(state) ?? today);
   // After a save the list opens on the booking's day (the editor hands it over in the navigation's state).
   const saved = savedDateOf(state);
+  // Once per entry of the history: Back to it, from the summary or the form, keeps the day picked since.
+  const savedApplied = useRef<string | null>(null);
   useEffect(() => {
-    if (saved !== null) setDay(saved);
-  }, [saved]);
+    if (saved === null || savedApplied.current === key) return;
+    savedApplied.current = key;
+    setDay(saved);
+  }, [saved, key]);
   // ⚠️ A TABLET LEFT OPEN ACROSS MIDNIGHT: a list that was showing today moves to the new today; a day picked on purpose stays.
   const todayBefore = useRef(today);
   useEffect(() => {

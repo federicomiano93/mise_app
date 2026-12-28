@@ -4119,6 +4119,7 @@ export const en = {
   'bookings.summary.print': 'Print',
   'bookings.summary.empty': 'No bookings on these days.',
   'bookings.summary.incomplete': 'The bookings may not all be here: check the connection.',
+  'bookings.summary.noList': 'The bookable products could not be read: the weights are missing.',
   'bookings.summary.noRecipes': 'Not all the recipes were read: some weights may be missing.',
   'bookings.summary.bookings': 'Bookings',
   'bookings.summary.count': { one: '{n} booking', other: '{n} bookings' },

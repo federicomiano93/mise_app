@@ -731,7 +731,9 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   sees Bookings. It starts on the picked day (opened by its address alone: today), 31 days at most.
 - **Data:** the section's one listener follows the range (as it follows the form's day); the price list; the recipe book, live only while
   the screen is open. The sums are `shared/src/booking-needs.ts`, the words `bookings/summaryWords.ts`.
-- **Notices, never a block:** bookings not confirmed, broken stream or cut month; price list refused, recipes refused or not from the server.
+- **Notices, never a block:** no signal, bookings not confirmed or a broken stream; a cut month; the products refused; recipes refused or not
+  from the server. ⚠️ A Wi-Fi with no internet behind it reads as online: the browser cannot tell.
 - **Paper** (`SummarySheet.tsx`, page kind `summary`, A4): the same parts with a tick box before each preparation and ingredient, no
-  customer name, phone or note. Numbers, dates and unit words follow the venue's country, the other words the interface.
-- **Not done:** not driven in a browser, not printed, not on the lab tablet.
+  customer name, phone or note. Its words, numbers and dates are the screen's: it stays in the kitchen.
+- **Driven** by `algprobe/mise-drive/drive-mise2-bookings-summary.mjs` (IT and EN at 1024, 360, 296, axe), its A4 measured from the PDF by
+  `measure-summary-pdf.py`. **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { isSummaryDay, rangeAfter } from './summaryWords';
 import type { SummaryRange } from './summaryWords';
@@ -11,13 +11,16 @@ export function SummaryDates({ range, onRange }: { range: SummaryRange; onRange:
   const ids = useId();
   const [typed, setTyped] = useState<{ readonly from?: string; readonly to?: string }>({});
   const [capped, setCapped] = useState(false);
+  // ⚠️ THE RANGE AS IT WAS WHEN THE FIELD WAS ENTERED: typed on a keyboard, «31» passes through the 3rd, and an end moved along with that
+  // half-typed day would stay moved.
+  const entered = useRef(range);
 
   const change = (which: 'from' | 'to', value: string) => {
     if (!isSummaryDay(value)) {
       setTyped({ [which]: value });
       return;
     }
-    const { capped: cut, ...next } = rangeAfter(range, which, value);
+    const { capped: cut, ...next } = rangeAfter(entered.current, which, value);
     setTyped({});
     setCapped(cut);
     onRange(next);
@@ -35,6 +38,7 @@ export function SummaryDates({ range, onRange }: { range: SummaryRange; onRange:
               type="date"
               value={typed[which] ?? range[which]}
               onChange={event => { change(which, event.currentTarget.value); }}
+              onFocus={() => { entered.current = range; }}
               onBlur={() => { setTyped({}); }}
             />
           </div>

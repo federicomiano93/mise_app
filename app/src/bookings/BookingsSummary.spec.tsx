@@ -141,6 +141,31 @@ describe('the dates', () => {
   });
 });
 
+describe('after a save', () => {
+  it('⚠️ Back keeps the day picked since, not the saved booking’s', async () => {
+    const { user, router } = show();
+    await screen.findByRole('button', { name: 'Riepilogo' }, LOAD);
+    await act(async () => { await router.navigate('/bookings', { state: { bookingSavedDate: DAY, bookingSavedId: null } }); });
+    const other = '2027-03-25';
+    await user.click(await waitFor(() => document.querySelector(`[data-day="${other}"]`) as HTMLElement));
+    await user.click(screen.getByRole('button', { name: 'Riepilogo' }));
+    expect((await screen.findByLabelText('Dal') as HTMLInputElement).value).toBe(other);
+    await user.click(screen.getByRole('button', { name: 'Indietro' }));
+    await waitFor(() => { expect(router.state.location.pathname).toBe('/bookings'); });
+    expect(screen.getByRole('heading', { name: spellDate(other, 'it-IT') })).toBeInTheDocument();
+  });
+});
+
+describe('typed on a keyboard', () => {
+  it('⚠️ a half-typed day never moves the other end for good', async () => {
+    await open({ day: '2027-03-24' });
+    fireEvent.focus(to());
+    fireEvent.change(to(), { target: { value: '2027-03-03' } });
+    fireEvent.change(to(), { target: { value: '2027-03-31' } });
+    expect([from().value, to().value]).toEqual(['2027-03-24', '2027-03-31']);
+  });
+});
+
 describe('the five parts', () => {
   it('⚠️ cancelled out, collected in: 10 pieces of 1.5 kg are 10 recipes', async () => {
     await open();
@@ -208,6 +233,33 @@ describe('the notices', () => {
   it('⚠️ bookings the server has not confirmed', async () => {
     await open({ fromCache: true });
     expect(await screen.findByText(INCOMPLETE)).toBeInTheDocument();
+  });
+
+  it('⚠️ the signal lost after the server had answered: said on the open screen and on paper', async () => {
+    const { user } = await open();
+    await screen.findByRole('region', { name: 'Ordinazioni' }, LOAD);
+    expect(notices()).not.toContain(INCOMPLETE);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => { window.dispatchEvent(new Event('offline')); });
+    expect(notices()).toContain(INCOMPLETE);
+    vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    await user.click(screen.getByRole('button', { name: 'Stampa' }));
+    expect(host().textContent).toContain(INCOMPLETE);
+  });
+
+  it('⚠️ the products refused: said once, and none of them is called «no longer there»', async () => {
+    const source = fakeBookingsSource(SEED(), PRICES, DEFAULT_SETTINGS);
+    source.watchPriceList = vi.fn<typeof source.watchPriceList>((_onChange, onError) => {
+      queueMicrotask(() => { onError(new Error('refused')); });
+      return () => undefined;
+    });
+    renderApp('/bookings/summary', {
+      lang: 'it', session: { location: { country: 'IT' } }, data: { bookings: () => source, recipes: () => fakeRecipesSource({ recipes: RECIPES }) },
+      entries: [{ pathname: '/bookings/summary', state: null }],
+    });
+    fireEvent.change(await screen.findByLabelText('Dal', {}, LOAD), { target: { value: DAY } });
+    expect(await screen.findByText('I prodotti prenotabili non sono stati letti: i pesi mancano.', {}, LOAD)).toBeInTheDocument();
+    expect(notices()).not.toContain('non è più tra i prodotti');
   });
 
   it('⚠️ a broken stream', async () => {
