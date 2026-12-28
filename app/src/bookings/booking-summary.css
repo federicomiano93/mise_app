@@ -20,8 +20,7 @@
   font-size: 16pt;
 }
 
-.bk-sum h2,
-.bk-sum h3 {
+.bk-sum h2 {
   margin: 5mm 0 2mm;
   font-size: 13pt;
   break-inside: avoid;
@@ -30,13 +29,7 @@
   page-break-after: avoid;
 }
 
-.bk-sum h3 {
-  margin-top: 3mm;
-  font-size: 11.5pt;
-}
-
-.bk-sum h2::after,
-.bk-sum h3::after {
+.bk-sum h2::after {
   content: "";
   display: block;
   height: 14mm;

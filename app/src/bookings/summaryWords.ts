@@ -10,6 +10,7 @@ import type { MessageKey } from '../i18n/en';
 import type { MessageParams } from '../i18n/i18n';
 import { lineQtyText } from './bookingWords';
 import type { UnitWords } from './bookingWords';
+import type { BookingSettings } from './bookingSettings';
 import { categoryGroups } from './productCategories';
 
 export type SummaryRange = { readonly from: string; readonly to: string };
@@ -54,30 +55,27 @@ export type SummaryOptions = {
   readonly locale: string;
   readonly units: UnitWords;
   readonly money: Money;
+  // What the venue switched on beside bookings and pieces (config/bookings); all off to begin with.
+  readonly show: Pick<BookingSettings, 'summaryKg' | 'summaryTakings' | 'summaryChanges'>;
 };
 
-export type SummaryGroup = {
-  readonly key: string;
-  // null: the venue has no categories, so the products stand alone.
-  readonly heading: string | null;
-  readonly products: readonly { readonly key: string; readonly name: string; readonly variants: string }[];
-};
+export type SummaryProduct = { readonly key: string; readonly name: string; readonly variants: string };
 export type SummaryRow = { readonly key: string; readonly name: string; readonly weight: string };
 
 export type SummaryContent = {
   readonly orders: readonly string[];
-  readonly groups: readonly SummaryGroup[];
+  readonly products: readonly SummaryProduct[];
   readonly preparations: readonly SummaryRow[];
   readonly ingredients: readonly SummaryRow[];
   readonly uncounted: readonly string[];
 };
 
-// Only the figures above zero: pieces, packs, kilos.
-function quantityTexts({ pieces, packs, kg }: Quantities, { t, locale, units }: SummaryOptions): string[] {
+// Only the figures above zero: pieces, packs, and the kilos where the venue asked for them.
+function quantityTexts({ pieces, packs, kg }: Quantities, { t, locale, units, show }: SummaryOptions): string[] {
   const out: string[] = [];
   if (pieces > 0) out.push(t('bookings.summary.pieces', { n: pieces }));
   if (packs > 0) out.push(`${numberIn(locale, packs)} ${units.packs(packs)}`);
-  if (kg > 0) out.push(`${numberIn(locale, kg)} ${units.unit('kg')}`);
+  if (show.summaryKg && kg > 0) out.push(`${numberIn(locale, kg)} ${units.unit('kg')}`);
   return out;
 }
 
@@ -99,29 +97,14 @@ const rank = (v: NeedVariant): number => (v.unit === 'pcs' ? (v.weightKg !== nul
 const byVariant = (a: NeedVariant, b: NeedVariant): number =>
   rank(a) - rank(b) || (a.weightKg ?? 0) - (b.weightKg ?? 0) || (a.packSize ?? 0) - (b.packSize ?? 0);
 
-const sumOf = (products: readonly NeedProduct[]): Quantities => products.reduce<Quantities>(
-  (sum, p) => ({ pieces: sum.pieces + p.pieces, packs: sum.packs + p.packs, kg: Math.round((sum.kg + p.kg) * 1000) / 1000 }),
-  { pieces: 0, packs: 0, kg: 0 },
-);
-
-function groupsOf(products: readonly NeedProduct[], options: SummaryOptions): SummaryGroup[] {
-  const { t, locale } = options;
-  const groups = categoryGroups(products, p => p.category, locale);
-  const plain = groups.length === 1 && groups[0]?.category === null;
-  return groups.map(({ category, items }) => {
-    const figures = quantityTexts(sumOf(items), options).join(', ');
-    const word = category ?? t('bookings.category.other');
-    return {
-      key: category ?? '',
-      heading: plain ? null : figures === '' ? word : `${word}: ${figures}`,
-      products: [...items].sort((a, b) => a.name.localeCompare(b.name, locale)).map(p => ({
-        key: p.key,
-        name: p.name,
-        variants: [...p.variants].sort(byVariant).map(v => variantText(v, options)).join(' · '),
-      })),
-    };
-  });
-}
+// One flat list (the owner's ask, 28 Dec 2026): the products of a category stay side by side, no heading and no sum between them.
+const productsOf = (products: readonly NeedProduct[], options: SummaryOptions): SummaryProduct[] =>
+  categoryGroups(products, p => p.category, options.locale).flatMap(({ items }) =>
+    [...items].sort((x, y) => x.name.localeCompare(y.name, options.locale)).map(p => ({
+      key: p.key,
+      name: p.name,
+      variants: [...p.variants].sort(byVariant).map(v => variantText(v, options)).join(' · '),
+    })));
 
 // One sentence per reason; a second one where the reason can name the recipe it is in (never two halves glued).
 const REASON: Readonly<Record<UncountedReason, { readonly alone: MessageKey; readonly within?: MessageKey }>> = {
@@ -147,16 +130,16 @@ const rowsOf = (list: readonly NeedWeight[], locale: string): SummaryRow[] =>
   list.map(one => ({ key: one.key, name: one.name, weight: needWeight(one.grams, locale) }));
 
 export function summaryContent(needs: BookingNeeds, options: SummaryOptions): SummaryContent {
-  const { t, locale, money } = options;
-  const orders = [
-    [t('bookings.summary.count', { n: needs.bookings }), ...quantityTexts(needs, options)].join(' · '),
-    t('bookings.summary.takings', { amount: formatMoney(needs.takings, money) }),
-  ];
-  if (needs.withoutTotal > 0) orders.push(t('bookings.summary.noPrice', { n: needs.withoutTotal }));
-  if (needs.withChanges > 0) orders.push(t('bookings.summary.changes', { n: needs.withChanges }));
+  const { t, locale, money, show } = options;
+  const orders = [[t('bookings.summary.count', { n: needs.bookings }), ...quantityTexts(needs, options)].join(' · ')];
+  if (show.summaryTakings) {
+    orders.push(t('bookings.summary.takings', { amount: formatMoney(needs.takings, money) }));
+    if (needs.withoutTotal > 0) orders.push(t('bookings.summary.noPrice', { n: needs.withoutTotal }));
+  }
+  if (show.summaryChanges && needs.withChanges > 0) orders.push(t('bookings.summary.changes', { n: needs.withChanges }));
   return {
     orders,
-    groups: groupsOf(needs.products, options),
+    products: productsOf(needs.products, options),
     preparations: rowsOf(needs.preparations, locale),
     ingredients: rowsOf(needs.ingredients, locale),
     uncounted: needs.uncounted.map(one => uncountedText(one, t)),

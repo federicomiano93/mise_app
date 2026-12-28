@@ -6,6 +6,7 @@ import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { renderApp } from '../testing/renderApp';
 import type { Booking, BookingLine } from './bookingModel';
 import { DEFAULT_SETTINGS } from './bookingSettings';
+import type { BookingSettings } from './bookingSettings';
 import { spellDate } from './bookingWords';
 import { SLIP_HOST_ID, SLIP_PAGE_ID, SLIP_SUMMARY_PAGE_ID, closeSlipHost } from './slipHost';
 
@@ -42,10 +43,10 @@ const SEED = (day = DAY) => [
   booking('X', day, { customerName: 'Carlo Annullato', status: 'cancelled', total: 500 }),
 ];
 
-type Show = { seed?: Booking[]; lang?: 'en' | 'it'; day?: string; recipes?: ReturnType<typeof fakeRecipesSource>; path?: string; fromCache?: boolean };
+type Show = { seed?: Booking[]; lang?: 'en' | 'it'; day?: string; recipes?: ReturnType<typeof fakeRecipesSource>; path?: string; fromCache?: boolean; settings?: Partial<BookingSettings> };
 
-function show({ seed = SEED(), lang = 'it', day = DAY, recipes = fakeRecipesSource({ recipes: RECIPES }), path = '/bookings', fromCache = false }: Show = {}) {
-  const source = fakeBookingsSource(seed, PRICES, DEFAULT_SETTINGS);
+function show({ seed = SEED(), lang = 'it', day = DAY, recipes = fakeRecipesSource({ recipes: RECIPES }), path = '/bookings', fromCache = false, settings = {} }: Show = {}) {
+  const source = fakeBookingsSource(seed, PRICES, { ...DEFAULT_SETTINGS, ...settings });
   // This device's own copy answers and the server never does (offline).
   if (fromCache) {
     source.watch = vi.fn<typeof source.watch>((_range, onChange) => {
@@ -127,15 +128,15 @@ describe('the dates', () => {
 
   it('counts the bookings of every day in the range', async () => {
     await open({ seed: [booking('A', DAY), booking('L', '2027-04-02', { lines: [{ ...SCACCIATA, qty: 4 }] })] });
-    expect(await screen.findByText('1 ordinazione · 6 pezzi · 9 kg')).toBeInTheDocument();
+    expect(await screen.findByText('1 ordinazione · 6 pezzi')).toBeInTheDocument();
     fireEvent.change(to(), { target: { value: '2027-04-02' } });
-    expect(await screen.findByText('2 ordinazioni · 10 pezzi · 15 kg')).toBeInTheDocument();
+    expect(await screen.findByText('2 ordinazioni · 10 pezzi')).toBeInTheDocument();
   });
 
   it('an emptied date keeps the last good one', async () => {
     await open();
     fireEvent.change(from(), { target: { value: '' } });
-    expect(await screen.findByText('3 ordinazioni · 22 pezzi · 15 kg')).toBeInTheDocument();
+    expect(await screen.findByText('3 ordinazioni · 22 pezzi')).toBeInTheDocument();
     fireEvent.blur(from());
     expect(from().value).toBe(DAY);
   });
@@ -169,13 +170,9 @@ describe('typed on a keyboard', () => {
 describe('the five parts', () => {
   it('⚠️ cancelled out, collected in: 10 pieces of 1.5 kg are 10 recipes', async () => {
     await open();
-    await screen.findByText('3 ordinazioni · 22 pezzi · 15 kg');
-    expect(part('Ordinazioni')).toHaveTextContent(/Incasso previsto: 240,00\s€/);
-    expect(part('Ordinazioni')).toHaveTextContent('1 senza prezzo, non contata nell’incasso.');
-    expect(part('Ordinazioni')).toHaveTextContent('In 1 ordinazione ci sono modifiche');
-    expect(within(part('Per tipo')).getAllByRole('heading', { level: 4 }).map(h => h.textContent).sort())
-      .toEqual(['Dolci: 12 pezzi', 'Scacciate: 10 pezzi, 15 kg']);
-    expect(rows(within(part('Per tipo')).getByRole('table', { name: /^Scacciate/ }))).toEqual([['Scacciata tuma', '10 da 1,5 kg']]);
+    await screen.findByText('3 ordinazioni · 22 pezzi');
+    expect(rows(within(part('Prodotti ordinati')).getByRole('table'))).toEqual([['Cannolo', '12 pezzi'], ['Scacciata tuma', '10 da 1,5 kg']]);
+    expect(within(part('Prodotti ordinati')).queryByRole('heading', { level: 4 })).toBeNull();
     expect(rows(within(part('Preparazioni da fare')).getByRole('table'))).toEqual([
       ['Impasto scacciata', '19,20 kg'], ['Ripieno', '720 g'], ['Crema', '200 g'],
     ]);
@@ -196,17 +193,26 @@ describe('the five parts', () => {
     ]);
   });
 
-  it('a venue with no category lists the products alone', async () => {
-    const view = await open({ seed: [booking('A', DAY)] });
-    act(() => { view.source.priceList = priceListOf([{ productId: 'pS', name: 'Scacciata tuma', price: 16, per: 'kg', makes: [{ recipeId: 'S', grams: 1280 }] }]); });
-    expect(within(part('Per tipo')).queryByRole('heading', { level: 4 })).toBeNull();
-    expect(rows(within(part('Per tipo')).getByRole('table'))).toEqual([['Scacciata tuma', '6 da 1,5 kg']]);
+  it.each<[string, Partial<BookingSettings>, string[]]>([
+    ['nothing on', {}, ['3 ordinazioni · 22 pezzi']],
+    ['the kilos', { summaryKg: true }, ['3 ordinazioni · 22 pezzi · 15 kg']],
+    ['the takings', { summaryTakings: true }, ['3 ordinazioni · 22 pezzi', 'Incasso previsto: 240,00 €', '1 senza prezzo, non contata nell’incasso.']],
+    ['the changes', { summaryChanges: true }, ['3 ordinazioni · 22 pezzi', 'In 1 ordinazione ci sono modifiche: i pesi restano quelli della ricetta.']],
+  ])('«Ordinazioni» with %s, on screen and on paper', async (_name, settings, lines) => {
+    vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const { user } = await open({ settings });
+    await screen.findByRole('region', { name: 'Ordinazioni' }, LOAD);
+    const said = (root: ParentNode) => [...root.querySelectorAll('p')].map(p => (p.textContent ?? '').replace(/\s/g, ' '));
+    await waitFor(() => { expect(said(part('Ordinazioni'))).toEqual(lines); });
+    await user.click(screen.getByRole('button', { name: 'Stampa' }));
+    expect(said(host()).slice(1, 1 + lines.length)).toEqual(lines);
+    expect(said(host())).toHaveLength(1 + lines.length);
   });
 
   it('in English', async () => {
     const { user } = show({ lang: 'en' });
     await user.click(await screen.findByRole('button', { name: 'Summary' }, LOAD));
-    expect(await screen.findByText('3 bookings · 22 pieces · 15 kg')).toBeInTheDocument();
+    expect(await screen.findByText('3 bookings · 22 pieces')).toBeInTheDocument();
     expect(rows(within(part('Base ingredients')).getByRole('table'))[0]).toEqual(['Farina', '10.04 kg']);
   });
 });
@@ -264,7 +270,7 @@ describe('the notices', () => {
 
   it('⚠️ a broken stream', async () => {
     const { source } = await open();
-    await screen.findByText('3 ordinazioni · 22 pezzi · 15 kg');
+    await screen.findByText('3 ordinazioni · 22 pezzi');
     act(() => { source.breakStreams(); });
     expect(screen.getByText(INCOMPLETE)).toBeInTheDocument();
   });
@@ -282,7 +288,7 @@ describe('print', () => {
     expect(host().querySelector('h1')?.textContent).toBe('Riepilogo ordinazioni');
     expect(host()).toHaveTextContent(spellDate(DAY, 'it-IT'));
     expect([...host().querySelectorAll('h2')].map(h => h.textContent))
-      .toEqual(['Ordinazioni', 'Per tipo', 'Preparazioni da fare', 'Ingredienti di base', 'Non calcolati']);
+      .toEqual(['Ordinazioni', 'Prodotti ordinati', 'Preparazioni da fare', 'Ingredienti di base', 'Non calcolati']);
     expect(host().querySelectorAll('.bk-sum-tick')).toHaveLength(9);
     expect(host()).toHaveTextContent('19,20 kg');
     for (const secret of ['Anna', 'Cliente', 'Carlo', '333', 'ben cotta', 'senza zucchero']) expect(host(), secret).not.toHaveTextContent(secret);

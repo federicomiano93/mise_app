@@ -242,6 +242,17 @@ describe('the dialog', () => {
     expect(within(dialog).getByRole('button', { name: 'Stampa' })).toBeDisabled();
   });
 
+  it('⚠️ closed by the day running out of bookings, it does not come back with the next one', async () => {
+    const { source } = await open([at('S1', '10:00')]);
+    source.items.delete('S1');
+    act(() => { source.push(); });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    source.items.set('S2', at('S2', '11:00'));
+    act(() => { source.push(); });
+    expect(await screen.findByRole('button', { name: 'Stampa fascia' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('a day with one slot has no «whole day»', async () => {
     const { dialog } = await open([at('S1', '10:00')]);
     expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1);

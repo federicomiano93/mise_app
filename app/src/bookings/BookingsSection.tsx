@@ -230,6 +230,8 @@ function BookingsScreen() {
   // «Stampa fascia»: its dialog, open for one day only (a new day, or the day's last booking handed over, closes it).
   const forSheet = useSheetBookings(day);
   const [sheetDay, setSheetDay] = useState<string | null>(null);
+  // ⚠️ CLOSED, not only hidden: left set, it came back by itself with the day's next booking, over a form being filled in.
+  if (sheetDay !== null && (sheetDay !== day || forSheet.length === 0)) setSheetDay(null);
 
   if (view.kind === 'unknown') return <Navigate to={BOOKINGS_PATH} replace state={KEEP_FOCUS} />;
   const selectedId = view.kind === 'booking' || view.kind === 'edit' ? view.id : null;
@@ -250,7 +252,7 @@ function BookingsScreen() {
         </>
       ) : null}
     >
-      {sheetDay === day && forSheet.length > 0 ? (
+      {sheetDay !== null ? (
         <PartBoundary>
           <SlotSheetDialog day={day} today={today} bookings={forSheet} onClose={() => { setSheetDay(null); }} />
         </PartBoundary>

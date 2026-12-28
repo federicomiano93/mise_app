@@ -12,7 +12,7 @@ describe('readSettings: the defaults are today\'s form', () => {
   it('a venue with no document asks the phone, sends reminders, takes both modes and the exact time', () => {
     expect(readSettings(null)).toEqual({
       askPhone: true, whatsappReminder: true, modes: 'both', slotFirst: null, slotLast: null, slotMinutes: 60, slotLimit: null,
-      perPieceSlips: true, extras: [],
+      perPieceSlips: true, summaryKg: false, summaryTakings: false, summaryChanges: false, extras: [],
     });
     expect(readSettings({})).toEqual(DEFAULT_SETTINGS);
     expect(readSettings({ bakery: 'main' })).toEqual(DEFAULT_SETTINGS);
@@ -21,16 +21,16 @@ describe('readSettings: the defaults are today\'s form', () => {
   it('reads every field', () => {
     expect(readSettings({
       askPhone: false, whatsappReminder: false, modes: 'pickup', slotFirst: '08:00', slotLast: '13:00', slotMinutes: 30,
-      slotLimit: 12, perPieceSlips: false, extras: ['Cipolla', 'Acciughe'],
+      slotLimit: 12, perPieceSlips: false, summaryKg: true, summaryTakings: true, summaryChanges: true, extras: ['Cipolla', 'Acciughe'],
     })).toEqual({
       askPhone: false, whatsappReminder: false, modes: 'pickup', slotFirst: '08:00', slotLast: '13:00', slotMinutes: 30,
-      slotLimit: 12, perPieceSlips: false, extras: ['Cipolla', 'Acciughe'],
+      slotLimit: 12, perPieceSlips: false, summaryKg: true, summaryTakings: true, summaryChanges: true, extras: ['Cipolla', 'Acciughe'],
     });
   });
 
   it('⚠️ a wrong field is its default, never the end of the others', () => {
     const read = readSettings({
-      askPhone: 'no', whatsappReminder: 0, modes: 'post', slotMinutes: 45, slotLimit: 0, perPieceSlips: null, extras: 'x', askPhoneTwice: true,
+      askPhone: 'no', whatsappReminder: 0, modes: 'post', slotMinutes: 45, slotLimit: 0, perPieceSlips: null, summaryKg: 'yes', summaryTakings: 1, extras: 'x', askPhoneTwice: true,
     });
     expect(read).toEqual(DEFAULT_SETTINGS);
     expect(readSettings({ slotLimit: 1000 }).slotLimit).toBeNull();
@@ -59,6 +59,7 @@ describe('settingsToStore', () => {
     expect(settingsToStore(full)).toEqual({
       fields: {
         askPhone: true, whatsappReminder: true, modes: 'both', slotMinutes: 60, perPieceSlips: true, extras: ['Cipolla'],
+        summaryKg: false, summaryTakings: false, summaryChanges: false,
         slotFirst: '08:00', slotLast: '13:00', slotLimit: 5,
       },
       cleared: [],
@@ -76,6 +77,14 @@ describe('settingsToStore', () => {
     expect(readSettings(settingsToStore(full).fields)).toEqual(full);
     expect(sameSettings(readSettings(settingsToStore(full).fields), full)).toBe(true);
     expect(sameSettings(full, { ...full, extras: ['Cipolla', 'Olive'] })).toBe(false);
+  });
+
+  it('each summary switch is a change of its own, and the only thing a Save sends', () => {
+    for (const key of ['summaryKg', 'summaryTakings', 'summaryChanges'] as const) {
+      const next = { ...full, [key]: true };
+      expect(sameSettings(full, next)).toBe(false);
+      expect(settingsChanges(full, next)).toEqual({ fields: { [key]: true }, cleared: [] });
+    }
   });
 
   it('one mode only', () => {

@@ -8,7 +8,7 @@ import { useTodayKey } from '../shell/useTodayKey';
 import { Button } from '../ui/Button';
 import { FormBar } from '../ui/FormBar';
 import { monthMayBeCut, monthOf } from './bookingModel';
-import { useBookings, useReportFormDay } from './BookingsContext';
+import { useBookingSettings, useBookings, useReportFormDay } from './BookingsContext';
 import { cameFromList, summaryDateOf } from './bookingsNav';
 import { BOOKINGS_PATH } from './bookingsPath';
 import { READ_LIMIT } from './bookingsSource';
@@ -47,6 +47,8 @@ export function BookingsSummary() {
   useReportFormDay(range.from, range.to);
 
   const { status, month, through, confirmed, items } = useBookings();
+  // Not read yet: the defaults, so only bookings and pieces.
+  const { settings } = useBookingSettings();
   const { list, loaded: listLoaded, unavailable } = usePriceList();
   const recipes = useSummaryRecipes();
   const covered = month !== null && through !== null && month <= monthOf(range.from) && monthOf(range.to) <= through;
@@ -70,7 +72,7 @@ export function BookingsSummary() {
   };
 
   // On paper as on screen: it stays in the kitchen, read by the people who read the screen (a slip goes to the customer).
-  const content = needs === null ? null : summaryContent(needs, { t, locale, units, money });
+  const content = needs === null ? null : summaryContent(needs, { t, locale, units, money, show: settings });
   function print() {
     if (content === null) return;
     const spell = (day: string) => spellDate(day, locale);
@@ -82,7 +84,7 @@ export function BookingsSummary() {
           dates: range.from === range.to ? spell(range.from) : `${spell(range.from)} – ${spell(range.to)}`,
           notices,
           bookings: t('bookings.summary.bookings'),
-          byType: t('bookings.summary.byType'),
+          products: t('bookings.summary.products'),
           preparations: t('bookings.summary.preparations'),
           ingredients: t('bookings.summary.ingredients'),
           uncounted: t('bookings.summary.uncounted'),

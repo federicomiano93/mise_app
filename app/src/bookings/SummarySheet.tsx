@@ -10,7 +10,7 @@ export type SummarySheetWords = {
   readonly dates: string;
   readonly notices: readonly string[];
   readonly bookings: string;
-  readonly byType: string;
+  readonly products: string;
   readonly preparations: string;
   readonly ingredients: string;
   readonly uncounted: string;
@@ -45,22 +45,17 @@ export function SummarySheet({ content, words }: { content: SummaryContent; word
       {words.notices.map(notice => <p key={notice} className="bk-sum-notice">{notice}</p>)}
       <h2>{words.bookings}</h2>
       {content.orders.map(line => <p key={line}>{line}</p>)}
-      <h2>{words.byType}</h2>
-      {content.groups.map(group => (
-        <div key={group.key}>
-          {group.heading !== null ? <h3>{group.heading}</h3> : null}
-          <table>
-            <tbody>
-              {group.products.map(product => (
-                <tr key={product.key}>
-                  <th scope="row">{product.name}</th>
-                  <td className="bk-sum-variants">{product.variants}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ))}
+      <h2>{words.products}</h2>
+      <table>
+        <tbody>
+          {content.products.map(product => (
+            <tr key={product.key}>
+              <th scope="row">{product.name}</th>
+              <td className="bk-sum-variants">{product.variants}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <Weights title={words.preparations} rows={content.preparations} none={words.none} />
       <Weights title={words.ingredients} rows={content.ingredients} none={words.none} />
       {content.uncounted.length > 0 ? (

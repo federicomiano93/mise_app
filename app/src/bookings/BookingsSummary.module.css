@@ -99,13 +99,6 @@
   font-weight: 650;
 }
 
-.subheading {
-  margin-bottom: var(--s1);
-  color: var(--ink-2);
-  font-size: var(--fs-sm);
-  font-weight: 650;
-}
-
 .line {
   color: var(--ink-2);
   font-size: var(--fs-sm);

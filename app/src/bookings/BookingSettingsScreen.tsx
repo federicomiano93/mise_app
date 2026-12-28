@@ -456,6 +456,27 @@ function SettingsForm({ initial, data, sources }: { initial: BookingSettings; da
           </div>
         </Group>
 
+        <Group title={t('bookings.settings.summaryGroup')}>
+          <SwitchRow
+            name={t('bookings.settings.summaryKg')}
+            help={t('bookings.settings.summaryKgHelp')}
+            selected={draft.summaryKg}
+            onChange={value => { update({ summaryKg: value }); }}
+          />
+          <SwitchRow
+            name={t('bookings.settings.summaryTakings')}
+            help={t('bookings.settings.summaryTakingsHelp')}
+            selected={draft.summaryTakings}
+            onChange={value => { update({ summaryTakings: value }); }}
+          />
+          <SwitchRow
+            name={t('bookings.settings.summaryChanges')}
+            help={t('bookings.settings.summaryChangesHelp')}
+            selected={draft.summaryChanges}
+            onChange={value => { update({ summaryChanges: value }); }}
+          />
+        </Group>
+
         <Group title={t('bookings.settings.productsGroup')}>
           <SwitchRow
             name={t('bookings.settings.perPieceSlips')}

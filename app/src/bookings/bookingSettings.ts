@@ -36,6 +36,10 @@ export type BookingSettings = {
   readonly slotLimit: number | null;
   // «Biglietti per pezzo», the master switch: stored now, used by the per-piece lab slips (step 4 of the rebuild).
   readonly perPieceSlips: boolean;
+  // What «Riepilogo» says beside bookings and pieces (28 Dec 2026), each on its own, all off to begin with.
+  readonly summaryKg: boolean;
+  readonly summaryTakings: boolean;
+  readonly summaryChanges: boolean;
   // «Da aggiungere»: the extras the form offers (step 2 of the rebuild).
   readonly extras: readonly string[];
 };
@@ -49,6 +53,9 @@ export const DEFAULT_SETTINGS: BookingSettings = Object.freeze({
   slotMinutes: 60,
   slotLimit: null,
   perPieceSlips: true,
+  summaryKg: false,
+  summaryTakings: false,
+  summaryChanges: false,
   extras: Object.freeze([]) as readonly string[],
 });
 
@@ -89,6 +96,9 @@ export function readSettings(data: Record<string, unknown> | null | undefined): 
     slotMinutes: SLOT_MINUTES.find(minutes => minutes === data.slotMinutes) ?? DEFAULT_SETTINGS.slotMinutes,
     slotLimit: typeof limit === 'number' && Number.isInteger(limit) && limit >= 1 && limit <= MAX_SLOT_LIMIT ? limit : null,
     perPieceSlips: typeof data.perPieceSlips === 'boolean' ? data.perPieceSlips : DEFAULT_SETTINGS.perPieceSlips,
+    summaryKg: data.summaryKg === true,
+    summaryTakings: data.summaryTakings === true,
+    summaryChanges: data.summaryChanges === true,
     extras: cleanExtras(data.extras),
   };
 }
@@ -103,6 +113,9 @@ export function settingsToStore(settings: BookingSettings): { fields: Record<str
     modes: settings.modes,
     slotMinutes: settings.slotMinutes,
     perPieceSlips: settings.perPieceSlips,
+    summaryKg: settings.summaryKg,
+    summaryTakings: settings.summaryTakings,
+    summaryChanges: settings.summaryChanges,
     extras: cleanExtras(settings.extras),
   };
   const cleared: string[] = [];
@@ -144,7 +157,8 @@ export function settingsChanges(previous: BookingSettings, next: BookingSettings
 export function sameSettings(a: BookingSettings, b: BookingSettings): boolean {
   return a.askPhone === b.askPhone && a.whatsappReminder === b.whatsappReminder && a.modes === b.modes
     && a.slotFirst === b.slotFirst && a.slotLast === b.slotLast && a.slotMinutes === b.slotMinutes && a.slotLimit === b.slotLimit
-    && a.perPieceSlips === b.perPieceSlips && JSON.stringify(a.extras) === JSON.stringify(b.extras);
+    && a.perPieceSlips === b.perPieceSlips && a.summaryKg === b.summaryKg && a.summaryTakings === b.summaryTakings
+    && a.summaryChanges === b.summaryChanges && JSON.stringify(a.extras) === JSON.stringify(b.extras);
 }
 
 // The WhatsApp reminder shows only with the phone asked AND the reminder on.

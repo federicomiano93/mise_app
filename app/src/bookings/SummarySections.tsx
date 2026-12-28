@@ -49,13 +49,8 @@ export function SummarySections({ content }: { content: SummaryContent }) {
       <Section title={t('bookings.summary.bookings')}>
         {content.orders.map(line => <p key={line} className={styles.line}>{line}</p>)}
       </Section>
-      <Section title={t('bookings.summary.byType')}>
-        {content.groups.map(group => (
-          <div key={group.key}>
-            {group.heading !== null ? <h4 className={styles.subheading}>{group.heading}</h4> : null}
-            <Table label={group.heading ?? t('bookings.summary.byType')} rows={group.products.map(p => ({ key: p.key, name: p.name, figure: p.variants }))} />
-          </div>
-        ))}
+      <Section title={t('bookings.summary.products')}>
+        <Table label={t('bookings.summary.products')} rows={content.products.map(p => ({ key: p.key, name: p.name, figure: p.variants }))} />
       </Section>
       <div className={styles.weights}>
         <Weights title={t('bookings.summary.preparations')} rows={content.preparations} />

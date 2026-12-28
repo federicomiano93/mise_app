@@ -734,6 +734,10 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   sees Bookings. It starts on the picked day (opened by its address alone: today), 31 days at most.
 - **Data:** the section's one listener follows the range (as it follows the form's day); the price list; the recipe book, live only while
   the screen is open. The sums are `shared/src/booking-needs.ts`, the words `bookings/summaryWords.ts`.
+- **Parts** (shortened at the owner's ask, 28 Dec 2026): «Ordinazioni» says only bookings and pieces; the kilos, the takings (with the
+  bookings without a price) and the bookings with changes each have a switch in the settings, group «Riepilogo» (`summaryKg`,
+  `summaryTakings`, `summaryChanges` in `config/bookings`, missing = off, ⚠️ **rules first** at the release). «Prodotti ordinati» is one flat
+  list, a category's products side by side with no heading or sum. Screen and paper alike.
 - **Notices, never a block:** no signal, bookings not confirmed or a broken stream; a cut month; the products refused; recipes refused or not
   from the server. ⚠️ A Wi-Fi with no internet behind it reads as online: the browser cannot tell.
 - **Paper** (`SummarySheet.tsx`, page kind `summary`, A4): the same parts with a tick box before each preparation and ingredient, no
