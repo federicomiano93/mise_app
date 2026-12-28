@@ -112,7 +112,7 @@ describe('bookingNeeds', () => {
     expect(needs.uncounted.map(one => [one.reason, one.name, one.within])).toEqual([
       ['no-recipe', 'Rosticceria', null], ['other-unit', 'Al chilo', null], ['not-listed', 'Tolto', null], ['free-text', 'Torta su misura', null],
       ['row-zero', 'Sale', 'Anello'], ['row-no-weight', 'Uova', 'Anello'],
-      ['recipe-empty', 'Vuota', null], ['recipe-gone', 'P missing', null],
+      ['recipe-empty', 'Vuota', null], ['recipe-gone', 'P missing', null], ['recipe-gone', 'Persa', null],
     ]);
   });
 
