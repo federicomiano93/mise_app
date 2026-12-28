@@ -166,7 +166,7 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
     await waitFor(() => { expect(source.jobs).toHaveLength(1); });
     expect(source.queuePrintJob).toHaveBeenCalledTimes(1);
     expect(await main().findByText(WAITING)).toBeInTheDocument();
-    expect(printButton()).toBeDisabled();
+    expect(printButton()).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('⚠️ a text with check errors keeps Print off and queues nothing', async () => {

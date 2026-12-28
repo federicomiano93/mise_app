@@ -20,16 +20,15 @@
   }
 }
 
-/* The label's own dots, scaled to the width; the frame is a box-shadow so it adds nothing to the size. Every dot stays a
-   square: a smoothed preview would show grey the printer does not print. */
+/* The label scaled to the width; the frame is a box-shadow so it adds nothing to the size. ⚠️ Smoothed, never `pixelated`:
+   made smaller dot by dot it loses dots, and whole letters are missing from a label that prints right. */
 .preview {
   display: block;
   width: 100%;
   /* On the tablet lying down, Print and what became of the print stay on screen without scrolling. */
-  max-width: 440px;
+  max-width: 400px;
   height: auto;
   box-shadow: 0 0 0 1px var(--line-2);
-  image-rendering: pixelated;
 }
 
 .quiet {
