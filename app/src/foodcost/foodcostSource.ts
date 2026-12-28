@@ -79,7 +79,8 @@ export interface FoodcostSource {
   watchRecipes(onChange: (list: StoredDoc[], meta?: ProductsMeta) => void, onError: (err: unknown) => void): () => void;
   // The ingredients with their prices laid on (withPrices), live. Nothing is emitted until the
   // ingredients themselves have arrived; a refused price read emits them unpriced.
-  watchIngredients(onChange: (list: StoredDoc[]) => void, onError: (err: unknown) => void): () => void;
+  // `fromServer`: false while only this device's own copy of the ingredients has answered.
+  watchIngredients(onChange: (list: StoredDoc[], meta: { fromServer: boolean }) => void, onError: (err: unknown) => void): () => void;
   // The suppliers, live, for their names only (POST-SWITCH, step 4). Fails quietly in the store: a line then simply shows
   // no supplier under its name.
   watchSuppliers(onChange: (list: StoredDoc[]) => void, onError: (err: unknown) => void): () => void;
@@ -122,7 +123,7 @@ export interface FoodcostSource {
   // The Ricettario's category words (`config/labels.recipeCategories`, 28 Nov 2026), live: the ONE list Food cost groups its cards by.
   // READ ONLY here; the Ricettario writes it. Quiet in the store: a venue whose catalogue is off (or a role the rules refuse) gets
   // the error, and Food cost then falls back to the names of its own category documents.
-  watchRecipeCategories(onChange: (words: string[]) => void, onError: (err: unknown) => void): () => void;
+  watchRecipeCategories(onChange: (words: string[], meta: { fromServer: boolean }) => void, onError: (err: unknown) => void): () => void;
   // A new category id, made on the phone with no write.
   newCategoryId(): string;
   // One category, WHOLE (create and rename are the same write; the venue stamp is added here).
@@ -287,15 +288,18 @@ export function createFirestoreFoodcostSource(
       let ingredients: StoredDoc[] | null = null;
       let prices: Record<string, Record<string, unknown>> = {};
       let pricesAnswered = false;
+      let fromServer = false;
       const emit = () => {
-        if (ingredients && pricesAnswered) onChange(withPrices(ingredients, prices) as StoredDoc[]);
+        if (ingredients && pricesAnswered) onChange(withPrices(ingredients, prices) as StoredDoc[], { fromServer });
       };
       return listen(kit => {
         const { fs, db } = kit;
         const stopIngredients = fs.onSnapshot(
           fs.collection(db, ingredientsPath) as Query,
+          { includeMetadataChanges: true },
           snap => {
             ingredients = docsOf(snap);
+            fromServer = !snap.metadata.fromCache;
             emit();
           },
           err => {
@@ -474,7 +478,10 @@ export function createFirestoreFoodcostSource(
         // ⚠️ «MISSING» FROM THIS PHONE'S OWN DATABASE IS NOT AN ANSWER (a phone that never read the document): only the server's
         // word says the venue has no words. Until then the store keeps the fallback.
         if (!snap.exists() && snap.metadata.fromCache) return;
-        onChange(snap.exists() ? normalizeRecipeCategories((snap.data() as Record<string, unknown>)['recipeCategories']) : []);
+        onChange(
+          snap.exists() ? normalizeRecipeCategories((snap.data() as Record<string, unknown>)['recipeCategories']) : [],
+          { fromServer: !snap.metadata.fromCache },
+        );
       },
       err => {
         console.warn('watch(recipe categories) failed:', err);

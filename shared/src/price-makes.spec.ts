@@ -86,6 +86,19 @@ describe('productMakes', () => {
   it('⚠️ an ingredient not read here is «not read», not «not known»', () => {
     expect(productMakes(card({ sellingMode: 'weight', components: [{ kind: 'ingredient', ingredientId: 'tuma', qty: 1, unit: 'kg' }] }), {})).toBeUndefined();
   });
+
+  it('⚠️ an ingredient or a recipe somebody deleted is «not known»: the old figures are never kept', () => {
+    expect(productMakes(card({ sellingMode: 'weight', components: [{ kind: 'ingredient', ingredientId: 'tuma', qty: 1, unit: 'kg' }] }), { ingredients: {} })).toBeNull();
+    expect(productMakes(card({ sellingMode: 'weight', components: [{ recipeId: 'gone', qtyKg: 1 }] }), { recipes: {} })).toBeNull();
+  });
+
+  it('a card saved before the switch weighs the same whatever its ingredients cost', () => {
+    const old = card({ model: 2, sellingMode: 'weight', components: [{ recipeId: 'r', qtyKg: 1.3 }], cookedGrams: 1300 });
+    const recipes = { r: { id: 'r', name: 'R', lossPct: 10, ingredients: [{ label: 'Farina', refId: 'flour', grams: 1000, unit: 'g' }] } };
+    const priced = (pricePerUnit: number) => ({ recipes, ingredients: { flour: { name: 'Farina', pricePerUnit, priceUnit: 'kg' } } });
+    expect(productMakes(old, priced(0.83))).toEqual(productMakes(old, { recipes, ingredients: {} }));
+    expect(productMakes(old, priced(1.27))).toEqual(productMakes(old, priced(0.83)));
+  });
 });
 
 describe('the category and what a product is made of, on the price list', () => {

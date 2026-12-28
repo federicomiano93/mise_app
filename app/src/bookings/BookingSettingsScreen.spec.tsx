@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { screenNameFor } from '../shell/sections';
 import { fakeBookingsSource, priceListOf } from '../testing/fakeBookingsSource';
 import type { FakeBookingsSource } from '../testing/fakeBookingsSource';
@@ -356,5 +356,20 @@ describe('the categories and what a product is made of', () => {
     expect(under('Dolci')).toEqual([card('Cornetto')]);
     expect(under('Pane')).toEqual([card('Pagnotta')]);
     expect(under('Other')).toEqual([card('Biscotto')]);
+  });
+
+  it('⚠️ waits for the server on the words too: a copy on this device never decides what is published', async () => {
+    const foodcost = fakeFoodcostSource({ ...book(), priceList: null });
+    let answer: (fromServer: boolean) => void = () => undefined;
+    vi.mocked(foodcost.watchRecipeCategories).mockImplementation(onChange => {
+      answer = fromServer => { onChange(fromServer ? ['Pane', 'Dolci'] : ['Vecchia'], { fromServer }); };
+      return () => undefined;
+    });
+    renderApp('/bookings/settings', { data: { bookings: () => fakeBookingsSource([], priceListOf([]), DEFAULT_SETTINGS), foodcost: () => foodcost } });
+    await waitFor(() => { expect(foodcost.watchRecipeCategories).toHaveBeenCalled(); }, LOAD);
+    await act(async () => { answer(false); await Promise.resolve(); });
+    expect(screen.queryByRole('checkbox', { name: 'Pagnotta' })).toBeNull();
+    act(() => { answer(true); });
+    expect(await screen.findByRole('heading', { level: 4, name: 'Pane' }, LOAD)).toBeInTheDocument();
   });
 });

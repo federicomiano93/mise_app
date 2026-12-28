@@ -44,23 +44,25 @@ function partsOf(product: Product, times: number, tables: CostTables, chain: rea
       return partsOf(card, times * line.qtyKg / output, tables, [...chain, line.productId]);
     }
     if (line.kind === 'ingredient') {
+      // ⚠️ No table at all is «not read here»; a table without the ingredient is an ingredient somebody deleted.
+      if (!tables.ingredients) throw new NotRead();
       const ingredient = lookup(tables.ingredients, line.ingredientId);
-      // ⚠️ An ingredient this device has not read is not one without a name or a weight.
-      if (!ingredient) throw new NotRead();
+      if (!ingredient) throw new Unknown();
       const kg = lineRawKg(line, tables);
       const name = ingredientDisplayName(ingredient);
       if (kg === null || !(kg > 0) || name === '') throw new Unknown();
       return [{ ingredientId: line.ingredientId, name, grams: kg * 1000 * times }];
     }
-    if (!(line.qtyKg > 0)) throw new Unknown();
+    if (!(line.qtyKg > 0) || (tables.recipes && !lookup(tables.recipes, line.recipeId))) throw new Unknown();
     return [{ recipeId: line.recipeId, grams: line.qtyKg * 1000 * times }];
   });
 }
 
 // The card with its lines raw. ⚠️ One saved before the switch holds FINISHED kilos, turned raw through its recipes' loss: with a recipe
-// gone the raw kilos cannot be known.
+// gone the raw kilos cannot be known. The prices are left out: Food cost rounds those raw kilos to keep the line's COST, and a weight
+// that moved with the price of flour would read as «changed».
 function readable(product: unknown, tables: CostTables): Product | null {
-  const current = currentProduct(product, tables);
+  const current = currentProduct(product, { ...tables, ingredients: undefined });
   if (current === null || !isLegacyProduct(product)) return current;
   const missing = current.components.some(line => line.kind === undefined && !lookup(tables.recipes, line.recipeId));
   return missing ? null : current;
@@ -73,8 +75,8 @@ function outputKgOf(product: Product, tables: CostTables): number | null {
   return outputKg !== null && outputKg > 0 ? outputKg : null;
 }
 
-// What one unit sold is made of; null when it cannot be known; undefined when an ingredient it needs has not been read here (the caller
-// then keeps what is published).
+// What one unit sold is made of; null when it cannot be known; undefined when it needs an ingredient and `tables.ingredients` was not handed
+// in (not read here: the caller then keeps what is published).
 export function productMakes(product: unknown, tables: CostTables): PriceMake[] | null | undefined {
   try {
     const card = readable(product, tables);

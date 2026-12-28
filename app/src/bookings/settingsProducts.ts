@@ -39,10 +39,12 @@ function withFacts(item: PriceItem, product: ProductDoc, facts: ProductFacts | u
   if (facts === undefined) return item;
   const before = facts.published.items.find(old => old.productId === item.productId);
   const makes = facts.makesOf?.(product);
+  // ⚠️ Grams for ONE unit sold: kept only while the unit is the same (a card moved from the kilo to the piece would ask ten times too much).
+  const sameUnit = before !== undefined && before.per === item.per && before.packSize === item.packSize && before.packUnit === item.packUnit;
   return {
     ...item,
     category: facts.categoryOf === null ? before?.category ?? null : facts.categoryOf(product),
-    makes: makes === undefined ? before?.makes ?? null : makes,
+    makes: makes === undefined ? (sameUnit ? before.makes : null) : makes,
   };
 }
 

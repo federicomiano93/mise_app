@@ -275,6 +275,20 @@ describe('the Food cost source, as firestore.rules expect it', () => {
     expect(seen).toHaveLength(2);
   });
 
+  test('⚠️ and they say whether the server answered, once it does with nothing changed too', async () => {
+    const { kit, live } = fakeKit();
+    const source = createFirestoreFoodcostSource(() => Promise.resolve(kit), 'bakery');
+    const seen: boolean[] = [];
+    source.watchIngredients((_list, meta) => seen.push(meta.fromServer), () => {});
+    await settle();
+    live('locations/bakery/ingredient-prices')[0]!.next(collectionSnap([]));
+    const listener = live('locations/bakery/ingredients')[0]!;
+    expect(listener.options).toEqual({ includeMetadataChanges: true });
+    listener.next(collectionSnap([{ id: 'i1', name: 'Flour' }], true));
+    listener.next(collectionSnap([{ id: 'i1', name: 'Flour' }], false));
+    expect(seen).toEqual([false, true]);
+  });
+
   test('a refused price read leaves the ingredients unpriced, quietly', async () => {
     const { kit, live } = fakeKit();
     const source = createFirestoreFoodcostSource(() => Promise.resolve(kit), 'bakery');

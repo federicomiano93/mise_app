@@ -714,9 +714,10 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   a loss percentage — the counter's staff read this list. The ingredient's name travels because they may not read the ingredients.
 - **By the kilo the unit is a kilo that comes OUT of the oven** (`productCooking`), so a piece of the card's cooked weight is the whole batch.
   Cards inside cards are opened, with a loop and depth guard.
-- ⚠️ **Never guessed:** no pieces a batch, a cooked weight above the raw one, a piece of unknown weight, a line at 0, a card gone → no `makes`.
+- ⚠️ **Never guessed:** no pieces a batch, a cooked weight above the raw one, a piece of unknown weight, a line at 0, a card, a recipe or an ingredient gone → no `makes`.
 - ⚠️ **Not read is not «none»:** the recipes, the categories or the words refused, or not answered by the server yet, leave both keys as
-  published, so whoever cannot read the recipes (the sales side's owner) never wipes them.
+  published, so whoever cannot read the recipes (the sales side's owner) never wipes them. The form waits until each has answered or failed. Kept grams hold only while
+  the product is sold in the same unit; an ingredient or a recipe deleted since is «not known», so its `makes` goes.
 - **A list published before has neither key** and reads as before: no category button, the summary lists its products as not worked out. The
   settings then say «Alcuni prodotti sono cambiati nel Food cost…» until the next Save, which now covers the category and the recipe too.
 - **The window** (`ProductPicker.tsx`): one button a category above the favourites, only categories with a bookable product, in the recipe

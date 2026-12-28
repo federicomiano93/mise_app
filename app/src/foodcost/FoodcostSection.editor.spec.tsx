@@ -439,7 +439,7 @@ describe('a phone that has not heard the recipes or the prices yet', () => {
   function holdFirst(stream: 'watchRecipes' | 'watchIngredients', fake: ReturnType<typeof editorSource>) {
     let deliver: () => void = () => undefined;
     vi.mocked(fake[stream]).mockImplementation(onChange => {
-      deliver = () => { onChange(stream === 'watchRecipes' ? [...fake.recipes.values()] : []); };
+      deliver = () => { onChange(stream === 'watchRecipes' ? [...fake.recipes.values()] : [], { fromServer: true }); };
       return () => undefined;
     });
     return () => { deliver(); };

@@ -63,9 +63,11 @@ export function BookingSettingsScreen() {
   const [products, setProducts] = useState<Loaded<readonly ProductDoc[]>>({ status: 'waiting' });
   const [recipes, setRecipes] = useState<ReadonlyMap<string, unknown>>(new Map());
   const [published, setPublished] = useState<Loaded<PriceList>>({ status: 'waiting' });
-  // What the categories and the recipes of the products are read from. ⚠️ ONLY WHAT THE SERVER ANSWERED IS HELD: one of them refused or
-  // not answered yet leaves the published category and recipe as they are (ProductFacts).
+  // What the categories and the recipes of the products are read from. ⚠️ ONLY WHAT THE SERVER ANSWERED IS HELD: one of them refused
+  // leaves the published category and recipe as they are (ProductFacts). The form waits until each has answered or failed, so a Save
+  // never publishes a half-read list and the cards never move into their groups under a finger.
   const [sources, setSources] = useState<FactSources>(NO_SOURCES);
+  const [settled, setSettled] = useState<ReadonlySet<keyof FactSources>>(new Set());
 
   useEffect(() => {
     if (!canManage || !locationId) return undefined;
@@ -86,6 +88,11 @@ export function BookingSettingsScreen() {
       );
     }
     const foodcost = services.foodcost(locationId);
+    const settle = (key: keyof FactSources) => { setSettled(current => (current.has(key) ? current : new Set(current).add(key))); };
+    const hold = (key: keyof FactSources, value: Partial<FactSources>) => {
+      setSources(current => ({ ...current, ...value }));
+      settle(key);
+    };
     const stops = [
       foodcost.watchProducts(
         (list, meta) => { if (meta.fromServer) setProducts({ status: 'ready', value: list }); },
@@ -95,11 +102,14 @@ export function BookingSettingsScreen() {
       foodcost.watchRecipes((list, meta) => {
         const byId = new Map(list.map(recipe => [recipe.id, recipe]));
         setRecipes(byId);
-        if (meta?.fromServer) setSources(current => ({ ...current, recipes: byId }));
-      }, () => undefined),
-      foodcost.watchIngredients(list => { setSources(current => ({ ...current, ingredients: new Map(list.map(one => [one.id, one])) })); }, () => undefined),
-      foodcost.watchCategories((list, meta) => { if (meta.fromServer) setSources(current => ({ ...current, categories: list })); }, () => undefined),
-      foodcost.watchRecipeCategories(words => { setSources(current => ({ ...current, words })); }, () => undefined),
+        if (meta?.fromServer) hold('recipes', { recipes: byId });
+      }, () => { settle('recipes'); }),
+      foodcost.watchIngredients(
+        (list, meta) => { if (meta.fromServer) hold('ingredients', { ingredients: new Map(list.map(one => [one.id, one])) }); },
+        () => { settle('ingredients'); },
+      ),
+      foodcost.watchCategories((list, meta) => { if (meta.fromServer) hold('categories', { categories: list }); }, () => { settle('categories'); }),
+      foodcost.watchRecipeCategories((words, meta) => { if (meta.fromServer) hold('words', { words }); }, () => { settle('words'); }),
       foodcost.watchPriceList(
         (data, meta) => { if (meta.fromServer) setPublished(current => (current.status === 'ready' ? current : { status: 'ready', value: readPriceList(data) })); },
         () => { setPublished(current => (current.status === 'ready' ? current : { status: 'failed' })); },
@@ -109,7 +119,8 @@ export function BookingSettingsScreen() {
   }, [canManage, managesFoodcost, locationId, services]);
 
   if (!canManage) return <Navigate to={BOOKINGS_PATH} replace state={KEEP_FOCUS} />;
-  const productsSettled = !managesFoodcost || products.status !== 'waiting';
+  const productsSettled = !managesFoodcost || products.status === 'failed'
+    || (products.status === 'ready' && FACT_KEYS.every(key => settled.has(key)));
   if (settings.status !== 'ready' || published.status === 'waiting' || !productsSettled) {
     const failed = settings.status === 'failed';
     return (
@@ -133,11 +144,12 @@ export function BookingSettingsScreen() {
 
 type FactSources = {
   readonly recipes: ReadonlyMap<string, ProductDoc> | null;
-  readonly ingredients: ReadonlyMap<string, ProductDoc>;
+  readonly ingredients: ReadonlyMap<string, ProductDoc> | null;
   readonly categories: readonly ProductDoc[] | null;
   readonly words: readonly string[] | null;
 };
-const NO_SOURCES: FactSources = { recipes: null, ingredients: new Map(), categories: null, words: null };
+const NO_SOURCES: FactSources = { recipes: null, ingredients: null, categories: null, words: null };
+const FACT_KEYS: readonly (keyof FactSources)[] = ['recipes', 'ingredients', 'categories', 'words'];
 
 // The category word and the raw grams of each product, as far as this person may read them.
 function factsOf(products: readonly ProductDoc[], published: PriceList, { recipes, ingredients, categories, words }: FactSources, locale: string): ProductFacts {

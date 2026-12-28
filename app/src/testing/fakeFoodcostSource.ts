@@ -93,10 +93,10 @@ export function fakeFoodcostSource(seed: {
   const history = new Map(Object.entries(seed.history ?? {}));
   const productWatchers = new Set<ProductsListener>();
   const recipeWatchers = new Set<RecipesListener>();
-  const ingredientWatchers = new Set<ListListener>();
+  const ingredientWatchers = new Set<ProductsListener>();
   const supplierWatchers = new Set<ListListener>();
   const categoryWatchers = new Set<ProductsListener>();
-  const wordWatchers = new Set<{ onChange: (words: string[]) => void; onError: (err: unknown) => void }>();
+  const wordWatchers = new Set<{ onChange: Parameters<FoodcostSource['watchRecipeCategories']>[0]; onError: (err: unknown) => void }>();
   const settingsWatchers = new Set<(data: Record<string, unknown> | null, meta: { readonly fromServer: boolean }) => void>();
   const targetWatchers = new Set<(targets: unknown, meta: { readonly fromServer: boolean }) => void>();
   const priceListWatchers = new Set<(data: Record<string, unknown> | null, meta: { readonly fromServer: boolean }) => void>();
@@ -129,10 +129,10 @@ export function fakeFoodcostSource(seed: {
     push() {
       if (!held) for (const w of productWatchers) w.onChange([...products.values()], FROM_SERVER);
       if (!recipesHeld) for (const w of recipeWatchers) w.onChange([...recipes.values()], FROM_SERVER);
-      if (!ingredientsHeld) for (const w of ingredientWatchers) w.onChange(priced());
+      if (!ingredientsHeld) for (const w of ingredientWatchers) w.onChange(priced(), FROM_SERVER);
       if (!suppliersHeld) for (const w of supplierWatchers) w.onChange([...suppliers.values()]);
       for (const w of categoryWatchers) w.onChange([...categories.values()], FROM_SERVER);
-      for (const w of wordWatchers) { if (fake.recipeCategories === null) w.onError(refused()); else w.onChange([...fake.recipeCategories]); }
+      for (const w of wordWatchers) { if (fake.recipeCategories === null) w.onError(refused()); else w.onChange([...fake.recipeCategories], FROM_SERVER); }
       for (const w of settingsWatchers) w(fake.settings, { fromServer: true });
       for (const w of targetWatchers) w(fake.targets, { fromServer: true });
     },
@@ -187,14 +187,14 @@ export function fakeFoodcostSource(seed: {
     }),
 
     watchIngredients: vi.fn<FoodcostSource['watchIngredients']>((onChange, onError) => {
-      const listener: ListListener = { onChange, onError };
+      const listener: ProductsListener = { onChange, onError };
       ingredientWatchers.add(listener);
       queueMicrotask(() => {
         if (!ingredientWatchers.has(listener)) return;
         if (refuse.ingredients) {
           ingredientWatchers.delete(listener);
           onError(refused());
-        } else if (!ingredientsHeld) onChange(priced());
+        } else if (!ingredientsHeld) onChange(priced(), FROM_SERVER);
       });
       return () => { ingredientWatchers.delete(listener); };
     }),
@@ -218,7 +218,7 @@ export function fakeFoodcostSource(seed: {
       wordWatchers.add(listener);
       queueMicrotask(() => {
         if (!wordWatchers.has(listener)) return;
-        if (fake.recipeCategories === null) onError(refused()); else onChange([...fake.recipeCategories]);
+        if (fake.recipeCategories === null) onError(refused()); else onChange([...fake.recipeCategories], FROM_SERVER);
       });
       return () => { wordWatchers.delete(listener); };
     }),
