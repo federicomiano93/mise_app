@@ -4,7 +4,7 @@
 //
 // The owner chooses in Food cost which products the counter may book, and PUBLISHES them: one document,
 // `locations/{lid}/price-list/bookings`, holding for each chosen product only its name, its selling price (VAT included,
-// as Food cost stores it) and what that price is for (a piece, a kilo, a pack). ⚠️ NEVER A COST, A MARGIN OR A VAT RATE:
+// as Food cost stores it) and what that price is for (a piece, a kilo, a pack). ⚠️ NEVER A COST, A MARGIN, A LOSS OR A VAT RATE:
 // employees at the counter read this document, and Food cost's own money stays behind its card (firestore.rules).
 //
 // Both sections read the shape from here — Food cost writes it, Bookings reads it — so the two can never disagree, and
@@ -45,16 +45,32 @@ export type PriceItem = {
   // The ingredients a customer may ask to leave out. null: never chosen (the settings screen pre-fills it from the
   // product's recipe); [] chosen as none.
   readonly removable: readonly string[] | null;
+  // ── Read from Food cost and the recipe book by the settings' Save (bookings categories, 28 Dec 2026), both optional ──
+  // The recipe book's own category word, or null: «Altro» on screen. Never made here.
+  readonly category: string | null;
+  // What ONE unit sold (a kilo, a piece, a pack) takes, in RAW grams (price-makes.ts). null: not known, never a guess.
+  readonly makes: readonly PriceMake[] | null;
 };
+
+// One recipe, or one ingredient added straight to the product. The ingredient's name travels with it: the counter's staff may not read
+// the ingredients (a recipe's name is read from the recipe).
+export type PriceMake =
+  | { readonly recipeId: string; readonly grams: number }
+  | { readonly ingredientId: string; readonly name: string; readonly grams: number };
 
 // The bounds of the settings' own fields (the rules check only the list's size, so these are the only ones).
 export const MAX_WEIGHTS = 12;
 export const MAX_WEIGHT_KG = 50;
 export const MAX_REMOVABLE = 30;
 export const MAX_REMOVABLE_NAME = 80;
+// The recipe book's words, as the rules bound them.
+export const MAX_CATEGORY = 100;
+export const MAX_MAKES = 40;
+// Ten tonnes for one unit sold: past it the figure is a mistake.
+const MAX_MAKE_GRAMS = 10_000_000;
 
 // What a product's line holds before anybody chose anything in the settings.
-const NO_CHOICES = { favourite: false, perPiece: false, weights: [] as readonly number[], removable: null } as const;
+const NO_CHOICES = { favourite: false, perPiece: false, weights: [] as readonly number[], removable: null, category: null, makes: null } as const;
 
 export type PriceList = {
   readonly items: readonly PriceItem[];
@@ -112,11 +128,40 @@ function readItem(raw: unknown): PriceItem | null {
     perPiece: item.perPiece === true,
     weights: cleanWeights(item.weights),
     removable: Array.isArray(item.removable) ? cleanRemovable(item.removable) : null,
+    category: cleanCategory(item.category),
+    makes: cleanMakes(item.makes),
   };
   if (per !== 'pack') return { productId, name, price, per, packSize: null, packUnit: null, ...choices };
   const packSize = finitePositive(item.packSize);
   const packUnit = item.packUnit === 'g' || item.packUnit === 'kg' || item.packUnit === 'pcs' ? item.packUnit : null;
   return packSize === null || packUnit === null ? null : { productId, name, price, per, packSize, packUnit, ...choices };
+}
+
+function cleanCategory(raw: unknown): string | null {
+  const word = typeof raw === 'string' ? raw.trim().replace(/\s+/g, ' ').slice(0, MAX_CATEGORY) : '';
+  return word === '' ? null : word;
+}
+
+const readId = (value: unknown): string => (typeof value === 'string' && value.length <= 200 && !value.includes('/') ? value.trim() : '');
+
+// What one unit is made of, as the list keeps it: grams to the milligram, sorted, so two readings of the same card compare equal.
+// ⚠️ ONE BAD PART MAKES THE WHOLE LIST UNKNOWN: a list missing a part would give a total that looks right and is not.
+export function cleanMakes(raw: unknown): PriceMake[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_MAKES) return null;
+  const out = new Map<string, PriceMake>();
+  for (const value of raw as unknown[]) {
+    if (!value || typeof value !== 'object') return null;
+    const part = value as Record<string, unknown>;
+    const grams = typeof part.grams === 'number' && Number.isFinite(part.grams) ? Math.round(part.grams * 1000) / 1000 : 0;
+    if (!(grams > 0) || grams > MAX_MAKE_GRAMS) return null;
+    const recipeId = readId(part.recipeId);
+    const ingredientId = readId(part.ingredientId);
+    const name = typeof part.name === 'string' ? part.name.trim().slice(0, MAX_PRICE_NAME) : '';
+    const key = recipeId !== '' ? `r:${recipeId}` : `i:${ingredientId}`;
+    if ((recipeId === '') === (ingredientId === '') || (ingredientId !== '' && name === '') || out.has(key)) return null;
+    out.set(key, recipeId !== '' ? { recipeId, grams } : { ingredientId, name, grams });
+  }
+  return [...out.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, make]) => make);
 }
 
 // A weight as stored: kilos, rounded to the gram.
@@ -237,11 +282,15 @@ export function itemsToStore(items: readonly PriceItem[]): Array<Record<string, 
     const weights = cleanWeights(item.weights);
     if (weights.length > 0) out.weights = weights;
     if (item.removable !== null) out.removable = cleanRemovable(item.removable);
+    const category = cleanCategory(item.category);
+    if (category !== null) out.category = category;
+    const makes = cleanMakes(item.makes);
+    if (makes !== null) out.makes = makes.map(make => ({ ...make }));
     return out;
   });
 }
 
-// Whether a published item still says what its product says now (the name and the price): when not, Food cost tells the
+// Whether a published item still says what its product says now (the name, the price, the category, what it is made of): when not, Food cost tells the
 // owner to publish again. An item whose product is gone or no longer priced is «changed» too.
 export function itemIsStale(published: PriceItem, current: PriceItem | null): boolean {
   return current === null
@@ -249,7 +298,9 @@ export function itemIsStale(published: PriceItem, current: PriceItem | null): bo
     || current.price !== published.price
     || current.per !== published.per
     || current.packSize !== published.packSize
-    || current.packUnit !== published.packUnit;
+    || current.packUnit !== published.packUnit
+    || current.category !== published.category
+    || JSON.stringify(current.makes) !== JSON.stringify(published.makes);
 }
 
 // The booking line's unit for an item: a piece and a pack are counted in pieces, a kilo in kilos.

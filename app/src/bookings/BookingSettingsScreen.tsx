@@ -2,8 +2,10 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react';
 import { Navigate, useBlocker, useLocation, useNavigate } from 'react-router';
 import type { BlockerFunction } from 'react-router';
+import { cardCategories, readCategories } from '@mise/shared/card-categories';
 import { itemsToStore, readPriceList, sharedNames } from '@mise/shared/price-list';
 import type { PriceList } from '@mise/shared/price-list';
+import { productMakes } from '@mise/shared/price-makes';
 import { useDataServices } from '../data/DataContext';
 import { useT } from '../i18n/useT';
 import { markBusy } from '../session/busy';
@@ -27,7 +29,7 @@ import type { ProductsData } from './SettingsProductsGroup';
 import {
   changesSincePublish, choicesFrom, itemsToPublish, productRows, publishDiffers, sameChoices,
 } from './settingsProducts';
-import type { ProductChoice, ProductDoc } from './settingsProducts';
+import type { ProductChoice, ProductDoc, ProductFacts } from './settingsProducts';
 import styles from './BookingSettingsScreen.module.css';
 
 // «Impostazioni prenotazioni» (bookings settings, 18 Nov 2026, the owner's layout drawn on his tablet): how the venue takes
@@ -61,6 +63,9 @@ export function BookingSettingsScreen() {
   const [products, setProducts] = useState<Loaded<readonly ProductDoc[]>>({ status: 'waiting' });
   const [recipes, setRecipes] = useState<ReadonlyMap<string, unknown>>(new Map());
   const [published, setPublished] = useState<Loaded<PriceList>>({ status: 'waiting' });
+  // What the categories and the recipes of the products are read from. ⚠️ ONLY WHAT THE SERVER ANSWERED IS HELD: one of them refused or
+  // not answered yet leaves the published category and recipe as they are (ProductFacts).
+  const [sources, setSources] = useState<FactSources>(NO_SOURCES);
 
   useEffect(() => {
     if (!canManage || !locationId) return undefined;
@@ -87,7 +92,14 @@ export function BookingSettingsScreen() {
         () => { setProducts(current => (current.status === 'ready' ? current : { status: 'failed' })); },
       ),
       // Quiet: a venue may not use the recipe book, and then nothing is pre-filled.
-      foodcost.watchRecipes(list => { setRecipes(new Map(list.map(recipe => [recipe.id, recipe]))); }, () => undefined),
+      foodcost.watchRecipes((list, meta) => {
+        const byId = new Map(list.map(recipe => [recipe.id, recipe]));
+        setRecipes(byId);
+        if (meta?.fromServer) setSources(current => ({ ...current, recipes: byId }));
+      }, () => undefined),
+      foodcost.watchIngredients(list => { setSources(current => ({ ...current, ingredients: new Map(list.map(one => [one.id, one])) })); }, () => undefined),
+      foodcost.watchCategories((list, meta) => { if (meta.fromServer) setSources(current => ({ ...current, categories: list })); }, () => undefined),
+      foodcost.watchRecipeCategories(words => { setSources(current => ({ ...current, words })); }, () => undefined),
       foodcost.watchPriceList(
         (data, meta) => { if (meta.fromServer) setPublished(current => (current.status === 'ready' ? current : { status: 'ready', value: readPriceList(data) })); },
         () => { setPublished(current => (current.status === 'ready' ? current : { status: 'failed' })); },
@@ -116,10 +128,34 @@ export function BookingSettingsScreen() {
     : products.status === 'ready' && published.status === 'ready'
       ? { kind: 'editable', products: products.value, recipes, published: published.value }
       : { kind: 'unavailable' };
-  return <SettingsForm initial={settings.value} data={data} />;
+  return <SettingsForm initial={settings.value} data={data} sources={sources} />;
 }
 
-function SettingsForm({ initial, data }: { initial: BookingSettings; data: ProductsData }) {
+type FactSources = {
+  readonly recipes: ReadonlyMap<string, ProductDoc> | null;
+  readonly ingredients: ReadonlyMap<string, ProductDoc>;
+  readonly categories: readonly ProductDoc[] | null;
+  readonly words: readonly string[] | null;
+};
+const NO_SOURCES: FactSources = { recipes: null, ingredients: new Map(), categories: null, words: null };
+
+// The category word and the raw grams of each product, as far as this person may read them.
+function factsOf(products: readonly ProductDoc[], published: PriceList, { recipes, ingredients, categories, words }: FactSources, locale: string): ProductFacts {
+  if (recipes === null) return { published, categoryOf: null, makesOf: null };
+  const tables = { recipes, ingredients, products: new Map(products.map(product => [product.id, product])) };
+  const book = categories === null || words === null
+    ? null
+    : cardCategories({ words, categories: readCategories(categories), recipes: Object.fromEntries(recipes), locale });
+  return {
+    published,
+    categoryOf: book === null ? null : product => (
+      book.wordOf({ id: product.id, categoryId: typeof product.categoryId === 'string' ? product.categoryId : null }) || null
+    ),
+    makesOf: product => productMakes(product, tables),
+  };
+}
+
+function SettingsForm({ initial, data, sources }: { initial: BookingSettings; data: ProductsData; sources: FactSources }) {
   const { t, locale } = useT();
   const { locationId } = useSession();
   const services = useDataServices();
@@ -144,9 +180,12 @@ function SettingsForm({ initial, data }: { initial: BookingSettings; data: Produ
   // ⚠️ The recipes may arrive after the form opened: the rows (and so the pre-fill) follow them, the ticks do not move.
   const recipes = data.kind === 'editable' ? data.recipes : null;
   const products = data.kind === 'editable' ? data.products : null;
+  const published = data.kind === 'editable' ? data.published : null;
   const { rows, unpriced } = useMemo(
-    () => (products === null ? { rows: [], unpriced: [] } : productRows(products, id => recipes?.get(id), locale)),
-    [products, recipes, locale],
+    () => (products === null || published === null
+      ? { rows: [], unpriced: [] }
+      : productRows(products, id => recipes?.get(id), locale, factsOf(products, published, sources, locale))),
+    [products, recipes, published, sources, locale],
   );
   const toPublish = useMemo(() => itemsToPublish(rows, choices), [rows, choices]);
   const since = data.kind === 'editable' ? changesSincePublish(rows, data.published) : { stale: false, gone: 0 };

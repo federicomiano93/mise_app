@@ -26,11 +26,32 @@ export const NO_CHOICE: ProductChoice = Object.freeze({ ticked: false, favourite
 // «Si può togliere»; empty for a product with no recipe).
 export type ProductRow = { readonly item: PriceItem; readonly prefill: readonly string[] };
 
+// What the published list copies from Food cost and the recipe book beside the price. ⚠️ NOT READ IS NOT «NONE»: a reader that is null
+// (refused, or not answered by the server yet) or that answers undefined leaves the item as published, so somebody who cannot read the
+// recipes never wipes what somebody else published, and nothing reads as «changed» while the page loads.
+export type ProductFacts = {
+  readonly published: PriceList;
+  readonly categoryOf: ((product: ProductDoc) => string | null) | null;
+  readonly makesOf: ((product: ProductDoc) => PriceItem['makes'] | undefined) | null;
+};
+
+function withFacts(item: PriceItem, product: ProductDoc, facts: ProductFacts | undefined): PriceItem {
+  if (facts === undefined) return item;
+  const before = facts.published.items.find(old => old.productId === item.productId);
+  const makes = facts.makesOf?.(product);
+  return {
+    ...item,
+    category: facts.categoryOf === null ? before?.category ?? null : facts.categoryOf(product),
+    makes: makes === undefined ? before?.makes ?? null : makes,
+  };
+}
+
 // The products with a selling price, A→Z, and the names of the ones without (said under the group, one line each).
 export function productRows(
   products: readonly ProductDoc[],
   recipeById: (id: string) => unknown,
   locale?: string,
+  facts?: ProductFacts,
 ): { rows: ProductRow[]; unpriced: string[] } {
   const rows: ProductRow[] = [];
   const unpriced: string[] = [];
@@ -46,7 +67,7 @@ export function productRows(
       packUnit: product.packUnit,
       kind: product.kind,
     });
-    if (item !== null) rows.push({ item, prefill: recipeIngredientNames(product, recipeById) });
+    if (item !== null) rows.push({ item: withFacts(item, product, facts), prefill: recipeIngredientNames(product, recipeById) });
     else if (typeof product.name === 'string' && product.name.trim() !== '') unpriced.push(product.name.trim());
   }
   rows.sort((a, b) => a.item.name.localeCompare(b.item.name, locale));
@@ -117,8 +138,8 @@ export function publishDiffers(next: readonly PriceItem[], published: PriceList)
   return storedText(next) !== storedText(published.items);
 }
 
-// What changed in Food cost since the last publish, which the counter does not see until a Save: a ticked product whose name
-// or price moved, and published products that no longer have a selling price (`gone`, dropped by the next Save).
+// What changed in Food cost since the last publish, which the counter does not see until a Save: a ticked product whose name,
+// price, category or ingredients moved, and published products that no longer have a selling price (`gone`, dropped by the next Save).
 export function changesSincePublish(rows: readonly ProductRow[], published: PriceList): { stale: boolean; gone: number } {
   const current = new Map(rows.map(row => [row.item.productId, row.item]));
   let stale = false;

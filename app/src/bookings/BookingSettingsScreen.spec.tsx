@@ -213,6 +213,8 @@ describe('the products', () => {
     expect(vi.mocked(foodcost.publishPriceList).mock.calls[0]?.[0]).toEqual([{
       productId: 'pPizza', name: 'Pizza di cipolla', price: 16, per: 'kg',
       favourite: true, perPiece: true, weights: [0.8, 1.5], removable: ['Cipolla', 'Acciughe'],
+      // Sold by the kilo: the card's one line is 1 kg of r1, which loses nothing, so 1 kg comes out. 1000 g ÷ 1 kg = 1000 g a kilo.
+      makes: [{ recipeId: 'r1', grams: 1000 }],
     }]);
   });
 
@@ -227,7 +229,9 @@ describe('the products', () => {
   });
 
   it('⚠️ a Save that changed only a setting publishes nothing: no recipe list slipped into a product never chosen', async () => {
-    const { user, foodcost, bookings } = show({ priceList: { items: [{ productId: 'pPizza', name: 'Pizza di cipolla', price: 16, per: 'kg' }] } });
+    const { user, foodcost, bookings } = show({
+      priceList: { items: [{ productId: 'pPizza', name: 'Pizza di cipolla', price: 16, per: 'kg', makes: [{ recipeId: 'r1', grams: 1000 }] }] },
+    });
     await opened();
     expect(screen.getByRole('button', { name: 'Choose what can be left out' })).toBeInTheDocument();
     await user.click(screen.getByRole('switch', { name: 'Ask for the phone number' }));
@@ -240,7 +244,7 @@ describe('the products', () => {
   it('says when a price changed in Food cost since the last publish', async () => {
     show({ priceList: { items: [{ productId: 'pCornetto', name: 'Cornetto', price: 1.2, per: 'piece' }] } });
     await opened();
-    expect(screen.getByText('Some names or prices changed in Food cost: save to update the counter.')).toBeInTheDocument();
+    expect(screen.getByText('Some products changed in Food cost (name, price, category or recipe): save to update the counter.')).toBeInTheDocument();
   });
 
   it('⚠️ read only, with who can change them, for a venue whose Food cost is off', async () => {
@@ -281,5 +285,76 @@ describe('the products', () => {
     expect(screen.getByRole('switch', { name: 'Chiedi il numero di telefono' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Le prenotazioni sono' })).toBeInTheDocument();
     expect(screen.getByText('Torta non è nell’elenco: in Food cost non ha un prezzo di vendita.')).toBeInTheDocument();
+  });
+});
+
+describe('the categories and what a product is made of', () => {
+  // The bread is made from its recipe (its category is the recipe's), the cornetto holds a category card's id, the biscuit nothing.
+  const book = () => ({
+    products: [
+      { id: 'recipe-r1', name: 'Pagnotta', sellingMode: 'weight', sellingPrice: 6, components: [{ recipeId: 'r1', qtyKg: 1 }] },
+      { id: 'pCornetto', name: 'Cornetto', sellingMode: 'piece', sellingPrice: 1.5, categoryId: 'cDolci', components: [] },
+      { id: 'pBiscotto', name: 'Biscotto', sellingMode: 'piece', sellingPrice: 0.5, components: [] },
+    ],
+    recipes: [{ id: 'r1', name: 'Pagnotta', category: 'Pane', ingredients: [] }],
+    categories: [{ id: 'cDolci', name: 'dolci', rank: 1 }],
+    recipeCategories: ['Pane', 'Dolci'],
+  });
+  const ticked = { name: 'Pagnotta', productId: 'recipe-r1', price: 6, per: 'kg' };
+  function open(priceList: Record<string, unknown> | null, refuseRecipes = false) {
+    const items = (priceList?.items as Array<Record<string, unknown>> | undefined) ?? [];
+    const bookings = fakeBookingsSource([], priceListOf(items), DEFAULT_SETTINGS);
+    const foodcost = fakeFoodcostSource({ ...book(), priceList });
+    foodcost.refuse.recipes = refuseRecipes;
+    return { ...renderApp('/bookings/settings', { data: { bookings: () => bookings, foodcost: () => foodcost } }), foodcost };
+  }
+  const save = async (user: ReturnType<typeof open>['user']) => {
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await user.click(within(await question('Save the settings?')).getByRole('button', { name: 'Save' }));
+  };
+  const published = (foodcost: FakeFoodcostSource) => (vi.mocked(foodcost.publishPriceList).mock.calls[0]?.[0] ?? []) as Array<Record<string, unknown>>;
+
+  it('publishes the category of a card made from a recipe and of one with a category, and none without', async () => {
+    const { user, foodcost } = open(null);
+    await opened();
+    await screen.findByRole('heading', { level: 4, name: 'Pane' }, LOAD);
+    for (const name of ['Pagnotta', 'Cornetto', 'Biscotto']) await user.click(card(name));
+    await save(user);
+    await waitFor(() => { expect(foodcost.publishPriceList).toHaveBeenCalledTimes(1); });
+    const byName = new Map(published(foodcost).map(item => [item.name, item]));
+    expect(byName.get('Pagnotta')?.category).toBe('Pane');
+    expect(byName.get('Cornetto')?.category).toBe('Dolci');
+    expect(byName.get('Biscotto')).not.toHaveProperty('category');
+  });
+
+  it('⚠️ with the recipes refused, a Save that ticks another product keeps the published category and makes', async () => {
+    const kept = { ...ticked, category: 'Pane', makes: [{ recipeId: 'r1', grams: 750 }] };
+    const { user, foodcost } = open({ items: [kept] }, true);
+    await opened();
+    await user.click(card('Biscotto'));
+    await save(user);
+    await waitFor(() => { expect(foodcost.publishPriceList).toHaveBeenCalledTimes(1); });
+    expect(published(foodcost).find(item => item.productId === 'recipe-r1')).toMatchObject({ category: 'Pane', makes: kept.makes });
+  });
+
+  it('⚠️ a list published before these fields says it changed, and Save publishes them', async () => {
+    const { user, foodcost } = open({ items: [ticked] });
+    await opened();
+    expect(await screen.findByText('Some products changed in Food cost (name, price, category or recipe): save to update the counter.', {}, LOAD)).toBeInTheDocument();
+    await screen.findByRole('heading', { level: 4, name: 'Pane' }, LOAD);
+    await save(user);
+    await waitFor(() => { expect(foodcost.publishPriceList).toHaveBeenCalledTimes(1); });
+    expect(published(foodcost)[0]).toMatchObject({ category: 'Pane', makes: [{ recipeId: 'r1', grams: 1000 }] });
+  });
+
+  it('lists the cards under their categories, in order, «Other» last', async () => {
+    open(null);
+    await opened();
+    await screen.findByRole('heading', { level: 4, name: 'Pane' }, LOAD);
+    expect(screen.getAllByRole('heading', { level: 4 }).map(h => h.textContent)).toEqual(['Dolci', 'Pane', 'Other']);
+    const under = (name: string) => within(screen.getByRole('list', { name })).getAllByRole('checkbox');
+    expect(under('Dolci')).toEqual([card('Cornetto')]);
+    expect(under('Pane')).toEqual([card('Pagnotta')]);
+    expect(under('Other')).toEqual([card('Biscotto')]);
   });
 });
