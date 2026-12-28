@@ -2040,7 +2040,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
                'bakery', 'askPhone', 'whatsappReminder', 'modes',
                'slotFirst', 'slotLast', 'slotMinutes', 'slotLimit',
-               'perPieceSlips', 'extras',
+               'perPieceSlips', 'extras', 'extraGrams',
                'summaryKg', 'summaryTakings', 'summaryChanges'
              ])
           && (!('askPhone' in request.resource.data) || request.resource.data.askPhone is bool)
@@ -2074,7 +2074,11 @@ service cloud.firestore {
           // A list: rules cannot look inside it, so only its size (each word ≤ 40 is the app's).
           && (!('extras' in request.resource.data)
               || (request.resource.data.extras is list
-                  && request.resource.data.extras.size() <= 40));
+                  && request.resource.data.extras.size() <= 40))
+          // How much of an extra goes on a piece, for the kitchen's summary: { name, grams } each.
+          && (!('extraGrams' in request.resource.data)
+              || (request.resource.data.extraGrams is list
+                  && request.resource.data.extraGrams.size() <= 40));
 
         allow delete: if false;
       }

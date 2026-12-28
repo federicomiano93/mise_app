@@ -9,6 +9,7 @@
 // screen — or a document that cannot be read — sees the form exactly as before (phone asked, WhatsApp reminder, pickup or
 // delivery, the exact time). Every bound below is the rules' own.
 
+import type { ExtraGrams } from '@mise/shared/booking-needs';
 import type { Booking } from './bookingModel';
 import { TIME_RE, inSlotOf } from './bookingModel';
 
@@ -21,6 +22,7 @@ export const SLOT_MINUTES: readonly SlotMinutes[] = [30, 60, 120];
 export const MAX_SLOT_LIMIT = 999;
 export const MAX_EXTRAS = 40;
 export const MAX_EXTRA_LENGTH = 40;
+export const MAX_EXTRA_GRAMS = 5000;
 
 export type BookingSettings = {
   // Off: the form neither asks nor shows the phone, the booking page hides it, and there is no WhatsApp reminder.
@@ -42,6 +44,8 @@ export type BookingSettings = {
   readonly summaryChanges: boolean;
   // «Da aggiungere»: the extras the form offers (step 2 of the rebuild).
   readonly extras: readonly string[];
+  // How many grams of an extra go on a piece of EXTRA_PIECE_KG (29 Dec 2026), for «Riepilogo»; an extra not here has none.
+  readonly extraGrams: readonly ExtraGrams[];
 };
 
 export const DEFAULT_SETTINGS: BookingSettings = Object.freeze({
@@ -57,6 +61,7 @@ export const DEFAULT_SETTINGS: BookingSettings = Object.freeze({
   summaryTakings: false,
   summaryChanges: false,
   extras: Object.freeze([]) as readonly string[],
+  extraGrams: Object.freeze([]) as readonly ExtraGrams[],
 });
 
 const fold = (text: string): string => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
@@ -76,6 +81,29 @@ export function cleanExtras(raw: unknown): string[] {
   }
   return out;
 }
+
+const validGrams = (grams: unknown): grams is number =>
+  typeof grams === 'number' && Number.isInteger(grams) && grams >= 1 && grams <= MAX_EXTRA_GRAMS;
+
+// The grams as kept: only of an extra the venue still has, under its name as written there, each once, in the extras' order.
+// ⚠️ A LIST, never a map: the document is written with merge, and a map would keep the grams of an extra taken away.
+export function cleanExtraGrams(raw: unknown, extras: readonly string[]): ExtraGrams[] {
+  if (!Array.isArray(raw)) return [];
+  const held = new Map<string, number>();
+  for (const one of raw as unknown[]) {
+    if (one === null || typeof one !== 'object') continue;
+    const { name, grams } = one as { name?: unknown; grams?: unknown };
+    if (typeof name === 'string' && validGrams(grams) && !held.has(fold(name))) held.set(fold(name), grams);
+  }
+  return extras.flatMap(name => {
+    const grams = held.get(fold(name));
+    return grams === undefined ? [] : [{ name, grams }];
+  });
+}
+
+// The list with one extra's grams set, or taken away (null).
+export const withExtraGrams = (list: readonly ExtraGrams[], extras: readonly string[], name: string, grams: number | null): ExtraGrams[] =>
+  cleanExtraGrams([...(grams === null ? [] : [{ name, grams }]), ...list.filter(one => fold(one.name) !== fold(name))], extras);
 
 const isTime = (value: unknown): value is string => typeof value === 'string' && TIME_RE.test(value);
 
@@ -100,6 +128,7 @@ export function readSettings(data: Record<string, unknown> | null | undefined): 
     summaryTakings: data.summaryTakings === true,
     summaryChanges: data.summaryChanges === true,
     extras: cleanExtras(data.extras),
+    extraGrams: cleanExtraGrams(data.extraGrams, cleanExtras(data.extras)),
   };
 }
 
@@ -117,6 +146,7 @@ export function settingsToStore(settings: BookingSettings): { fields: Record<str
     summaryTakings: settings.summaryTakings,
     summaryChanges: settings.summaryChanges,
     extras: cleanExtras(settings.extras),
+    extraGrams: cleanExtraGrams(settings.extraGrams, cleanExtras(settings.extras)),
   };
   const cleared: string[] = [];
   const slots = isTime(settings.slotFirst) && isTime(settings.slotLast) && settings.slotFirst < settings.slotLast;
@@ -158,7 +188,8 @@ export function sameSettings(a: BookingSettings, b: BookingSettings): boolean {
   return a.askPhone === b.askPhone && a.whatsappReminder === b.whatsappReminder && a.modes === b.modes
     && a.slotFirst === b.slotFirst && a.slotLast === b.slotLast && a.slotMinutes === b.slotMinutes && a.slotLimit === b.slotLimit
     && a.perPieceSlips === b.perPieceSlips && a.summaryKg === b.summaryKg && a.summaryTakings === b.summaryTakings
-    && a.summaryChanges === b.summaryChanges && JSON.stringify(a.extras) === JSON.stringify(b.extras);
+    && a.summaryChanges === b.summaryChanges && JSON.stringify(a.extras) === JSON.stringify(b.extras)
+    && JSON.stringify(cleanExtraGrams(a.extraGrams, a.extras)) === JSON.stringify(cleanExtraGrams(b.extraGrams, b.extras));
 }
 
 // The WhatsApp reminder shows only with the phone asked AND the reminder on.

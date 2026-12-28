@@ -135,6 +135,8 @@ const REASON: Readonly<Record<UncountedReason, MessageKey>> = {
   'recipe-empty': 'bookings.summary.why.recipeEmpty',
   'row-zero': 'bookings.summary.why.rowZero',
   'row-no-weight': 'bookings.summary.why.rowNoWeight',
+  'extra-no-grams': 'bookings.summary.why.extraNoGrams',
+  'change-unknown': 'bookings.summary.why.changeUnknown',
 };
 
 const uncountedText = ({ reason, name, within }: Uncounted, t: SummaryTranslate): string =>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS, HALF_HOURS, MAX_EXTRAS, cleanExtras, generateSlots, onlyMode, placesLeft, readSettings, reminderOn,
-  sameSettings, settingsChanges, settingsToStore, slotFromValue, slotValue, slotsOf,
+  sameSettings, settingsChanges, settingsToStore, slotFromValue, slotValue, slotsOf, withExtraGrams,
 } from './bookingSettings';
 import type { BookingSettings } from './bookingSettings';
 import { bookingFixture } from '../testing/fakeBookingsSource';
@@ -12,7 +12,7 @@ describe('readSettings: the defaults are today\'s form', () => {
   it('a venue with no document asks the phone, sends reminders, takes both modes and the exact time', () => {
     expect(readSettings(null)).toEqual({
       askPhone: true, whatsappReminder: true, modes: 'both', slotFirst: null, slotLast: null, slotMinutes: 60, slotLimit: null,
-      perPieceSlips: true, summaryKg: false, summaryTakings: false, summaryChanges: false, extras: [],
+      perPieceSlips: true, summaryKg: false, summaryTakings: false, summaryChanges: false, extras: [], extraGrams: [],
     });
     expect(readSettings({})).toEqual(DEFAULT_SETTINGS);
     expect(readSettings({ bakery: 'main' })).toEqual(DEFAULT_SETTINGS);
@@ -22,9 +22,12 @@ describe('readSettings: the defaults are today\'s form', () => {
     expect(readSettings({
       askPhone: false, whatsappReminder: false, modes: 'pickup', slotFirst: '08:00', slotLast: '13:00', slotMinutes: 30,
       slotLimit: 12, perPieceSlips: false, summaryKg: true, summaryTakings: true, summaryChanges: true, extras: ['Cipolla', 'Acciughe'],
+      extraGrams: [{ name: 'acciughe ', grams: 100 }, { name: 'Tolta', grams: 50 }, { name: 'Cipolla', grams: 0 }, 'x', null, { name: 'Acciughe', grams: 7 }],
     })).toEqual({
       askPhone: false, whatsappReminder: false, modes: 'pickup', slotFirst: '08:00', slotLast: '13:00', slotMinutes: 30,
       slotLimit: 12, perPieceSlips: false, summaryKg: true, summaryTakings: true, summaryChanges: true, extras: ['Cipolla', 'Acciughe'],
+      // ⚠️ Only of an extra still there, under its name, whole grams, each once.
+      extraGrams: [{ name: 'Acciughe', grams: 100 }],
     });
   });
 
@@ -52,13 +55,30 @@ describe('readSettings: the defaults are today\'s form', () => {
   });
 });
 
+describe('the grams of an extra', () => {
+  const has: BookingSettings = { ...DEFAULT_SETTINGS, extras: ['Cipolla', 'Acciughe'], extraGrams: [{ name: 'Cipolla', grams: 35 }] };
+
+  it('sets, changes and takes away one, the others kept', () => {
+    const both = withExtraGrams(has.extraGrams, has.extras, 'Acciughe', 100);
+    expect(both).toEqual([{ name: 'Cipolla', grams: 35 }, { name: 'Acciughe', grams: 100 }]);
+    expect(withExtraGrams(both, has.extras, 'Cipolla', 40)[0]).toEqual({ name: 'Cipolla', grams: 40 });
+    expect(withExtraGrams(both, has.extras, 'Cipolla', null)).toEqual([{ name: 'Acciughe', grams: 100 }]);
+  });
+
+  it('⚠️ an extra taken away takes its grams with it, and a Save that touched neither writes neither', () => {
+    expect(settingsChanges(has, { ...has, extras: ['Acciughe'] }).fields).toEqual({ extras: ['Acciughe'], extraGrams: [] });
+    expect(settingsChanges(has, { ...has, askPhone: false, whatsappReminder: false }).fields).not.toHaveProperty('extraGrams');
+    expect(sameSettings(has, { ...has, extraGrams: [] })).toBe(false);
+  });
+});
+
 describe('settingsToStore', () => {
   const full: BookingSettings = { ...DEFAULT_SETTINGS, slotFirst: '08:00', slotLast: '13:00', slotLimit: 5, extras: ['Cipolla'] };
 
   it('writes every field with a value, and deletes no slot and no limit', () => {
     expect(settingsToStore(full)).toEqual({
       fields: {
-        askPhone: true, whatsappReminder: true, modes: 'both', slotMinutes: 60, perPieceSlips: true, extras: ['Cipolla'],
+        askPhone: true, whatsappReminder: true, modes: 'both', slotMinutes: 60, perPieceSlips: true, extras: ['Cipolla'], extraGrams: [],
         summaryKg: false, summaryTakings: false, summaryChanges: false,
         slotFirst: '08:00', slotLast: '13:00', slotLimit: 5,
       },

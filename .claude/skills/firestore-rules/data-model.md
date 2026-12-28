@@ -269,7 +269,7 @@ the quantity is then a number of packs) — inside the `lines` list, which the r
 
 **The bookings settings (Mise 2 only, 18 Nov 2026):** `config/bookings` — `{ bakery, askPhone?, whatsappReminder?, modes? ('both' |
 'pickup' | 'delivery'), slotFirst? / slotLast? (HH:MM, first < last), slotMinutes? (30 | 60 | 120), slotLimit? (int 1–999), perPieceSlips?,
-extras? (list ≤ 40), summaryKg?, summaryTakings?, summaryChanges? (28 Dec 2026: the summary's extra lines, missing = off) }`, its OWN block beside `config/labels` (and the general `config/{doc}` read excludes it, so the Calculator's readers
+extras? (list ≤ 40), extraGrams? (list ≤ 40 of { name, grams }: how much of an extra goes on a 1.5 kg piece, 29 Dec 2026), summaryKg?, summaryTakings?, summaryChanges? (28 Dec 2026: the summary's extra lines, missing = off) }`, its OWN block beside `config/labels` (and the general `config/{doc}` read excludes it, so the Calculator's readers
 do not see it). Read by `usesBookings(lid)`, written by `managesBookings(lid)` (= usesBookings + runsThePlace: owner, manager, sales
 owner; 2 reads), never deleted. EVERY field optional, a missing one = today's behaviour (`app/src/bookings/bookingSettings.ts`); written
 with merge, a cleared slot pair or limit as `deleteField()`. Once production carries a key, it stays listed.
