@@ -1,7 +1,7 @@
 // summaryWords.ts — the text of the bookings summary (28 Dec 2026): the screen and the paper draw the same pieces, each in its own
 // language rules, so the words are handed in. Pure: no React, no dictionary of its own.
 
-import type { BookingNeeds, NeedBalls, NeedProduct, NeedVariant, NeedWeight, Quantities, Uncounted, UncountedReason } from '@mise/shared/booking-needs';
+import type { BookingNeeds, NeedBalls, NeedIngredient, NeedProduct, NeedVariant, Quantities, Uncounted, UncountedReason } from '@mise/shared/booking-needs';
 import type { Money } from '@mise/shared/currency';
 import { addDays, parseISODate, toISODate } from '@mise/shared/day';
 import { formatMoney } from '@mise/shared/price-model';
@@ -69,7 +69,7 @@ export type SummaryProduct = {
   // The same, one weight a line, behind the button beside the number; empty when no piece has a weight.
   readonly weights: readonly string[];
 };
-// To get ready: «28 (7,35 kg)» of dough balls, with how many of each weight; «1,25 kg» of an ingredient.
+// To get ready: «28» dough balls, with how many of each weight and their kilos; «1,25 kg» of an ingredient, with the raw kilos of a cooked one.
 export type SummaryRow = { readonly key: string; readonly name: string; readonly figure: string; readonly weights: readonly string[] };
 
 export type SummaryContent = {
@@ -143,10 +143,22 @@ const uncountedText = ({ reason, name, within }: Uncounted, t: SummaryTranslate)
 const ballsRow = (one: NeedBalls, { t, locale }: SummaryOptions): SummaryRow => ({
   key: `ball:${one.key}`,
   name: one.name,
-  figure: `${numberIn(locale, one.count)} (${needWeight(one.grams, locale)})`,
-  weights: one.sizes.map(size => t('bookings.summary.pieceOf', { n: numberIn(locale, size.count), weight: needWeight(size.grams, locale) })),
+  figure: numberIn(locale, one.count),
+  weights: [
+    ...one.sizes.map(size => t('bookings.summary.pieceOf', { n: numberIn(locale, size.count), weight: needWeight(size.grams, locale) })),
+    t('bookings.summary.totalWeight', { weight: needWeight(one.grams, locale) }),
+  ],
 });
-const weightRow = (one: NeedWeight, { locale }: SummaryOptions): SummaryRow => ({ key: one.key, name: one.name, figure: needWeight(one.grams, locale), weights: [] });
+const ingredientRow = (one: NeedIngredient, { t, locale }: SummaryOptions): SummaryRow => ({
+  key: one.key,
+  name: one.name,
+  figure: needWeight(one.grams, locale),
+  weights: one.raw === null ? [] : [
+    t('bookings.summary.raw'),
+    ...one.raw.rows.map(row => `${row.name}: ${needWeight(row.grams, locale)}`),
+    ...(one.raw.lossKnown ? [] : [t('bookings.summary.noLoss')]),
+  ],
+});
 
 export function summaryContent(needs: BookingNeeds, options: SummaryOptions): SummaryContent {
   const { t, money, show } = options;
@@ -159,7 +171,7 @@ export function summaryContent(needs: BookingNeeds, options: SummaryOptions): Su
   return {
     orders,
     products: productsOf(needs.products, options),
-    toPrepare: [...needs.balls.map(one => ballsRow(one, options)), ...needs.ingredients.map(one => weightRow(one, options))],
+    toPrepare: [...needs.balls.map(one => ballsRow(one, options)), ...needs.ingredients.map(one => ingredientRow(one, options))],
     uncounted: needs.uncounted.map(one => uncountedText(one, t)),
   };
 }

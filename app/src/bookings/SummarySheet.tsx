@@ -26,7 +26,7 @@ function Weights({ title, rows, none }: { title: string; rows: readonly SummaryR
             {rows.map(row => (
               <tr key={row.key}>
                 <th scope="row"><span className="bk-sum-tick" />{row.name}</th>
-                <td className="bk-sum-variants">{[row.figure, ...row.weights].join(' · ')}</td>
+                <td className="bk-sum-variants">{[row.figure, ...row.weights].join(' · ').replace(': · ', ': ')}</td>
               </tr>
             ))}
           </tbody>

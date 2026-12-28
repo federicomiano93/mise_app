@@ -39,6 +39,13 @@ describe('bookingNeeds', () => {
     expect(grams(needs.ingredients)).toEqual({ Ricotta: 2250, Crema: 750, 'Zucchero a velo': 250 });
   });
 
+  it('⚠️ a cooked ingredient says what goes in raw: 750 g of cream losing 21.875% are 960 g; with no loss written it says so', () => {
+    const cream = (table: ReadonlyMap<string, unknown>) => bookingNeeds([booking([line({ productId: 'pC', name: 'Cannolo', qty: 50 })])], items, table).ingredients.find(one => one.name === 'Crema');
+    expect(cream(recipes)?.raw).toEqual({ lossKnown: true, rows: [{ name: 'Latte', grams: 768 }, { name: 'farina', grams: 192 }] });
+    expect(cream(new Map(recipes).set('K', { name: 'Crema', ingredients: [g('Latte', 100), g('Sale', 0)] }))?.raw).toEqual({ lossKnown: false, rows: [{ name: 'Latte', grams: 750 }] });
+    expect(cream(new Map([...recipes].filter(([id]) => id !== 'K')))?.raw).toBeNull();
+  });
+
   it('⚠️ dough balls are counted, two rows are two balls, by size, and the ingredients of every product add up', () => {
     const P = (kg: number) => g('Panetto di semola', kg, { refId: 'D', kind: 'recipe' });
     const book = new Map<string, unknown>([

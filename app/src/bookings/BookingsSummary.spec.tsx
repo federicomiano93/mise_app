@@ -175,7 +175,7 @@ describe('the five parts', () => {
     expect(products()).toEqual(['Cannolo12', 'Scacciata tuma10']);
     expect(within(part('Prodotti ordinati')).queryByRole('heading', { level: 4 })).toBeNull();
     expect(listed('Ingredienti da preparare')).toEqual([
-      ['Panetto di semola', '20 (7,00 kg)'], ['Sale', '3,50 kg'], ['Tuma', '3,20 kg'], ['Farina', '3,00 kg'], ['Olio', '2,50 kg'], ['Ricotta', '540 g'], ['Crema', '180 g'], ['Zucchero a velo', '60 g'],
+      ['Panetto di semola', '20'], ['Sale', '3,50 kg'], ['Tuma', '3,20 kg'], ['Farina', '3,00 kg'], ['Olio', '2,50 kg'], ['Ricotta', '540 g'], ['Crema', '180 g'], ['Zucchero a velo', '60 g'],
     ]);
     expect(screen.queryByRole('region', { name: 'Non calcolati' })).toBeNull();
     expect(notices()).not.toContain(INCOMPLETE);
@@ -194,6 +194,21 @@ describe('the five parts', () => {
     expect(within(lines).getAllByRole('listitem').map(li => li.textContent)).toEqual(['2 da 750 g', '10 da 1,5 kg']);
     await user.click(button);
     expect(within(part('Prodotti ordinati')).getAllByRole('list')).toHaveLength(1);
+  });
+
+  it('the dough balls and a cooked ingredient open their own detail', async () => {
+    const { user } = await open();
+    const lines = async (name: string) => {
+      const button = await screen.findByRole('button', { name: `Pesi: ${name}` });
+      await user.click(button);
+      const said = [...(document.getElementById(button.getAttribute('aria-controls') ?? '')?.children ?? [])].map(li => li.textContent);
+      await user.click(button);
+      return said;
+    };
+    expect(await lines('Panetto di semola')).toEqual(['20 da 350 g', 'Totale: 7,00 kg']);
+    // 180 g of cream losing 10%: 200 g raw.
+    expect(await lines('Crema')).toEqual(['Da crudo:', 'Latte: 160 g', 'farina: 40 g']);
+    expect(screen.queryByRole('button', { name: 'Pesi: Tuma' })).toBeNull();
   });
 
   it('says why something is not worked out', async () => {
@@ -225,7 +240,7 @@ describe('the five parts', () => {
     const { user } = show({ lang: 'en' });
     await user.click(await screen.findByRole('button', { name: 'Summary' }, LOAD));
     expect(await screen.findByText('3 bookings · 22 pieces')).toBeInTheDocument();
-    expect(listed('Ingredients to get ready')[0]).toEqual(['Panetto di semola', '20 (7.00 kg)']);
+    expect(listed('Ingredients to get ready')[0]).toEqual(['Panetto di semola', '20']);
   });
 });
 
@@ -302,7 +317,7 @@ describe('print', () => {
     expect([...host().querySelectorAll('h2')].map(h => h.textContent))
       .toEqual(['Ordinazioni', 'Prodotti ordinati', 'Ingredienti da preparare', 'Non calcolati']);
     expect(host().querySelectorAll('.bk-sum-tick')).toHaveLength(8);
-    expect(host()).toHaveTextContent('20 (7,00 kg) · 20 da 350 g');
+    expect(host()).toHaveTextContent('20 · 20 da 350 g · Totale: 7,00 kg');
     for (const secret of ['Anna', 'Cliente', 'Carlo', '333', 'ben cotta', 'senza zucchero']) expect(host(), secret).not.toHaveTextContent(secret);
     closeSlipHost();
     expect((document.getElementById(SLIP_SUMMARY_PAGE_ID) as HTMLLinkElement).media).toBe('not all');
