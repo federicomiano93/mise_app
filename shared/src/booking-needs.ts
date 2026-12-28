@@ -44,9 +44,10 @@ export type NeedProduct = Quantities & {
 };
 export type NeedWeight = { readonly key: string; readonly name: string; readonly grams: number };
 // An ingredient; a cooked one («Broccoli saltati») also says what goes into the pan for it, from its own recipe and its cooking loss.
-// ⚠️ `lossKnown` false: that recipe says no loss, so the raw kilos read low and the screen says so.
+// ⚠️ `lossKnown` false: that recipe says no loss, so the raw kilos may read low and the screen says so.
+// `unweighed`: its rows with no weight (eggs in pieces, a 0), named so nobody prepares without them.
 export type NeedIngredient = NeedWeight & {
-  readonly raw: { readonly lossKnown: boolean; readonly rows: readonly { readonly name: string; readonly grams: number }[] } | null;
+  readonly raw: { readonly lossKnown: boolean; readonly rows: readonly { readonly name: string; readonly grams: number }[]; readonly unweighed: readonly string[] } | null;
 };
 // Dough balls: how many in all, how much they weigh together, and how many of each weight.
 export type NeedBalls = NeedWeight & { readonly count: number; readonly sizes: readonly { readonly grams: number; readonly count: number }[] };
@@ -204,18 +205,23 @@ export function bookingNeeds(bookings: readonly NeedBooking[], items: readonly P
   const heaviest = (map: ReadonlyMap<string, { name: string; grams: number }>): NeedWeight[] => [...map.entries()]
     .map(([key, { name, grams }]) => ({ key, name, grams: round3(grams) }))
     .sort((a, b) => b.grams - a.grams || a.name.localeCompare(b.name));
-  const rawOf = (key: string, finished: number): NeedIngredient['raw'] => {
+  const rawOf = (key: string, label: string, finished: number): NeedIngredient['raw'] => {
     if (!key.startsWith('recipe:')) return null;
     const recipe = recipes.get(key.slice('recipe:'.length)) as Recipe | undefined;
-    const rows = (Array.isArray(recipe?.ingredients) ? (recipe.ingredients as unknown[]) : [])
+    if (!recipe) { miss('recipe-gone', label); return null; }
+    const all = (Array.isArray(recipe.ingredients) ? (recipe.ingredients as unknown[]) : [])
       .filter(row => row !== null && typeof row === 'object')
-      .map(row => ({ name: textOf((row as { label?: unknown }).label), grams: isWeighableUnit(unitOf(row)) ? amount(ingredientGrams(row)) : 0 }))
-      .filter(row => row.grams > 0);
+      .map(row => ({ name: textOf((row as { label?: unknown }).label), grams: isWeighableUnit(unitOf(row)) ? amount(ingredientGrams(row)) : 0 }));
+    const rows = all.filter(row => row.grams > 0);
     const total = rows.reduce((sum, row) => sum + row.grams, 0);
-    if (!(total > 0)) return null;
-    const loss = normalizeLossPct(recipe?.lossPct);
+    if (!(total > 0)) { miss('recipe-empty', label); return null; }
+    const loss = normalizeLossPct(recipe.lossPct);
     const raw = finished / (1 - loss / 100);
-    return { lossKnown: loss > 0, rows: rows.map(row => ({ name: row.name, grams: round3(raw * row.grams / total) })) };
+    return {
+      lossKnown: loss > 0,
+      rows: rows.map(row => ({ name: row.name, grams: round3(raw * row.grams / total) })),
+      unweighed: all.filter(row => row.grams === 0 && row.name !== '').map(row => row.name),
+    };
   };
   const list = [...products.entries()].map(([key, { name, category, variants }]) => ({
     key, name, category, variants: [...variants.values()], ...quantitiesOf(variants.values()),
@@ -232,7 +238,7 @@ export function bookingNeeds(bookings: readonly NeedBooking[], items: readonly P
       const sizes = [...(balls.get(one.key)?.sizes ?? [])].map(([size, count]) => ({ grams: size, count: round1(count) })).sort((a, b) => a.grams - b.grams);
       return { ...one, count: round1(sizes.reduce((sum, size) => sum + size.count, 0)), sizes };
     }),
-    ingredients: heaviest(linked).map(one => ({ ...one, raw: rawOf(one.key, one.grams) })),
+    ingredients: heaviest(linked).map(one => ({ ...one, raw: rawOf(one.key, one.name, one.grams) })),
     uncounted: [...uncounted.values()],
   };
 }

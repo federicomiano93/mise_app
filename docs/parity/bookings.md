@@ -742,7 +742,7 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
 - **«Ingredienti da preparare»** (the owner's ask, 28 Dec 2026; it replaced «Preparazioni da fare» and «Ingredienti di base»): the dough balls
   counted, a button for how many of each size and their kilos in all; then every ingredient of the products' recipes summed. ⚠️ One level:
   «Broccoli saltati» as the scacciata asks for them, its button says what goes in raw, by
-  that recipe's cooking loss (⚠️ with no loss written it says the raw weight is higher). A ball is a recipe row named «Panetto…».
+  that recipe's cooking loss (⚠️ with no loss written it says so; rows with no weight are named). A ball is a recipe row named «Panetto…».
 - **Notices, never a block:** no signal, bookings not confirmed or a broken stream; a cut month; the products refused; recipes refused or not
   from the server. ⚠️ A Wi-Fi with no internet behind it reads as online: the browser cannot tell.
 - **Paper** (`SummarySheet.tsx`, page kind `summary`, A4): the same parts with a tick box before each preparation and ingredient, no

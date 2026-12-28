@@ -41,9 +41,12 @@ describe('bookingNeeds', () => {
 
   it('⚠️ a cooked ingredient says what goes in raw: 750 g of cream losing 21.875% are 960 g; with no loss written it says so', () => {
     const cream = (table: ReadonlyMap<string, unknown>) => bookingNeeds([booking([line({ productId: 'pC', name: 'Cannolo', qty: 50 })])], items, table).ingredients.find(one => one.name === 'Crema');
-    expect(cream(recipes)?.raw).toEqual({ lossKnown: true, rows: [{ name: 'Latte', grams: 768 }, { name: 'farina', grams: 192 }] });
-    expect(cream(new Map(recipes).set('K', { name: 'Crema', ingredients: [g('Latte', 100), g('Sale', 0)] }))?.raw).toEqual({ lossKnown: false, rows: [{ name: 'Latte', grams: 750 }] });
-    expect(cream(new Map([...recipes].filter(([id]) => id !== 'K')))?.raw).toBeNull();
+    expect(cream(recipes)?.raw).toEqual({ lossKnown: true, rows: [{ name: 'Latte', grams: 768 }, { name: 'farina', grams: 192 }], unweighed: [] });
+    expect(cream(new Map(recipes).set('K', { name: 'Crema', ingredients: [g('Latte', 100), g('Sale', 0), g('Uova', 3, { unit: 'pcs' })] }))?.raw)
+      .toEqual({ lossKnown: false, rows: [{ name: 'Latte', grams: 750 }], unweighed: ['Sale', 'Uova'] });
+    const without = new Map([...recipes].filter(([id]) => id !== 'K'));
+    expect(cream(without)?.raw).toBeNull();
+    expect(bookingNeeds([booking([line({ productId: 'pC', name: 'Cannolo', qty: 1 })])], items, without).uncounted).toEqual([{ reason: 'recipe-gone', name: 'Crema', within: null }]);
   });
 
   it('⚠️ dough balls are counted, two rows are two balls, by size, and the ingredients of every product add up', () => {

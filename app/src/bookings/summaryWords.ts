@@ -156,6 +156,7 @@ const ingredientRow = (one: NeedIngredient, { t, locale }: SummaryOptions): Summ
   weights: one.raw === null ? [] : [
     t('bookings.summary.raw'),
     ...one.raw.rows.map(row => `${row.name}: ${needWeight(row.grams, locale)}`),
+    ...one.raw.unweighed.map(name => t('bookings.summary.unweighed', { name })),
     ...(one.raw.lossKnown ? [] : [t('bookings.summary.noLoss')]),
   ],
 });

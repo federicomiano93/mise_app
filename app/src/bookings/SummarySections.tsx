@@ -54,7 +54,7 @@ function Rows({ rows }: { rows: readonly Row[] }) {
             </span>
             {shown ? (
               <ul id={`${ids}-${n}`} className={styles.weightLines}>
-                {row.weights.map(weight => <li key={weight}>{weight}</li>)}
+                {row.weights.map((weight, line) => <li key={line}>{weight}</li>)}
               </ul>
             ) : null}
           </li>
