@@ -9,7 +9,8 @@ another place, Milan instead of the United States. It is still the same Google p
 
 ## Before the function goes live (once, by hand)
 
-The bucket must exist first, or every copy fails and is retried for 24 hours.
+The bucket must exist first, or every copy fails (each is tried for about four minutes, then lost). The function writes as the
+project's own server account, whose Editor role covers a bucket made with the commands below.
 
 ```
 gcloud storage buckets create gs://bakery-app-ebf90-bookings-backup --project=bakery-app-ebf90 --location=europe-west8 --uniform-bucket-level-access --public-access-prevention --soft-delete-duration=7d
@@ -17,7 +18,7 @@ gcloud storage buckets update gs://bakery-app-ebf90-bookings-backup --lifecycle-
 ```
 
 After the deploy, copy the bookings already there: `node scripts/bookings-backup.mjs --snapshot <venue>`. Then change a booking on a
-test day and check that `--list` shows it.
+test day and check that `--list` shows it: `--snapshot` uses your own login, so only a real change proves the function can write.
 
 ## Getting a booking back
 
@@ -26,11 +27,13 @@ node scripts/bookings-backup.mjs --list <venue> 2026-12-31
 node scripts/bookings-backup.mjs --restore <file>
 ```
 
+`--list` shows every version of each booking that was ever on that day, also from before it was moved there or after it left.
 `--restore` writes only when the booking is not there: it can never replace a newer one.
 
 ## Personal data
 
-The files hold customers' names and orders. Each carries the booking's day, and the bucket deletes it once 30 days have passed
-(the rule counts whole days, plus up to 7 days in the bucket's own bin). A booking deleted by hand stays in the copy until then: if
-a customer asks for their data to be erased at once, delete their files here too. The bucket is private; only the project's own
+The files hold customers' names and orders. When the nightly clean-up deletes a booking, 30 days after its day, the function deletes
+all its files. A booking deleted by hand stays in the copy, which is the point: each of its files carries the day the booking had
+then, and the bucket deletes it 30 days after that. Everything deleted spends 7 more days in the bucket's own bin. If a customer asks
+for their data to be erased at once, delete the booking's folder here too. The bucket is private; only the project's own
 accounts read it.

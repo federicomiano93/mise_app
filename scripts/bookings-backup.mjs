@@ -1,6 +1,6 @@
 // bookings-backup.mjs — reads the second copy of the bookings (functions/bookings-backup.js) and puts a booking back.
 //
-//   node scripts/bookings-backup.mjs --list <venue> <YYYY-MM-DD>   every version kept for that day, oldest first
+//   node scripts/bookings-backup.mjs --list <venue> <YYYY-MM-DD>   every version of the bookings of that day, oldest first
 //   node scripts/bookings-backup.mjs --show <file>                 one version, in full
 //   node scripts/bookings-backup.mjs --restore <file>              puts that version back, ONLY if the booking is not there now
 //   node scripts/bookings-backup.mjs --snapshot <venue>            copies today's bookings of a venue (once, when it goes live)
@@ -16,7 +16,7 @@ const DOCS = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/
 const STORE = 'https://storage.googleapis.com';
 const VENUE_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 const DAY_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-const FILE_RE = /^locations\/[A-Za-z0-9_-]+\/[0-9a-z-]+\/[A-Za-z0-9_-]+\/[^/]+\.json$/;
+const FILE_RE = /^locations\/[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+\/[^/]+\.json$/;
 const BOOKING_RE = /^locations\/[A-Za-z0-9_-]+\/bookings\/[A-Za-z0-9_-]+$/;
 
 // A plain value of the copy as Firestore's REST writes it.
@@ -61,13 +61,16 @@ async function main([command, first, second]) {
     const files = [];
     let page = '';
     do {
-      const answer = await call(`${STORE}/storage/v1/b/${BACKUP_BUCKET}/o?prefix=${encodeURIComponent(`locations/${first}/${second}/`)}&pageToken=${encodeURIComponent(page)}`);
+      const answer = await call(`${STORE}/storage/v1/b/${BACKUP_BUCKET}/o?prefix=${encodeURIComponent(`locations/${first}/`)}&pageToken=${encodeURIComponent(page)}`);
       files.push(...(answer.items ?? []).map(item => item.name));
       page = answer.nextPageToken ?? '';
     } while (page);
-    const versions = await Promise.all(files.map(async file => ({ file, ...(await read(file)) })));
+    // Every version of a booking that was ever on that day: one moved since is found from either day.
+    const folderOf = file => file.slice(0, file.lastIndexOf('/') + 1);
+    const folders = new Set(files.filter(file => file.includes(`_${second}_`)).map(folderOf));
+    const versions = await Promise.all(files.filter(file => folders.has(folderOf(file))).map(async file => ({ file, ...(await read(file)) })));
     versions.sort((a, b) => a.time.localeCompare(b.time));
-    for (const { file, change, time, booking } of versions) console.log(`${time}  ${change.padEnd(8)}  N. ${booking.number}  ${booking.customerName}\n    ${file}`);
+    for (const { file, change, time, booking } of versions) console.log(`${time}  ${change.padEnd(8)}  ${booking.date} ${booking.time}  N. ${booking.number}  ${booking.customerName}\n    ${file}`);
     console.log(`${versions.length} versions.`);
   } else if (command === '--show') {
     console.log(JSON.stringify(await read(first), null, 2));
