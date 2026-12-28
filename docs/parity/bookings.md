@@ -702,3 +702,24 @@ Step 0 of the plan of 28 Dec 2026 (0 this, 1 categories, 2 the summary). No rule
 - **Measured** (`algprobe/mise-drive/drive-mise2-bookings-sheet.mjs` + `measure-sheet-pdf.py`): IT and EN at 1024, 360, 296, axe; the PDF is
   210 x 297 mm with cut lines every 65 and 35 mm; an 80-character name, 200 product, 300 + 500 of notes, also all in «W», stay inside
   their rectangles. **Not done:** the lab tablet, a sheet of real paper under a ruler, the receipt printer.
+
+## Categories — as built (28 Dec 2026)
+
+Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside `items`).
+
+- **Two optional keys on each item of `price-list/bookings`**, written by the settings' Save from Food cost and the recipe book, never typed
+  here. `category`: the recipe book's own word (`shared/src/card-categories.ts`, the rule Food cost groups its cards by, moved out of its
+  folder; a `recipe-<id>` card follows its recipe, any other its `foodcost-categories` name). `makes`: what ONE unit sold takes, in RAW
+  grams, `{ recipeId, grams }` or `{ ingredientId, name, grams }` (`shared/src/price-makes.ts`). ⚠️ Weights only: never a cost, a margin or
+  a loss percentage — the counter's staff read this list. The ingredient's name travels because they may not read the ingredients.
+- **By the kilo the unit is a kilo that comes OUT of the oven** (`productCooking`), so a piece of the card's cooked weight is the whole batch.
+  Cards inside cards are opened, with a loop and depth guard.
+- ⚠️ **Never guessed:** no pieces a batch, a cooked weight above the raw one, a piece of unknown weight, a line at 0, a card gone → no `makes`.
+- ⚠️ **Not read is not «none»:** the recipes, the categories or the words refused, or not answered by the server yet, leave both keys as
+  published, so whoever cannot read the recipes (the sales side's owner) never wipes them.
+- **A list published before has neither key** and reads as before: no category button, the summary lists its products as not worked out. The
+  settings then say «Alcuni prodotti sono cambiati nel Food cost…» until the next Save, which now covers the category and the recipe too.
+- **The window** (`ProductPicker.tsx`): one button a category above the favourites, only categories with a bookable product, in the recipe
+  book's order, «Altro» last; one tap shows that category alone, a second tap or Back returns. «Cerca tra tutti i prodotti» stays. With no
+  favourite the window opens on the categories; with no category at all it is the window it was. The settings' list is grouped the same way.
+- **Driven** by `algprobe/mise-drive/drive-mise2-bookings-categories.mjs`. **Not done:** the lab tablet.

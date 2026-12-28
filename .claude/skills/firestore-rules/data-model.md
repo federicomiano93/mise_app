@@ -259,7 +259,8 @@ firestore:indexes`); the override keeps the collection-scope ascending/descendin
 **The bookings price list (Mise 2 only, bookings step 2, 18 Nov 2026):** `price-list/bookings` (the one id) — `{ bakery, items
 (list ≤300 of { productId, name ≤200, price (gross, VAT included, > 0), per 'piece'|'kg'|'pack', packSize?, packUnit?, and since the
 bookings settings favourite? (true), perPiece? (true), weights? (kg, ≤12, each in (0, 50]), removable? (ingredient names ≤30; absent =
-never chosen, [] = none) }), publishedAt (server time) }`, published WHOLE — since the bookings settings from Bookings' «Impostazioni»
+never chosen, [] = none), and since the categories (28 Dec 2026) category? (the recipe book's word; absent = «Altro»), makes? (≤40 of
+{ recipeId, grams } | { ingredientId, name, grams }: RAW grams for ONE unit sold; absent = not known) }), publishedAt (server time) }`, published WHOLE — since the bookings settings from Bookings' «Impostazioni»
 on Save (Food cost's «Listino prenotazioni» is gone) — by `cardAccess(lid,'foodcost','foodcost') == 'manage'`;
 read by `usesBookings(lid)` or `cardAccess != 'none'` (up to 4 reads); never deleted. ⚠️ No cost, margin or VAT rate on it, ever:
 employees read it. The shape is `shared/src/price-list.ts`. A booking line now also carries `productId` and `unitPrice` (the price of

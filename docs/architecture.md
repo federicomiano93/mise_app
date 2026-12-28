@@ -290,7 +290,7 @@ Aria does not support Preact. The numbers are below.
   materials, `semiCardCost` is the same figure for the list, the chooser and the editor, `semiReachable` / `wouldLoop` grey out what would make a loop
   (a loop or a chain deeper than `MAX_SEMI_DEPTH` = 4 reads `'card-loop'`, never a cost of 0), `costPerKg` opens a semi line into the card's own rows
   (the reusable opening the cakes' shopping list will read), `CostTables.products` carries every card by id (the store builds it). In `app/src/foodcost/`:
-  `categoriesModel.ts` (reading the `foodcost-categories` documents, `cardCategories`: the groups are the Ricettario's WORDS (`config/labels.recipeCategories`, the source's
+  `categoriesModel.ts` (the reading of the `foodcost-categories` documents and `cardCategories` live in `shared/src/card-categories.ts` since 28 Dec 2026, Bookings needs them too: the groups are the Ricettario's WORDS (`config/labels.recipeCategories`, the source's
   `watchRecipeCategories`, read only; the hook `useCardCategories`) and a recipe's card follows its recipe, any other card the word its document's name matches (`categoryKey`) —
   falling back to the documents' own names when the words cannot be read; which groups are open), NO categories dialog (it moved to `recipes/`: Food cost makes no category;
   the card editor creates a document through `foodcostStore.saveCategory` when it picks a word that has none), the list in groups (`ui/CollapsibleGroup`, all closed to begin with),
