@@ -97,7 +97,8 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
     if (asList) {
       const orders = listBookings(chosen);
       const only = chosen.length === 1 ? chosen[0] : undefined;
-      const title = t('bookings.sheet.listTitle', { day: spellDate(day, paperLocale) });
+      // The day in the words' own language, or one heading would hold two.
+      const title = t('bookings.sheet.listTitle', { day: spellDate(day, locale) });
       const content = (
         <OrderListSheet
           bookings={orders}
@@ -105,6 +106,8 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
           unitWord={slipUnitWords(location)}
           words={{
             title: only ? `${title} · ${only.start}–${only.end}` : title,
+            // ⚠️ SOME SLOTS ONLY: said, or the paper looks like the whole day's and the other customers are forgotten.
+            slots: only || whole ? null : chosen.map(g => `${g.start}–${g.end}`).join(', '),
             count: t('bookings.sheet.listCount', { n: orders.length }),
             tel: t('bookings.sheet.tel'),
             incomplete: incomplete ? t('bookings.sheet.incomplete') : null,

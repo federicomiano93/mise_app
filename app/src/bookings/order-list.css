@@ -4,7 +4,8 @@
   booking-summary-page.css.
 
   ⚠️ CHROME 101 (the shop tablet) may cut a flex box in two when printing: each order is a plain block that refuses the page
-  break, and the two columns are a flex row inside it. An order taller than a page still breaks.
+  break, and the two columns are a flex row inside it. An order taller than a page (about 45 lines) is cut
+  where the page ends.
 */
 
 .bk-list {
@@ -36,6 +37,11 @@
 
 .bk-list-head p {
   flex: none;
+  font-weight: 700;
+}
+
+.bk-list .bk-list-slots {
+  margin-top: 2mm;
   font-weight: 700;
 }
 
@@ -107,6 +113,8 @@
   font-weight: 700;
 }
 
+/* Typed in a box of several lines: they stay lines, as on the customer's slip. */
 .bk-list .bk-list-general {
+  white-space: pre-line;
   margin-top: 1mm;
 }

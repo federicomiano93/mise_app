@@ -755,7 +755,8 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
 - **Choice** at the top of the dialog: «Bigliettini» (the default at every opening, unchanged) or «Elenco». With «Elenco» the slot
   checkboxes stay; the weight switch, the 100% tip and the slip warnings and limits go; the «bookings may be missing» warning stays.
 - **Paper** (`OrderListSheet.tsx`, `order-list.css`, page kind `summary`, A4): one list of the chosen slots' bookings still to hand over,
-  by time then number, the slot in the title only when one is chosen. Left: name, time and number, phone (an empty line when there is
+  by time then number, the slot in the title when one is chosen, a line with the slots when they are several but not all. Left: name, time and number, phone (an empty line when there is
   none), a delivery's address. Right: quantity, product, size, the line's note, the general note. An order is not split across pages.
 - ⚠️ **The owner removed** prices, deposit, venue name and tick boxes: do not add them back.
-- **Not done:** not driven on the emulator, no lab tablet, no real sheet of paper (page breaks on Chrome 101 included).
+- **Driven** by `algprobe/mise-drive/drive-mise2-bookings-list.mjs` (IT and EN at 1024, 360, 296, axe; the A4 pages seen as PDF).
+  **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).

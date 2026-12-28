@@ -127,6 +127,7 @@ describe('the paper', () => {
     expect(media(SLIP_SHEET_PAGE_ID)).toBe('not all');
     expect(host().querySelector('h1')?.textContent).toBe(`Ordini di ${spellDate(TODAY, 'it-IT')}`);
     expect(host().querySelector('.bk-list-head p')?.textContent).toBe('3 ordini');
+    expect(host().querySelector('.bk-list-slots')).toBeNull();
     expect(orders().map(o => o.querySelector('.bk-list-name')?.textContent)).toEqual(['Cliente C1', 'Anna Finta', 'Cliente L1']);
     expect(orders().map(o => o.querySelector('.bk-list-time')?.textContent)).toEqual(['00:00 · N. 9', '00:00 · N. 14', '23:00 · N. 2']);
     for (const secret of ['€', '96', '24,00', 'Panificio', 'Annullato', 'Via Nascosta']) expect(host(), secret).not.toHaveTextContent(secret);
@@ -154,6 +155,17 @@ describe('the paper', () => {
     expect(texts(anna, '.bk-list-product p')).toEqual(['Scacciata broccoli · 1,5 kg', 'senza cipolla, + provola', 'Biscotti']);
     expect(texts(anna, '.bk-list-note')).toEqual(['senza cipolla, + provola']);
     expect(anna.querySelector('.bk-list-general')?.textContent).toBe('ben cotta');
+  });
+
+  it('⚠️ some slots of the day: the paper says which; the general note keeps its lines', async () => {
+    const seed = [...SEED(), at('M1', '10:00', { number: 5, notes: 'senza sale\n2 candeline' })];
+    const { dialog, user } = await open(seed);
+    await user.click(radio(dialog, 'Elenco'));
+    await tick(dialog, user, /^(00|10):00/);
+    await user.click(printButton(dialog));
+    expect(host().querySelector('.bk-list-slots')?.textContent).toBe('00:00–01:00, 10:00–11:00');
+    expect(host().querySelector('h1')?.textContent).toBe(`Ordini di ${spellDate(TODAY, 'it-IT')}`);
+    expect(orders()[2]?.querySelector('.bk-list-general')?.textContent).toBe('senza sale\n2 candeline');
   });
 
   it('one order, in English: a booking at an exact time shows the time alone', async () => {

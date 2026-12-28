@@ -12,6 +12,8 @@ import './order-list.css';
 export type OrderListWords = {
   readonly title: string;
   readonly count: string;
+  // The chosen slots, when they are several but not the whole day.
+  readonly slots: string | null;
   readonly tel: string;
   // Printed too, not only said in the dialog: a list that looks complete and is not loses a customer.
   readonly incomplete: string | null;
@@ -32,6 +34,7 @@ export function OrderListSheet({ bookings, words, locale, unitWord }: Props) {
         <h1>{words.title}</h1>
         <p>{words.count}</p>
       </div>
+      {words.slots === null ? null : <p className="bk-list-slots">{words.slots}</p>}
       {words.incomplete === null ? null : <p className="bk-list-notice">{words.incomplete}</p>}
       {bookings.map(booking => (
         <div key={booking.id} className="bk-list-order">
