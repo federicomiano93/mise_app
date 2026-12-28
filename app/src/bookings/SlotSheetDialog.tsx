@@ -107,6 +107,7 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
             title: only ? `${title} · ${only.start}–${only.end}` : title,
             count: t('bookings.sheet.listCount', { n: orders.length }),
             tel: t('bookings.sheet.tel'),
+            incomplete: incomplete ? t('bookings.sheet.incomplete') : null,
             number: n => t('bookings.number', { n }),
           }}
         />

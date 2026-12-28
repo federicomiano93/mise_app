@@ -39,6 +39,13 @@
   font-weight: 700;
 }
 
+.bk-list .bk-list-notice {
+  margin-top: 2mm;
+  padding: 1.5mm 2mm;
+  border: 0.4mm solid #000;
+  font-weight: 700;
+}
+
 .bk-list-order {
   padding: 3mm 0;
   border-bottom: 0.3mm solid #000;
@@ -80,12 +87,14 @@
   gap: 3mm;
 }
 
+/* On one line always: a pack («3 confezioni (250 g)») takes the room it needs. */
 .bk-list-qty {
-  flex: 0 0 22mm;
-  min-width: 0;
+  flex: none;
+  min-width: 16mm;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   text-align: right;
+  white-space: nowrap;
 }
 
 .bk-list-product {

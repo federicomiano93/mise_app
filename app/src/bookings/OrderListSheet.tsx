@@ -13,6 +13,8 @@ export type OrderListWords = {
   readonly title: string;
   readonly count: string;
   readonly tel: string;
+  // Printed too, not only said in the dialog: a list that looks complete and is not loses a customer.
+  readonly incomplete: string | null;
   readonly number: (n: number) => string;
 };
 
@@ -30,6 +32,7 @@ export function OrderListSheet({ bookings, words, locale, unitWord }: Props) {
         <h1>{words.title}</h1>
         <p>{words.count}</p>
       </div>
+      {words.incomplete === null ? null : <p className="bk-list-notice">{words.incomplete}</p>}
       {bookings.map(booking => (
         <div key={booking.id} className="bk-list-order">
           <div className="bk-list-row">

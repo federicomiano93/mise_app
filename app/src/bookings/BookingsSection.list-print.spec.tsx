@@ -104,11 +104,13 @@ describe('the choice', () => {
     expect(printButton(dialog)).toBeDisabled();
   });
 
-  it('⚠️ keeps the warning that bookings may be missing', async () => {
+  it('⚠️ keeps the warning that bookings may be missing, on the paper too', async () => {
     const { dialog, user, source } = await open();
     await user.click(radio(dialog, 'Elenco'));
     act(() => { source.breakStreams(); });
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Le ordinazioni potrebbero non essere tutte');
+    await user.click(printButton(dialog));
+    expect(host().querySelector('.bk-list-notice')).toHaveTextContent('Le ordinazioni potrebbero non essere tutte');
   });
 });
 
