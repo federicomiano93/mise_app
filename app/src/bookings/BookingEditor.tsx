@@ -308,7 +308,7 @@ function EditorForm({ id, booking, refused, settings }: FormProps) {
       const there = namesakes[0]?.booking;
       let question = { title: t('bookings.save.title'), message: [usual], okLabel: t('ui.save'), cancelLabel: t('common.cancel') };
       if (there !== undefined) {
-        const what = [bookingTimeLabel(there), productsText(there)].filter(part => part !== '').join(' · ');
+        const what = [bookingTimeLabel(there), shortened(productsText(there))].filter(part => part !== '').join(' · ');
         const others = namesakes.length > 1 ? ` (${t('bookings.form.alreadyMore', { n: namesakes.length - 1 })})` : '';
         question = {
           title: t('bookings.save.sameTitle', { name: there.customerName }),
@@ -619,6 +619,10 @@ function fieldName(t: ReturnType<typeof useT>['t'], field: DraftField, inSlots: 
   };
   return t(words[field]);
 }
+
+// A long order must not push the question's buttons off a phone's screen.
+const MAX_PRODUCTS = 120;
+const shortened = (text: string): string => (text.length <= MAX_PRODUCTS ? text : `${text.slice(0, MAX_PRODUCTS).trimEnd()}…`);
 
 type TextFieldProps = {
   id: string;

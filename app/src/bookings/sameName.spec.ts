@@ -94,3 +94,19 @@ describe('the bookings found', () => {
     expect(find({ name: '' })).toEqual([]);
   });
 });
+
+describe('as people really type them (review)', () => {
+  it.each([
+    ['Rossi.', 'Rossi'], ['Rossi, Mario', 'Mario Rossi'], ['Sig.ra Rossi', 'Rossi'], ['Mariagrazia', 'Maria Grazia'], ["D'Agata", 'D Agata'],
+  ])('«%s» is «%s»', (a, b) => {
+    expect(nameMatch(a, b, true)).toBe('same');
+  });
+  it.each([
+    ['Paola', 'Paola Bianchi'], ['Giovanna Rossi', 'Giovanna Greco'], ['Sig.ra Rossi', 'Sig.ra Greco'], ['Totò Russo', 'Totò Greco'],
+  ])('«%s» is not like «%s»', (a, b) => {
+    expect(nameMatch(a, b, true)).toBeNull();
+  });
+  it('a title alone is still a name', () => {
+    expect(nameMatch('Signora', 'signora', true)).toBe('same');
+  });
+});

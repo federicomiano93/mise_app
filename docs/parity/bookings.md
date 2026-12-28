@@ -760,4 +760,4 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
 - **Notice** (`SameNameNotice.tsx`): at most three rows (name, time, products cut to two lines), then «e altre N»; a live region always in
   the page, under the box, so the window of names lies over it.
 - **Save:** a SAME name turns the one save question into «C'è già …» with «Salva lo stesso» / «Cambia nome» (back to the name box). A
-  similar name, or an edit that left the name as it was, asks the normal question.
+  similar name, or an edit that left both the name and the day as they were, asks the normal question.
