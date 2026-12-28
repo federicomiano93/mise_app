@@ -749,3 +749,15 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   customer name, phone or note. Its words, numbers and dates are the screen's: it stays in the kitchen.
 - **Driven** by `algprobe/mise-drive/drive-mise2-bookings-summary.mjs` (IT and EN at 1024, 360, 296, axe), its A4 measured from the PDF by
   `measure-summary-pdf.py`. **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).
+
+## Same name on the same day — as built (29 Dec 2026)
+
+- **What** (the owner's ask): while a booking is written, a quiet amber notice under «Nome cliente» says who is already booked that day with
+  that name. It warns, never blocks; nothing is stored and nothing more is read (the form's own bookings).
+- **Matching** (`sameName.ts`, pure): words folded (case, accents, apostrophes); a particle («Di», «La», «D», «San»…) joins the next word.
+  SAME = the same words in any order. SIMILAR = a shared word of 3+ letters that is not a common first name; outside Italy only the last
+  words are compared. Cancelled bookings, other days and the booking being edited are left out.
+- **Notice** (`SameNameNotice.tsx`): at most three rows (name, time, products cut to two lines), then «e altre N»; a live region always in
+  the page, under the box, so the window of names lies over it.
+- **Save:** a SAME name turns the one save question into «C'è già …» with «Salva lo stesso» / «Cambia nome» (back to the name box). A
+  similar name, or an edit that left the name as it was, asks the normal question.

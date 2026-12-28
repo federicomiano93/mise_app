@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { useBlocker, useLocation, useNavigate } from 'react-router';
 import type { BlockerFunction } from 'react-router';
@@ -15,7 +16,7 @@ import { FormBar } from '../ui/FormBar';
 import { useStatusMessage } from '../ui/StatusMessage';
 import { useConfirm } from '../ui/useConfirm';
 import {
-  BOOKING_MODES, LIMITS, draftFrom, emptyDraft, fieldId, firstProblem, nextNumber, parseMoney, pickedLine, sameDraft,
+  BOOKING_MODES, LIMITS, bookingTimeLabel, draftFrom, emptyDraft, fieldId, firstProblem, nextNumber, parseMoney, pickedLine, sameDraft,
   chosenSlot, draftLineAmount, effectiveTotal, keepsStoredTime, linePrice, listTotal, toBookingData, toPay, DATE_RE, monthOf,
 } from './bookingModel';
 import type { Booking, BookingMode, BookingStatus, Draft, DraftField, DraftLine, DraftProblem, FormRules } from './bookingModel';
@@ -31,6 +32,8 @@ import { ProductCard } from './ProductCard';
 import { ProductPicker } from './ProductPicker';
 import { useNameSuggest } from './CustomerNameField';
 import type { NameSuggest } from './CustomerNameField';
+import { SameNameNotice, useProductsText } from './SameNameNotice';
+import { findNameMatches } from './sameName';
 import type { Picked } from './ProductPicker';
 import styles from './BookingEditor.module.css';
 
@@ -171,6 +174,12 @@ function EditorForm({ id, booking, refused, settings }: FormProps) {
     maxLength: LIMITS.customerName,
     onChange: value => { update({ customerName: value }); },
   });
+  // Already booked that day under this name, or one like it: said under the box, never blocking.
+  const italian = countryOf(location) === 'IT';
+  const nameMatches = (held: readonly Booking[]) => findNameMatches({
+    name: draft.customerName, date: draft.date, editingId: id, bookings: held, italian,
+  });
+  const productsText = useProductsText();
   // A card changes only its quantity and its note (the product, its unit and weight come from the window).
   const updateLine = (key: number, patch: Partial<DraftLine>) => {
     setDraft(current => ({ ...current, lines: current.lines.map(line => (line.key === key ? { ...line, ...patch } : line)) }));
@@ -287,18 +296,36 @@ function EditorForm({ id, booking, refused, settings }: FormProps) {
     setProblem(null);
     asking.current = true;
     try {
-      const ok = await confirm({
-        title: t('bookings.save.title'),
-        // A time slot reads «tra le 10:00 e le 11:00», as in the WhatsApp reminder, never «alle 10:00–11:00».
-        message: (draft.slotEnd === ''
-          ? t('bookings.save.body', { name: draft.customerName.trim(), date: spellDate(draft.date, locale), time: draft.time })
-          : t('bookings.save.bodySlot', {
-            name: draft.customerName.trim(), date: spellDate(draft.date, locale), time: draft.time, end: draft.slotEnd,
-          })) + (unchecked ? ` ${t('bookings.save.unchecked')}` : ''),
-        okLabel: t('ui.save'),
-        cancelLabel: t('common.cancel'),
-      });
-      if (!ok || !mounted.current) return;
+      // A time slot reads «tra le 10:00 e le 11:00», as in the WhatsApp reminder, never «alle 10:00–11:00».
+      const usual = (draft.slotEnd === ''
+        ? t('bookings.save.body', { name: draft.customerName.trim(), date: spellDate(draft.date, locale), time: draft.time })
+        : t('bookings.save.bodySlot', {
+          name: draft.customerName.trim(), date: spellDate(draft.date, locale), time: draft.time, end: draft.slotEnd,
+        })) + (unchecked ? ` ${t('bookings.save.unchecked')}` : '');
+      // The SAME name that day makes the one question say so. An edit that left the name alone was accepted already.
+      const renamed = booking === null || draft.customerName.trim() !== initial.customerName.trim();
+      const namesakes = renamed ? nameMatches(held.items).filter(match => match.kind === 'same') : [];
+      const there = namesakes[0]?.booking;
+      let question = { title: t('bookings.save.title'), message: [usual], okLabel: t('ui.save'), cancelLabel: t('common.cancel') };
+      if (there !== undefined) {
+        const what = [bookingTimeLabel(there), productsText(there)].filter(part => part !== '').join(' · ');
+        const others = namesakes.length > 1 ? ` (${t('bookings.form.alreadyMore', { n: namesakes.length - 1 })})` : '';
+        question = {
+          title: t('bookings.save.sameTitle', { name: there.customerName }),
+          message: [t('bookings.save.sameBody', { what: what + others }), usual],
+          okLabel: t('bookings.save.anyway'),
+          cancelLabel: t('bookings.save.changeName'),
+        };
+      }
+      const ok = await confirm(question);
+      if (!mounted.current) return;
+      if (!ok) {
+        // «Change the name» (and Escape): back to the name box, after the dialog's own hand-back of the focus (a frame later).
+        if (there !== undefined) {
+          requestAnimationFrame(() => { requestAnimationFrame(() => { document.getElementById(domId('customerName'))?.focus(); }); });
+        }
+        return;
+      }
       const { items: stocked } = store.getSnapshot();
       // ⚠️ THE STATUS AS IT IS NOW, never as it was when the editor opened: the editor does not show it, and a status set on another
       // device meanwhile (Cancelled, Collected) must not be quietly put back by a Save that only fixed a phone number.
@@ -382,6 +409,8 @@ function EditorForm({ id, booking, refused, settings }: FormProps) {
             suggest={nameSuggest}
             error={errorOn('customerName')}
             onChange={value => { update({ customerName: value }); }}
+            // Nothing once the form is being left: the booking just saved would be found as its own namesake.
+            below={<SameNameNotice matches={leaving.current ? [] : nameMatches(bookings)} />}
           />
           {/* Only where the venue asks for the phone (bookings settings): otherwise the form neither asks nor shows it. */}
           {settings.askPhone ? (
@@ -612,9 +641,11 @@ type TextFieldProps = {
   strong?: boolean;
   // The window of common names (only the customer's name, only on an Italian venue).
   suggest?: NameSuggest | null;
+  // Drawn right under the box (the notice about the customer's name). The window of names is laid over it.
+  below?: ReactNode;
 };
 
-function TextField({ id, label, value, onChange, error, placeholder, maxLength, type = 'text', inputMode, autoComplete, min, list, hint = null, big = false, strong = false, suggest = null }: TextFieldProps) {
+function TextField({ id, label, value, onChange, error, placeholder, maxLength, type = 'text', inputMode, autoComplete, min, list, hint = null, big = false, strong = false, suggest = null, below }: TextFieldProps) {
   const described = [error !== null ? `${id}-error` : null, hint !== null ? `${id}-hint` : null].filter(Boolean).join(' ');
   const input = (
     <input
@@ -640,10 +671,11 @@ function TextField({ id, label, value, onChange, error, placeholder, maxLength, 
       })}
     />
   );
+  const box = suggest === null ? input : <div className={styles.anchor}>{input}{suggest.list}</div>;
   return (
     <div className={styles.field} ref={suggest?.fieldRef}>
       <label className={big ? `${styles.label} ${styles.bigLabel}` : styles.label} htmlFor={id}>{label}</label>
-      {suggest === null ? input : <div className={styles.anchor}>{input}{suggest.list}</div>}
+      {below === undefined ? box : <div className={styles.withBelow}>{box}{below}</div>}
       {error !== null ? <p id={`${id}-error`} className={styles.error}>{error}</p> : null}
       {hint !== null ? <p id={`${id}-hint`} className={styles.hint}>{hint}</p> : null}
     </div>
