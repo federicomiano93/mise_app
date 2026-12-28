@@ -21,7 +21,13 @@ function fakeKit() {
     arrayUnion: (...values: unknown[]) => ({ arrayUnion: values }),
     arrayRemove: (...values: unknown[]) => ({ arrayRemove: values }),
     collection:(_db: unknown, ...segments: string[]): Ref => ({ kind: 'collection', path: segments.join('/') }),
-    doc: (_db: unknown, ...segments: string[]): Ref => ({ kind: 'doc', path: segments.join('/') }),
+    // `doc(collection)` is the SDK's own way to ask for a new id.
+    doc: (from: unknown, ...segments: string[]): Ref & { id?: string } => (segments.length === 0
+      ? { kind: 'doc', path: `${(from as Ref).path}/new`, id: 'new' }
+      : { kind: 'doc', path: segments.join('/') }),
+    runTransaction: vi.fn(async (_db: unknown, update: (tx: unknown) => Promise<unknown>) => update({
+      set: (target: Ref, data: unknown) => { added.push({ target, data }); },
+    })),
     onSnapshot: vi.fn((target: Ref, ...rest: unknown[]) => {
       const options = typeof rest[0] === 'function' ? undefined : rest.shift();
       const [next, error] = rest as [(snap: unknown) => void, (err: unknown) => void];
@@ -220,14 +226,16 @@ describe('the Recipe catalogue source', () => {
     const source = createFirestoreRecipesSource(() => Promise.resolve(kit), 'panificio-miano');
     await source.queuePrintJob({ bakery: 'someone-else', status: 'queued', payload: '^XA^XZ', copies: 1, createdAt: 'x', createdBy: 'u1' });
     expect(added).toEqual([{
-      target: { kind: 'collection', path: 'locations/panificio-miano/print-jobs' },
+      target: { kind: 'doc', path: 'locations/panificio-miano/print-jobs/new', id: 'new' },
       data: { bakery: 'panificio-miano', status: 'queued', payload: '^XA^XZ', copies: 1, createdAt: 'x', createdBy: 'u1' },
     }]);
   });
 
   test('⚠️ a print job is NOT local-first: a refused write and a Firestore that cannot load both reject', async () => {
     const { kit, fs } = fakeKit();
-    fs.addDoc.mockRejectedValueOnce(new Error('permission-denied'));
+    // ⚠️ Never addDoc: offline it waits on the device and prints when the network is back.
+    expect(fs.addDoc).not.toHaveBeenCalled();
+    fs.runTransaction.mockRejectedValueOnce(new Error('permission-denied'));
     await expect(createFirestoreRecipesSource(() => Promise.resolve(kit), 'bakery').queuePrintJob({})).rejects.toThrow('permission-denied');
     await expect(createFirestoreRecipesSource(() => Promise.reject(new Error('chunk')), 'bakery').queuePrintJob({})).rejects.toThrow('chunk');
   });
@@ -641,5 +649,58 @@ describe('the record of a label printed anyway (step 1b)', () => {
     const call = fs.setDoc.mock.calls[0]!;
     expect(call[1]).toEqual({ labelIngredientsOverride: 'DELETE', labelIngredientsBasis: 'DELETE', bakery: 'bakery' });
     expect(call[2]).toEqual({ merge: true });
+  });
+});
+
+describe('following a print job, and the ready labels', () => {
+  const sourceOn = (kit: FirestoreKit) => createFirestoreRecipesSource(() => Promise.resolve(kit), 'bakery');
+
+  test('a queued job answers with its id', async () => {
+    const { kit } = fakeKit();
+    await expect(sourceOn(kit).queuePrintJob({})).resolves.toBe('new');
+  });
+
+  test('watches ONE job with metadata changes, and tells «gone» apart from «not here yet»', async () => {
+    const { kit, listeners } = fakeKit();
+    const onChange = vi.fn();
+    sourceOn(kit).watchPrintJob('j1', onChange, vi.fn());
+    await settle();
+    expect(listeners[0]!.target.path).toBe('locations/bakery/print-jobs/j1');
+    expect(listeners[0]!.options).toEqual({ includeMetadataChanges: true });
+    listeners[0]!.next({ exists: () => true, data: () => ({ status: 'done', confirmed: true }), metadata: { fromCache: false } });
+    listeners[0]!.next({ exists: () => false, data: () => undefined, metadata: { fromCache: true } });
+    expect(onChange).toHaveBeenNthCalledWith(1, { exists: true, status: 'done', error: null, confirmed: true, fromServer: true });
+    expect(onChange).toHaveBeenNthCalledWith(2, { exists: false, status: null, error: null, confirmed: false, fromServer: false });
+  });
+
+  test('⚠️ takes a job back only while it is still queued, inside one transaction', async () => {
+    const { kit, fs } = fakeKit();
+    for (const [doc, withdrawn] of [[{ status: 'queued' }, true], [{ status: 'claimed' }, false], [null, false]] as const) {
+      const deleted: string[] = [];
+      Object.assign(fs, {
+        runTransaction: async (_db: unknown, update: (tx: unknown) => Promise<unknown>) => update({
+          get: async () => ({ exists: () => doc !== null, data: () => doc }),
+          delete: (ref: Ref) => { deleted.push(ref.path); },
+        }),
+      });
+      await expect(sourceOn(kit).withdrawPrintJob('j1')).resolves.toBe(withdrawn);
+      expect(deleted).toEqual(withdrawn ? ['locations/bakery/print-jobs/j1'] : []);
+    }
+  });
+
+  test('watches the venue’s ready labels, the id winning, and fails quietly', async () => {
+    const { kit, listeners } = fakeKit();
+    const onChange = vi.fn();
+    const onError = vi.fn();
+    sourceOn(kit).watchReadyLabels(onChange, onError);
+    await settle();
+    expect(listeners[0]!.target.path).toBe('locations/bakery/ready-labels');
+    expect(listeners[0]!.options).toEqual({ includeMetadataChanges: true });
+    listeners[0]!.next(snapOf([{ id: 'x', name: 'Test' }]));
+    expect(onChange).toHaveBeenCalledWith([{ id: 'x', name: 'Test' }], { fromServer: true });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    listeners[0]!.error(new Error('permission-denied'));
+    expect(onError).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });

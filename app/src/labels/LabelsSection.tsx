@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronRight, Search, ShieldCheck, Tag } from 'lucide-react';
+import { ChevronRight, Search, ShieldCheck, Stamp, Tag } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Link, Navigate, useLocation, useNavigate, useNavigationType } from 'react-router';
 import { filterByName } from '@mise/shared/catalogue-model';
@@ -17,14 +17,18 @@ import { KEEP_FOCUS, Page } from '../shell/Page';
 import { ScrollAreaContext } from '../shell/scrollArea';
 import { FormBar } from '../ui/FormBar';
 import { StatusMessageProvider, useStatusMessage } from '../ui/StatusMessage';
-import { LABELS_PATH, LABEL_KINDS, labelListPath, parseLabelsPath } from './labelsPath';
+import { LABELS_PATH, LABEL_KINDS, labelListPath, parseLabelsPath, readyLabelPath } from './labelsPath';
 import type { LabelKind } from './labelsPath';
+import { ReadyLabelScreen } from './ReadyLabelScreen';
+import { useReadyLabels } from './useReadyLabels';
+import type { ReadyLabels } from './useReadyLabels';
 import styles from './LabelsSection.module.css';
 
 // «Labels» (the owner, 13 Nov 2026): one way in to the labels, which until now were reached only from inside the Recipe
 // catalogue. Three levels, Back one level at a time:
 //
-//   the two choices (/labels)  →  the recipes, with a search box (/labels/product, /labels/haccp)  →  that recipe's label
+//   the choices (/labels)  →  the recipes, with a search box (/labels/product, /labels/haccp)  →  that recipe's label
+//                          →  the ready labels, with a search box (/labels/ready)  →  that picture (/labels/ready/{id})
 //
 // ⚠️ THE LABEL IS THE RECIPE CATALOGUE'S OWN SCREEN, AT ITS OWN ADDRESS (`/recipes/<id>/label`, `/recipes/<id>/haccp`), never a
 // copy: the refusals (allergens not declared, no country, a label too long…), the preview, the print roads and the queue are
@@ -50,9 +54,15 @@ export default function LabelsSection() {
           <RecipesProvider>
             <StatusMessageProvider>
               <StoreMessages />
-              <PartBoundary resetKey={view.label}>
-                <RecipeList key={view.label} kind={view.label} />
-              </PartBoundary>
+              {view.kind === 'list' && view.label !== 'ready' ? (
+                <PartBoundary resetKey={view.label}>
+                  <RecipeList key={view.label} kind={view.label} />
+                </PartBoundary>
+              ) : (
+                <PartBoundary resetKey={view.kind}>
+                  <ReadyViews id={view.kind === 'ready-label' ? view.id : null} />
+                </PartBoundary>
+              )}
             </StatusMessageProvider>
           </RecipesProvider>
         )}
@@ -96,9 +106,10 @@ const backToChoices = (state: unknown): boolean => typeof state === 'object' && 
 const KIND: Readonly<Record<LabelKind, { title: MessageKey; sub: MessageKey; icon: LucideIcon }>> = {
   product: { title: 'labels.product', sub: 'labels.product.sub', icon: Tag },
   haccp: { title: 'haccp.label.title', sub: 'labels.haccp.sub', icon: ShieldCheck },
+  ready: { title: 'labels.ready', sub: 'labels.ready.sub', icon: Stamp },
 };
 
-// ── The two choices ──────────────────────────────────────────────────────────
+// ── The choices ──────────────────────────────────────────────────────────
 
 // Back goes to the Home. ⚠️ A REPLACE, not a new entry: «Labels» is reached from the rail or «More» as often as from the Home,
 // so the entry behind it is not always the Home, and a pushed Home would leave the phone's back gesture bouncing between the
@@ -173,21 +184,113 @@ function Choice({ kind, register }: { kind: LabelKind; register: (node: HTMLAnch
 // Which recipes each list offers. ⚠️ ARCHIVED RECIPES ARE LEFT OUT OF BOTH, as the Recipe catalogue's HACCP list already
 // does: an archived recipe is no longer made. The HACCP list also keeps to the one category the venue chose in the label
 // Settings (none = every recipe), exactly as the catalogue's own HACCP list, so the two lists never disagree.
-function inScopeFor(kind: LabelKind, recipes: readonly CatalogueRecipe[], categories: readonly string[], only: string | null): CatalogueRecipe[] {
+function inScopeFor(kind: RecipeKind, recipes: readonly CatalogueRecipe[], categories: readonly string[], only: string | null): CatalogueRecipe[] {
   const kept = withoutArchived(recipes);
   if (kind === 'product' || only === null) return [...kept];
   return kept.filter(recipe => categoryOf(recipe, categories) === only);
 }
 
-// The list: Back, the title, (for HACCP) which recipes are shown, the search, the rows. Alphabetical in the interface's
-// language — a list to pick ONE recipe from, so the order is the one a person scans. Nothing here decides whether a label can
-// be made: a recipe whose label is refused today opens the label screen, which says why, exactly as from inside the recipe.
-function RecipeList({ kind }: { kind: LabelKind }) {
+type RecipeKind = Exclude<LabelKind, 'ready'>;
+
+// Alphabetical in the interface's language — a list to pick ONE recipe from, so the order is the one a person scans.
+// Nothing here decides whether a label can be made: a recipe whose label is refused today opens the label screen, which
+// says why, exactly as from inside the recipe.
+function RecipeList({ kind }: { kind: RecipeKind }) {
   const { t, locale } = useT();
+  const navigate = useNavigate();
+  const { recipes, recipesLoaded, labelConfig, labelConfigKnown, categories } = useRecipes();
+
+  const only = kind === 'haccp' ? haccpListCategory(haccpSettingsOf(labelConfig), categories) : null;
+  const items = useMemo(
+    () => inScopeFor(kind, recipes, categories, only)
+      .sort((a, b) => a.name.localeCompare(b.name, locale))
+      .map(recipe => ({ id: recipe.id, name: recipe.name })),
+    [kind, recipes, categories, only, locale],
+  );
+
+  return (
+    <PickList
+      kind={kind}
+      items={items}
+      // ⚠️ THE HACCP ROWS WAIT FOR THE LABEL SETTINGS: drawn before them, the list would show every recipe and then lose the
+      // ones outside the venue's category, under the finger.
+      ready={recipesLoaded && (kind === 'product' || labelConfigKnown)}
+      scope={kind !== 'haccp' ? null : only === null ? t('haccp.list.shownAll') : t('haccp.list.shownCategory', { name: only })}
+      words={{
+        search: t('cat.searchARecipeBy'),
+        placeholder: t('cat.searchARecipe'),
+        empty: only === null ? t('cat.noRecipesYet') : t('haccp.list.emptyCategory', { name: only }),
+        noMatch: t('cat.noRecipeMatchesYour'),
+      }}
+      onOpen={(id, open) => {
+        if (kind === 'product') void navigate(labelPath(id), { state: FROM_LABELS_PRODUCT });
+        else void navigate(haccpPath(id), { state: FROM_LABELS_HACCP });
+        open();
+      }}
+    />
+  );
+}
+
+// ── The ready labels ─────────────────────────────────────────────────────────
+
+// What the list puts in the state of the label it opens: its own entry is one step behind.
+const FROM_READY_LIST = { ...KEEP_FOCUS, fromReadyList: true } as const;
+
+// The list and one label share ONE listener: it is attached while either is on screen, and not before (P14).
+function ReadyViews({ id }: { id: string | null }) {
+  const labels = useReadyLabels();
+  return id === null ? <ReadyList labels={labels} /> : <ReadyLabelScreen key={id} id={id} labels={labels} />;
+}
+
+function ReadyList({ labels }: { labels: ReadyLabels }) {
+  const { t, locale } = useT();
+  const navigate = useNavigate();
+  const items = useMemo(
+    () => labels.entries
+      .map(entry => ({ id: entry.id, name: entry.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, locale)),
+    [labels.entries, locale],
+  );
+  return (
+    <PickList
+      kind="ready"
+      items={items}
+      ready={labels.status !== 'loading'}
+      scope={labels.status === 'failed' ? t('labels.ready.loadFailed') : null}
+      words={{
+        search: t('labels.ready.search'),
+        placeholder: t('labels.ready.searchPlaceholder'),
+        empty: labels.status === 'failed' ? '' : t('labels.ready.empty'),
+        noMatch: t('labels.ready.noMatch'),
+      }}
+      onOpen={(id, open) => {
+        void navigate(readyLabelPath(id), { state: FROM_READY_LIST });
+        open();
+      }}
+    />
+  );
+}
+
+// ── A list to pick one label from ────────────────────────────────────────────
+
+type PickListProps = {
+  kind: LabelKind;
+  // Already in the order they are shown.
+  items: readonly { readonly id: string; readonly name: string }[];
+  ready: boolean;
+  // A sentence above the search, or null.
+  scope: string | null;
+  words: { search: string; placeholder: string; empty: string; noMatch: string };
+  // `open` writes down where to come back to; called with the move.
+  onOpen: (id: string, open: () => void) => void;
+};
+
+// Back, the title, the search, the rows; Back from what a row opened brings the search, the place and the focus back.
+function PickList({ kind, items, ready, scope, words, onOpen }: PickListProps) {
+  const { t } = useT();
   const navigate = useNavigate();
   const { state } = useLocation();
   const navigationType = useNavigationType();
-  const { recipes, recipesLoaded, labelConfig, labelConfigKnown, categories } = useRecipes();
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
   const rows = useRef(new Map<string, HTMLButtonElement>());
@@ -199,15 +302,7 @@ function RecipeList({ kind }: { kind: LabelKind }) {
   useEffect(() => { owedRow = null; }, []);
   const [query, setQuery] = useState(returning?.query ?? '');
 
-  const only = kind === 'haccp' ? haccpListCategory(haccpSettingsOf(labelConfig), categories) : null;
-  const inScope = useMemo(
-    () => inScopeFor(kind, recipes, categories, only).sort((a, b) => a.name.localeCompare(b.name, locale)),
-    [kind, recipes, categories, only, locale],
-  );
-  const shown = useMemo(() => filterByName(inScope, query), [inScope, query]);
-  // ⚠️ THE HACCP ROWS WAIT FOR THE LABEL SETTINGS: drawn before them, the list would show every recipe and then lose the ones
-  // outside the venue's category, under the finger.
-  const ready = recipesLoaded && (kind === 'product' || labelConfigKnown);
+  const shown = useMemo(() => filterByName(items, query), [items, query]);
 
   // Opened from the choices: the focus goes to this screen's title. Back from a label: to the row, once the rows are drawn
   // (its recipe may have gone meanwhile: then the title). Opened by its address: left to the skip link.
@@ -243,9 +338,8 @@ function RecipeList({ kind }: { kind: LabelKind }) {
   }, [navigate, fromChoices, kind]);
 
   const open = (id: string) => {
-    owedRow = { kind, id, query, top: scrollArea.element()?.scrollTop ?? 0 };
-    if (kind === 'product') void navigate(labelPath(id), { state: FROM_LABELS_PRODUCT });
-    else void navigate(haccpPath(id), { state: FROM_LABELS_HACCP });
+    const top = scrollArea.element()?.scrollTop ?? 0;
+    onOpen(id, () => { owedRow = { kind, id, query, top }; });
   };
 
   return (
@@ -256,11 +350,7 @@ function RecipeList({ kind }: { kind: LabelKind }) {
           <p className={styles.quiet} aria-busy="true">{t('session.loading')}</p>
         ) : (
           <>
-            {kind === 'haccp' ? (
-              <p className={styles.scope}>
-                {only === null ? t('haccp.list.shownAll') : t('haccp.list.shownCategory', { name: only })}
-              </p>
-            ) : null}
+            {scope === null ? null : <p className={styles.scope}>{scope}</p>}
 
             <div className={styles.search}>
               <Search aria-hidden="true" />
@@ -268,19 +358,17 @@ function RecipeList({ kind }: { kind: LabelKind }) {
                 type="search"
                 autoComplete="off"
                 className={styles.input}
-                aria-label={t('cat.searchARecipeBy')}
-                placeholder={t('cat.searchARecipe')}
+                aria-label={words.search}
+                placeholder={words.placeholder}
                 value={query}
                 onChange={event => { setQuery(event.target.value); }}
               />
             </div>
 
-            {inScope.length === 0 ? (
-              <p className={styles.quiet}>
-                {only === null ? t('cat.noRecipesYet') : t('haccp.list.emptyCategory', { name: only })}
-              </p>
+            {items.length === 0 ? (
+              <p className={styles.quiet}>{words.empty}</p>
             ) : shown.length === 0 ? (
-              <p className={styles.quiet}>{t('cat.noRecipeMatchesYour')}</p>
+              <p className={styles.quiet}>{words.noMatch}</p>
             ) : (
               <ul className={styles.rows}>
                 {shown.map(recipe => (

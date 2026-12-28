@@ -22,6 +22,9 @@ import { imageAgentState, imageLabelJob } from '@mise/shared/image-label-print';
 import { MAX_IMAGE_COPIES, MAX_JOB_CHARS, imageLabelZpl } from '@mise/shared/zpl-z64';
 import { allergensOn } from '@mise/shared/venue-features';
 import type { MessageKey } from '../i18n/en';
+import { clampCopies } from '../labels/copies';
+import { PrintOutcomeLine } from '../labels/PrintOutcomeLine';
+import { usePrintJob } from '../labels/usePrintJob';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
 import { announceAction } from '../telemetry/usage';
@@ -88,12 +91,6 @@ const ACTUAL_PX = (80 * 96) / 25.4;
 
 // A note under the buttons: the key and its words, translated while drawing so a language switch is followed.
 type Note = { readonly key: MessageKey; readonly params?: Readonly<Record<string, string | number>> } | null;
-
-// Copies, whole and from 1 to the print queue's limit. Never NaN: anything that is not a number is one copy.
-export function clampCopies(text: string): number {
-  const n = Math.floor(Number(text));
-  return Number.isFinite(n) ? Math.min(MAX_IMAGE_COPIES, Math.max(1, n)) : 1;
-}
 
 // The characters of the label's texts that its fonts cannot print, each once and in the order they first appear. The
 // size does not change WHICH characters are missing, only that the size is in the table, so each face is asked at a size
@@ -231,24 +228,20 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
   const [shownWidth, setShownWidth] = useState<number | null>(null);
   const [copiesText, setCopiesText] = useState('1');
   const [note, setNote] = useState<Note>(null);
-  // A job is on its way to the shop computer: Print is dead until it has landed or failed. The ref is the real guard (two
-  // taps in one frame both see the state as it was); the state only draws the button off.
-  const [sending, setSending] = useState(false);
-  const sendingRef = useRef(false);
+  // The job in the shop computer's queue, followed to its end: Print is dead while it is under way.
+  const job = usePrintJob(store);
 
   // The shop computer's heartbeat judged against a clock that moves while this screen is open.
   const { now, refresh: refreshClock } = usePresenceClock(printAgents.length > 0);
   const agentState = imageAgentState(printAgents, now);
   const road = agentState === 'ready' ? 'agent' : 'dialog';
-  // ⚠️ WHEN THE ROAD CHANGES, THE LAST ANSWER GOES: «Sent to the shop computer» beside «not answering» describes a road
-  // that is no longer on offer. A send that lands after the change is not shown either (see sendToShopComputer).
-  const roadRef = useRef(road);
-  roadRef.current = road;
-  const [noteRoad, setNoteRoad] = useState(road);
-  if (noteRoad !== road) {
-    setNoteRoad(road);
-    if (note !== null) setNote(null);
-  }
+  // ⚠️ WHEN THE ROAD CHANGES, THE LAST ANSWER GOES: a finished outcome beside «not answering» describes a road that is no
+  // longer on offer. A job still under way is followed to its end: its answer is the truth about that label.
+  const resetJob = job.reset;
+  useEffect(() => {
+    setNote(null);
+    resetJob();
+  }, [road, resetJob]);
 
   const lang = outputLanguage(location);
   const profile = useMemo(() => normalizeLabelProfile(labelConfig), [labelConfig]);
@@ -408,50 +401,36 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
 
   // The agent road: the label's ZPL goes into the queue the shop computer reads.
   const sendToShopComputer = async () => {
-    if (current === null || stopsPrint || sendingRef.current) return;
+    if (current === null || stopsPrint || job.busy) return;
     // ⚠️ RE-JUDGED AT TAP TIME: the 30 s clock may be behind (a phone woken from sleep). A job queued for a computer that
     // stopped answering is a tap that looks like it worked. Queue nothing; re-read the clock so the screen redraws.
     if (imageAgentState(printAgents, Date.now()) !== 'ready') {
       refreshClock();
       return;
     }
-    sendingRef.current = true;
-    setSending(true);
     setNote(null);
-    let answer: Note = null;
-    try {
+    const queued = await job.send(async () => {
       const copies = clampCopies(copiesText);
       let payload: string;
       try {
         payload = await imageLabelZpl(current.bitmap, { copies, rotate180: choice.rotate180 }, browserDeflate);
       } catch (error) {
-        answer = { key: error instanceof Error && error.message === 'no-compression' ? 'label.image.noCompression' : 'label.print.queueFailed' };
-        return;
+        setNote({ key: error instanceof Error && error.message === 'no-compression' ? 'label.image.noCompression' : 'label.print.queueFailed' });
+        return null;
       }
       // A job the queue would refuse is stopped here, in words, before anything is written.
       if (payload.length > MAX_JOB_CHARS) {
-        answer = { key: 'label.image.zplTooLong', params: { n: payload.length, max: MAX_JOB_CHARS } };
-        return;
+        setNote({ key: 'label.image.zplTooLong', params: { n: payload.length, max: MAX_JOB_CHARS } });
+        return null;
       }
-      const job = imageLabelJob({ payload, copies, createdBy: user?.uid, bakery: locationId, now: Date.now() });
-      if (job === null) {
-        answer = { key: 'label.print.queueFailed' };
-        return;
+      const made = imageLabelJob({ payload, copies, createdBy: user?.uid, bakery: locationId, now: Date.now() });
+      if (made === null) {
+        setNote({ key: 'label.print.queueFailed' });
+        return null;
       }
-      try {
-        await store.queuePrintJob(job as unknown as Record<string, unknown>);
-        announceAction('label-printed');
-        answer = { key: 'label.print.queued' };
-      } catch {
-        answer = { key: 'label.print.queueFailed' };
-      }
-    } finally {
-      sendingRef.current = false;
-      setSending(false);
-      // ⚠️ AN ANSWER FOR A ROAD THAT IS NO LONGER ON OFFER IS NOT SHOWN: a send that lands after the heartbeat went stale
-      // would put «Sent to the shop computer» back beside «not answering».
-      if (roadRef.current === 'agent') setNote(answer);
-    }
+      return made as unknown as Record<string, unknown>;
+    });
+    if (queued) announceAction('label-printed');
   };
 
   const pressPrint = () => {
@@ -577,13 +556,14 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
             // ⚠️ ONLY THE QUEUE ROAD waits for a send in flight (code review, 26 Oct 2026): an offline tablet's write
             // never lands (no timeout, by decision), and once the beat goes stale the button becomes the print dialog,
             // which must work — as on the standard label.
-            disabled={off || (sending && road === 'agent')}
+            disabled={off || (job.busy && road === 'agent')}
             aria-describedby={why}
             onClick={pressPrint}
           >
             <Printer aria-hidden="true" />
             <span>{t(printLabelKey)}</span>
           </button>
+          <PrintOutcomeLine state={job.state} />
           <div className={own.zplGroup}>
             <div className={own.copies}>
               <label htmlFor={copiesId}>{t('label.image.copies')}</label>
@@ -597,7 +577,7 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
                 inputMode="numeric"
                 className={own.copiesInput}
                 value={copiesText}
-                onChange={event => { setCopiesText(event.target.value); }}
+                onChange={event => { setCopiesText(event.target.value); job.reset(); }}
                 onBlur={() => { setCopiesText(String(clampCopies(copiesText))); }}
               />
             </div>

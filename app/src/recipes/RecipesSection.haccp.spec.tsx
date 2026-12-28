@@ -521,3 +521,68 @@ describe('the label and Print', () => {
     expect(texts).not.toContain('Prepared on:');
   });
 });
+
+describe('the HACCP label through the shop computer', () => {
+  // Made when a test starts: the clock is faked in beforeEach.
+  const agents = () => [{ id: 'pc', lastSeenAt: new Date(Date.now() - 60_000).toISOString(), version: '1.2.0' }];
+  const openReady = (labelConfig: Record<string, unknown> | null = null, lang: 'en' | 'it' = 'en') => {
+    const view = openLabel(labelConfig, CREAM, { lang });
+    act(() => { view.source.setPrintAgents(agents()); });
+    return view;
+  };
+  const windowButton = () => main().getByRole('button', { name: 'Print window' });
+
+  it('asks about the roll for a size that is not 80 × 60, queues one job, follows it, and announces it', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const actions: string[] = [];
+    const listen = (event: Event) => { actions.push(String((event as CustomEvent).detail)); };
+    window.addEventListener('mise:action', listen);
+    try {
+      const { source, user } = openReady();
+      await preview();
+      await waitFor(() => { expect(windowButton()).toBeInTheDocument(); });
+      await user.click(printButton());
+      const question = await screen.findByRole('alertdialog', { name: 'Is the 60 × 40 mm roll in the printer?' });
+      expect(source.jobs).toHaveLength(0);
+      await user.click(within(question).getByRole('button', { name: 'Print' }));
+      expect(await main().findByText('Waiting for the computer…')).toBeInTheDocument();
+      expect(source.jobs).toHaveLength(1);
+      const [job] = source.jobs as [Record<string, unknown>];
+      expect(job).toMatchObject({ status: 'queued', copies: 1, createdBy: 'u1' });
+      expect(job.payload as string).toContain('^PQ1');
+      expect(job.payload as string).toContain('^PW480');
+      expect(actions).toContain('haccp-label-printed');
+      expect(print).not.toHaveBeenCalled();
+      act(() => { source.setJob('job-1', { status: 'done', confirmed: true }); });
+      expect(main().getByText('Printed')).toBeInTheDocument();
+    } finally {
+      window.removeEventListener('mise:action', listen);
+    }
+  });
+
+  it('queues nothing when the question is answered no', async () => {
+    const { source, user } = openReady();
+    await preview();
+    await user.click(printButton());
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect(source.jobs).toHaveLength(0);
+    expect(printButton()).toBeEnabled();
+  });
+
+  it('asks nothing for 80 × 60', async () => {
+    const { source, user } = openReady({ haccpSize: '80x60' });
+    await preview('80 × 60');
+    await user.click(printButton());
+    await waitFor(() => { expect(source.jobs).toHaveLength(1); });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('keeps the print window beside it', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const { source, user } = openReady();
+    await preview();
+    await user.click(windowButton());
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(source.jobs).toHaveLength(0);
+  });
+});

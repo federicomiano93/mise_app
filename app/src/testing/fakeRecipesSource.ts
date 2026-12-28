@@ -25,6 +25,11 @@ export type FakeRecipesSource = RecipesSource & {
   setPrintAgents(list: StoredDoc[]): void;
   // Every job the screen put in the queue, in order, as it was handed over (refused ones are not here).
   jobs: Record<string, unknown>[];
+  // Changes a queued job as the shop computer would (null = deleted) and tells whoever follows it.
+  setJob(id: string, doc: { status?: string; error?: string; confirmed?: boolean } | null): void;
+  // The ready labels as stored; `refuseReadyLabels` makes the next watch fail.
+  readyLabels: StoredDoc[];
+  refuseReadyLabels: boolean;
   // Every label-overrides record the screen wrote («Stampa comunque»), in order, as it was handed over. `refuseOverrideRecords` makes
   // the next ones reject (the rules said no): nothing is recorded then.
   labelOverrides: Record<string, unknown>[];
@@ -125,6 +130,9 @@ export function fakeRecipesSource(
   const tellLogo = () => { for (const w of logoWatchers) w.onChange(fake.logo, FROM_SERVER); };
   const refuse = { recipes: false, ingredients: false, labelConfig: false, printAgents: false, queue: false, labelSave: false };
   let queueHold: Promise<void> | null = null;
+  // The queued jobs by id, as the shop computer sees them, and who follows each.
+  const jobDocs = new Map<string, { status?: string; error?: string; confirmed?: boolean }>();
+  const jobWatchers = new Map<string, Set<() => void>>();
   let labelSaveHold: Promise<void> | null = null;
   let held = false;
   let labelHeld = false;
@@ -269,6 +277,43 @@ export function fakeRecipesSource(
       if (queueHold) await queueHold;
       if (refuse.queue) throw refused();
       fake.jobs.push({ ...job });
+      const id = `job-${fake.jobs.length}`;
+      jobDocs.set(id, { status: 'queued' });
+      return id;
+    }),
+    setJob(id, doc) {
+      if (doc === null) jobDocs.delete(id);
+      else jobDocs.set(id, { ...jobDocs.get(id), ...doc });
+      for (const tell of jobWatchers.get(id) ?? []) tell();
+    },
+    watchPrintJob: vi.fn<RecipesSource['watchPrintJob']>((id, onChange) => {
+      const tell = () => {
+        const doc = jobDocs.get(id);
+        onChange({
+          exists: doc !== undefined, status: doc?.status ?? null, error: doc?.error ?? null,
+          confirmed: doc?.confirmed === true, fromServer: true,
+        });
+      };
+      const held = jobWatchers.get(id) ?? new Set<() => void>();
+      jobWatchers.set(id, held.add(tell));
+      queueMicrotask(() => { if (held.has(tell)) tell(); });
+      return () => { held.delete(tell); };
+    }),
+    withdrawPrintJob: vi.fn<RecipesSource['withdrawPrintJob']>(async id => {
+      if (jobDocs.get(id)?.status !== 'queued') return false;
+      fake.setJob(id, null);
+      return true;
+    }),
+    readyLabels: [],
+    refuseReadyLabels: false,
+    watchReadyLabels: vi.fn<RecipesSource['watchReadyLabels']>((onChange, onError) => {
+      let stopped = false;
+      queueMicrotask(() => {
+        if (stopped) return;
+        if (fake.refuseReadyLabels) onError(refused());
+        else onChange(fake.readyLabels, FROM_SERVER);
+      });
+      return () => { stopped = true; };
     }),
     recordLabelOverride: vi.fn<RecipesSource['recordLabelOverride']>(async entry => {
       if (fake.refuseOverrideRecords) throw refused();

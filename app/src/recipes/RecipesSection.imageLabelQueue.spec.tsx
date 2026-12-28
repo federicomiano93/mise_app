@@ -83,7 +83,7 @@ const printButton = (name: string | RegExp = /^(Print|Print dialog|Stampa|Finest
 const READY_SENTENCE = 'Printer ready: Print sends the label to the shop computer.';
 const OFFLINE = /^The shop computer is not answering, so labels print through this device’s print dialog/;
 const OUTDATED = /^The printing program on the shop computer is too old for this label/;
-const QUEUED = 'Sent to the shop computer — it prints it';
+const WAITING = 'Waiting for the computer…';
 const COPIES_QUEUE = 'Counts for Print and for the printer code.';
 const COPIES_DIALOG = 'For the printer code. When printing from this screen, choose the copies in the print window.';
 
@@ -99,7 +99,7 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
     expect(main().getByText(COPIES_QUEUE)).toBeInTheDocument();
 
     await user.click(printButton());
-    expect(await main().findByText(QUEUED)).toBeInTheDocument();
+    expect(await main().findByText(WAITING)).toBeInTheDocument();
     expect(source.jobs).toHaveLength(1);
     const [job] = source.jobs as [Record<string, unknown>];
     expect(job).toMatchObject({ bakery: 'bakery', status: 'queued', copies: 1, createdBy: 'u1' });
@@ -130,11 +130,12 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
       const { user } = open(READY());
       await preview();
       await user.click(printButton());
-      const note = await main().findByText(QUEUED);
+      const note = await main().findByText(WAITING);
       expect(note.closest('[role="status"]')).not.toBeNull();
       expect(main().queryByText(/printed/i)).toBeNull();
       expect(actions).toContain('label-printed');
-      expect(printButton()).toBeEnabled();
+      // Off until the computer has had its say.
+      expect(printButton()).toBeDisabled();
     } finally {
       window.removeEventListener('mise:action', listen);
     }
@@ -160,8 +161,8 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
     await act(async () => { release(); await Promise.resolve(); });
     await waitFor(() => { expect(source.jobs).toHaveLength(1); });
     expect(source.queuePrintJob).toHaveBeenCalledTimes(1);
-    expect(await main().findByText(QUEUED)).toBeInTheDocument();
-    expect(printButton()).toBeEnabled();
+    expect(await main().findByText(WAITING)).toBeInTheDocument();
+    expect(printButton()).toBeDisabled();
   });
 
   it('⚠️ a text with check errors keeps Print off and queues nothing', async () => {
@@ -194,10 +195,37 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
     const { source, user } = open(READY());
     await preview();
     await user.click(printButton());
-    expect(await main().findByText(QUEUED)).toBeInTheDocument();
+    expect(await main().findByText(WAITING)).toBeInTheDocument();
+    act(() => { source.setJob('job-1', { status: 'done' }); });
+    expect(await main().findByText('Sent to the printer')).toBeInTheDocument();
     act(() => { source.setPrintAgents([beat(STALE_AFTER_MS + MIN, '1.1.0')]); });
     expect(await main().findByText(OFFLINE)).toBeVisible();
-    expect(main().queryByText(QUEUED)).toBeNull();
+    expect(main().queryByText('Sent to the printer')).toBeNull();
+  });
+
+  it('follows the job to the end: printing, then printed, and Print comes back', async () => {
+    const { source, user } = open(READY());
+    await preview();
+    await user.click(printButton());
+    await main().findByText(WAITING);
+    act(() => { source.setJob('job-1', { status: 'claimed' }); });
+    expect(main().getByText('Printing…')).toBeInTheDocument();
+    expect(printButton()).toBeDisabled();
+    act(() => { source.setJob('job-1', { status: 'done', confirmed: true }); });
+    expect(main().getByText('Printed')).toHaveAttribute('data-tone', 'done');
+    expect(printButton()).toBeEnabled();
+  });
+
+  it('says why it did not come out, and a new number of copies clears it', async () => {
+    const { source, user } = open(READY());
+    await preview();
+    await user.click(printButton());
+    await main().findByText(WAITING);
+    act(() => { source.setJob('job-1', { status: 'failed', error: 'before:paper-out' }); });
+    expect(main().getByText('The roll has run out.')).toHaveAttribute('data-tone', 'failed');
+    expect(printButton()).toBeEnabled();
+    await user.type(main().getByRole('spinbutton', { name: 'Copies' }), '2');
+    expect(main().queryByText('The roll has run out.')).toBeNull();
   });
 
   // ⚠️ Code review, 26 Oct 2026: an offline tablet's queue write never lands; once the beat goes stale the button is the
@@ -277,7 +305,7 @@ describe('in Italian', () => {
     expect(main().getByText('Stampante pronta: Stampa manda l’etichetta al computer del negozio.')).toBeInTheDocument();
     expect(printButton()).toHaveTextContent('Stampa');
     await user.click(printButton());
-    expect(await main().findByText('Mandata al computer del negozio — la stampa lui')).toBeInTheDocument();
+    expect(await main().findByText('In attesa del PC…')).toBeInTheDocument();
     expect(source.jobs).toHaveLength(1);
   });
 });

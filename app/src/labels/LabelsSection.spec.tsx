@@ -77,7 +77,7 @@ describe('the two choices', () => {
     const choices = card('Which label?');
     expect(choices.getByRole('button', { name: 'Back' })).toBeInTheDocument();
     const links = choices.getAllByRole('link');
-    expect(links.map(link => link.getAttribute('href'))).toEqual(['/labels/product', '/labels/haccp']);
+    expect(links.map(link => link.getAttribute('href'))).toEqual(['/labels/product', '/labels/haccp', '/labels/ready']);
     expect(choices.getByRole('link', { name: 'Product label' })).toHaveAccessibleDescription('Ingredients and allergens, for what you sell.');
     expect(choices.getByRole('link', { name: 'HACCP label' })).toHaveAccessibleDescription(/^Date, use-by date and lot/);
   });

@@ -54,7 +54,10 @@ function handSource() {
     return stopAgents;
   });
   const recordLabelOverride = vi.fn<RecipesSource['recordLabelOverride']>(() => Promise.resolve());
-  const queuePrintJob = vi.fn<RecipesSource['queuePrintJob']>(() => Promise.resolve());
+  const queuePrintJob = vi.fn<RecipesSource['queuePrintJob']>(() => Promise.resolve('job-1'));
+  const watchPrintJob = vi.fn<RecipesSource['watchPrintJob']>(() => () => undefined);
+  const withdrawPrintJob = vi.fn<RecipesSource['withdrawPrintJob']>(() => Promise.resolve(true));
+  const watchReadyLabels = vi.fn<RecipesSource['watchReadyLabels']>(() => () => undefined);
   const saveLabelConfig = vi.fn<RecipesSource['saveLabelConfig']>(() => Promise.resolve());
   let onSuppliers: ((list: StoredDoc[], meta: RecipesMeta) => void) | null = null;
   let onSuppliersError: ((err: unknown) => void) | null = null;
@@ -76,7 +79,8 @@ function handSource() {
   const addRecipeCategoryWord = vi.fn<RecipesSource['addRecipeCategoryWord']>(() => Promise.resolve());
   const removeRecipeCategoryWords = vi.fn<RecipesSource['removeRecipeCategoryWords']>(() => Promise.resolve());
   const source: RecipesSource = {
-    watchRecipes, watchIngredients, watchLabelConfig, watchPrintAgents, queuePrintJob, saveLabelConfig, watchSuppliers,
+    watchRecipes, watchIngredients, watchLabelConfig, watchPrintAgents, queuePrintJob, watchPrintJob, withdrawPrintJob, watchReadyLabels,
+    saveLabelConfig, watchSuppliers,
     saveRecipeDoc, removeRecipeDoc, getCalculatorConfig, importIntoCalculator, watchLabelLogo, saveLabelLogo, removeLabelLogo,
     readMember, readIngredientPrices, addRecipeCategoryWord, removeRecipeCategoryWords, recordLabelOverride,
   };
@@ -96,6 +100,9 @@ function handSource() {
     supFail: () => onSuppliersError!(new Error('permission-denied')),
     watchPrintAgents,
     queuePrintJob,
+    watchPrintJob,
+    withdrawPrintJob,
+    watchReadyLabels,
     saveLabelConfig,
     stopAgents,
     agents: (list: StoredDoc[]) => onAgents!(list),
@@ -256,7 +263,7 @@ describe('the Recipe catalogue store', () => {
 
   test('a job goes to the source as it is, and a refusal reaches the caller (it is not local-first)', async () => {
     const { store, queuePrintJob } = makeStore();
-    await store.queuePrintJob({ payload: '^XA^XZ' });
+    expect(await store.queuePrintJob({ payload: '^XA^XZ' })).toBe('job-1');
     expect(queuePrintJob).toHaveBeenCalledWith({ payload: '^XA^XZ' });
     queuePrintJob.mockRejectedValueOnce(new Error('offline'));
     await expect(store.queuePrintJob({ payload: '^XA^XZ' })).rejects.toThrow('offline');

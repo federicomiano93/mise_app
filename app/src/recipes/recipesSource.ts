@@ -36,6 +36,16 @@ export interface RecipesMeta {
   readonly fromServer: boolean;
 }
 
+// A job in the print queue as the screen following it sees it.
+export interface PrintJobState {
+  readonly exists: boolean;
+  readonly status: string | null;
+  readonly error: string | null;
+  // The printer itself counted the label out.
+  readonly confirmed: boolean;
+  readonly fromServer: boolean;
+}
+
 // What the screen hands over for a label printed anyway; `by` is the signed-in uid (the rules check it).
 export interface LabelOverrideEntry {
   readonly recipeId: string;
@@ -70,7 +80,24 @@ export interface RecipesSource {
   ): () => void;
   // Puts a label job in the queue (print-jobs) for the shop computer to take. The job is built by
   // @mise/shared/print-queue-model; the venue stamp is applied here. REJECTS when the write cannot be made.
-  queuePrintJob(job: Readonly<Record<string, unknown>>): Promise<void>;
+  // Resolves with the new job's id, so the screen can follow it.
+  queuePrintJob(job: Readonly<Record<string, unknown>>): Promise<string>;
+  // ONE job, live, with metadata changes. «Gone» is only the server's word when `fromServer` is true. Same contract as
+  // watchRecipes.
+  watchPrintJob(
+    id: string,
+    onChange: (job: PrintJobState) => void,
+    onError: (err: unknown) => void,
+  ): () => void;
+  // Takes a job back out of the queue, ONLY while nobody has claimed it: a transaction, so it cannot be taken from under
+  // a computer that is printing it. True when it was taken back. REJECTS when the server cannot be asked (offline).
+  withdrawPrintJob(id: string): Promise<boolean>;
+  // The ready labels (ready-labels), live. ⚠️ ATTACHED ONLY BY THE READY-LABELS SCREENS: about 120 KB of pictures that
+  // nothing else needs. Same contract as watchRecipes; read-only for every client (firestore.rules).
+  watchReadyLabels(
+    onChange: (list: StoredDoc[], meta: RecipesMeta) => void,
+    onError: (err: unknown) => void,
+  ): () => void;
   // Writes ONE record into label-overrides: somebody who runs the place printed a label anyway (step 1b, 30 Nov 2026). Create
   // only: no client ever updates or deletes one. The venue stamp and the server's time are applied here. Local-first on Firestore's
   // side (the promise settles when the SERVER answers; offline it waits): a refusal or a failure never stops the print (P20).
@@ -174,6 +201,7 @@ const LOGO_DOC = 'logo';
 const PRINT_AGENTS = 'print-agents';
 const PRINT_JOBS = 'print-jobs';
 const LABEL_OVERRIDES = 'label-overrides';
+const READY_LABELS = 'ready-labels';
 const SUPPLIERS = 'suppliers';
 const MEMBERS = 'members';
 const CALCULATOR_DOC = 'calculator';
@@ -198,6 +226,7 @@ export function createFirestoreRecipesSource(
   const labelAssetsPath = buildPath(locationId, LABEL_ASSETS);
   const printJobsPath = buildPath(locationId, PRINT_JOBS);
   const labelOverridesPath = buildPath(locationId, LABEL_OVERRIDES);
+  const readyLabelsPath = buildPath(locationId, READY_LABELS);
   const suppliersPath = buildPath(locationId, SUPPLIERS);
   const membersPath = buildPath(locationId, MEMBERS);
   const pricesPath = buildPath(locationId, INGREDIENT_PRICES);
@@ -284,8 +313,56 @@ export function createFirestoreRecipesSource(
     // caller: the rules check `bakery` against the folder the document lands in.
     queuePrintJob: async job => {
       const kit = await firestore();
-      await kit.fs.addDoc(kit.fs.collection(kit.db, printJobsPath), { ...job, bakery: locationId });
+      // ⚠️ A TRANSACTION, NOT addDoc (28 Dec 2026): offline, addDoc neither lands nor fails — it waits on the device and the
+      // label comes out by itself when the network returns, long after the person gave up. A transaction needs the
+      // server, so offline it REJECTS and nothing is left behind.
+      const ref = kit.fs.doc(kit.fs.collection(kit.db, printJobsPath));
+      await kit.fs.runTransaction(kit.db, async tx => { tx.set(ref, { ...job, bakery: locationId }); });
+      return ref.id;
     },
+
+    watchPrintJob: (id, onChange, onError) => listen(kit => kit.fs.onSnapshot(
+      kit.fs.doc(kit.db, printJobsPath, id),
+      { includeMetadataChanges: true },
+      snap => {
+        const data = snap.exists() ? (snap.data() as Record<string, unknown>) : null;
+        onChange({
+          exists: data !== null,
+          status: typeof data?.status === 'string' ? data.status : null,
+          error: typeof data?.error === 'string' ? data.error : null,
+          confirmed: data?.confirmed === true,
+          fromServer: !snap.metadata.fromCache,
+        });
+      },
+      err => {
+        console.warn('watchPrintJob failed:', err);
+        onError(err);
+      },
+    ), onError),
+
+    withdrawPrintJob: async id => {
+      const kit = await firestore();
+      const ref = kit.fs.doc(kit.db, printJobsPath, id);
+      return kit.fs.runTransaction(kit.db, async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists() || (snap.data() as Record<string, unknown>).status !== 'queued') return false;
+        tx.delete(ref);
+        return true;
+      });
+    },
+
+    watchReadyLabels: (onChange, onError) => listen(kit => kit.fs.onSnapshot(
+      kit.fs.collection(kit.db, readyLabelsPath) as Query,
+      { includeMetadataChanges: true },
+      snap => onChange(
+        snap.docs.map(d => ({ ...d.data(), id: d.id })),
+        { fromServer: !snap.metadata.fromCache },
+      ),
+      err => {
+        console.warn('watchReadyLabels failed:', err);
+        onError(err);
+      },
+    ), onError),
 
     // The rules take exactly seven keys and check `by` against the account and `at` against the server's clock: the stamp and the
     // time go on here, after what the caller handed over (a caller cannot name another venue or another time).

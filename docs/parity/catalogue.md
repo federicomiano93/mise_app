@@ -2508,3 +2508,13 @@ The owner's words (30 Nov 2026): «si apra una finestra dove ogni ingrediente è
 - **Focus**: after × to the × of the row that took its place (never a box: the phone's keyboard would cover the undo line), after Undo to the dots of the returned row; a focus asked for from script on a box is kept (the list used to hand it to the first row's dots). `scroll-margin-block` keeps a focused dot, box or × clear of the sticky bars.
 - **Layout**: the undo line cuts the name to one line with an ellipsis, the button on the same row, accessible name «Rimetti «…»»; from 700px the sticky bar and footer sit on the very edges of the overlay (negative offsets of its 16px padding); empty live regions are clipped, never `display: none`; `RowBox.fit` puts the sheet's scroll position back after `height: auto`.
 - **Not driven**: items 11–14 are written from the real-browser findings of the review; the real-browser re-check of them (and of focus from script) is owed.
+
+## Ready labels and the print outcome — as built (28 Dec 2026) — NEW IN MISE 2
+
+No original in the current app.
+
+- **Third choice of «Labels»**, «Ready labels» («Etichette pronte»): `/labels/ready` lists the venue's `ready-labels` by name, with the search box, back, focus and scroll memory of the other two lists; `/labels/ready/<id>` shows the very dots, the copies (1–99) and Print. A document that cannot be read is listed by its name and says «This label can't be read»; it is never printed.
+- **Roads**: the shop computer's queue when an agent that knows picture labels is answering (`rotate180` is the label's own); otherwise the print window, only for 640 × 480 dots (its page is 80 × 60 mm), and a line says why. The copies box is shown only for the queue: in the print window they are chosen there.
+- **The HACCP label** now goes through the queue too when the computer is ready (one copy, turned as the venue's picture labels are), with «Print window» beside it. A size other than 80 × 60 asks first whether that roll is in the printer.
+- **The outcome**, one line under Print on every picture label: Sending…, Waiting for the computer…, Printing…, then Printed (the printer counted it) or Sent to the printer; or the agent's reason. A job nobody takes in a minute is withdrawn («Nothing will be printed»); five silent minutes after it was taken, or a job that vanished without a word, say «Not confirmed». Print is off while one is under way. Leaving the screen stops following: the agent drops an untaken job after ten minutes.
+- The standard (text) label keeps its own «Sent to the shop computer» and is not followed.
