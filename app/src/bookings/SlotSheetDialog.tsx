@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { Radio, RadioGroup } from 'react-aria-components';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
 import { Button } from '../ui/Button';
@@ -10,12 +11,13 @@ import type { Booking } from './bookingModel';
 import { slotsOf } from './bookingSettings';
 import { useBookingSettings, useBookings } from './BookingsContext';
 import { READ_LIMIT } from './bookingsSource';
+import { OrderListSheet } from './OrderListSheet';
 import { slipLocale, slipUnitWords, spellDate } from './bookingWords';
 import { perPieceProducts } from './labSlips';
 import { printSlip } from './slipHost';
 import { SlotSheetPages } from './SlotSheetPages';
 import {
-  chosenGroups, defaultGroup, groupPieces, sameProductTwoWeights, sheetPages, sheetRefused, sheetSlips, slotGroups, toggleSlot, tooManyTogether,
+  chosenGroups, defaultGroup, groupPieces, listBookings, sameProductTwoWeights, sheetPages, sheetRefused, sheetSlips, slotGroups, toggleSlot, tooManyTogether,
 } from './slotSheet';
 import type { SlotChoice, SlotGroup } from './slotSheet';
 import { usePriceList } from './usePriceList';
@@ -23,6 +25,8 @@ import styles from './SlotSheetDialog.module.css';
 
 // «Stampa fascia» (28 Dec 2026): which time slots of the day — one, several or the whole day, each on sheets of its own — with or without the weight, then Print — every slip of the slot on A4
 // (slotSheet.ts). Paper, 21 slips a sheet: nothing is asked for a large print, only the refusal above the limit stands.
+// «Elenco» instead of «Bigliettini» prints the same slots' orders one under the other on A4 (OrderListSheet.tsx): no slip limit
+// and nothing about the slips applies to it. Not remembered: every opening starts on the slips.
 
 // The switch as this device left it; on the first time. Under a kept prefix (KEEP_PREFIXES, both local-data files): a
 // sign-out leaves it as it was, it is about the device and holds nothing of anybody.
@@ -60,6 +64,8 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
   // As the booking page's «Lab»: before the list and the settings have answered, the pieces cannot be counted.
   const ready = loaded && status === 'ready';
   const ids = useId();
+  const [kind, setKind] = useState<'slips' | 'list'>('slips');
+  const asList = kind === 'list';
   const [showWeight, setShowWeight] = useState(readShowWeight);
   const [now] = useState(nowTime);
   const [picked, setPicked] = useState<SlotChoice | null>(null);
@@ -86,8 +92,30 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
   });
 
   function print() {
-    if (chosen.length === 0 || tooMany || together) return;
+    if (chosen.length === 0 || (!asList && (tooMany || together))) return;
     const paperLocale = slipLocale(location, locale);
+    if (asList) {
+      const orders = listBookings(chosen);
+      const only = chosen.length === 1 ? chosen[0] : undefined;
+      const title = t('bookings.sheet.listTitle', { day: spellDate(day, paperLocale) });
+      const content = (
+        <OrderListSheet
+          bookings={orders}
+          locale={paperLocale}
+          unitWord={slipUnitWords(location)}
+          words={{
+            title: only ? `${title} · ${only.start}–${only.end}` : title,
+            count: t('bookings.sheet.listCount', { n: orders.length }),
+            tel: t('bookings.sheet.tel'),
+            number: n => t('bookings.number', { n }),
+          }}
+        />
+      );
+      // ⚠️ The dialog goes first here too (below).
+      flushSync(onClose);
+      printSlip(content, undefined, 'summary');
+      return;
+    }
     const paper = { locale: paperLocale, unitWord: slipUnitWords(location), showWeight };
     // ⚠️ EVERY SLOT STARTS ON A SHEET OF ITS OWN: a slip does not say its time, so slots cut from one sheet could not be told apart.
     const sheet = chosen.map(g => (
@@ -111,7 +139,7 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
       actions={
         <>
           <Button key="cancel" autoFocus onPress={onClose}>{t('common.cancel')}</Button>
-          <Button key="print" variant="primary" isPending={!ready} isDisabled={ready && (chosen.length === 0 || tooMany || together)} onPress={print}>
+          <Button key="print" variant="primary" isPending={!ready} isDisabled={ready && (chosen.length === 0 || (!asList && (tooMany || together)))} onPress={print}>
             {t('bookings.slipChoice.print')}
           </Button>
         </>
@@ -119,6 +147,10 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
     >
       {/* The door is in the title bar, away from the day's own heading: the dialog says which day it prints. */}
       <p className={styles.day}>{spellDate(day, locale)}</p>
+      <RadioGroup className={styles.kind} aria-label={t('bookings.sheet.what')} orientation="horizontal" value={kind} onChange={value => { setKind(value === 'list' ? 'list' : 'slips'); }}>
+        <Radio value="slips" className={styles.segment}>{t('bookings.sheet.slips')}</Radio>
+        <Radio value="list" className={styles.segment}>{t('bookings.sheet.list')}</Radio>
+      </RadioGroup>
       {!ready ? <p role="status">{t('bookings.loading')}</p> : (
         <div role="group" aria-label={t('bookings.sheet.slots')} className={styles.choices}>
           {groups.length > 1 ? (
@@ -146,25 +178,27 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
           ))}
         </div>
       )}
-      <SettingSwitch
-        selected={showWeight}
-        onChange={show => {
-          setShowWeight(show);
-          writeShowWeight(show);
-        }}
-        labelledBy={`${ids}-weight`}
-        className={styles.weight}
-      >
-        <span id={`${ids}-weight`}>{t('bookings.sheet.weight')}</span>
-      </SettingSwitch>
+      {asList ? null : (
+        <SettingSwitch
+          selected={showWeight}
+          onChange={show => {
+            setShowWeight(show);
+            writeShowWeight(show);
+          }}
+          labelledBy={`${ids}-weight`}
+          className={styles.weight}
+        >
+          <span id={`${ids}-weight`}>{t('bookings.sheet.weight')}</span>
+        </SettingSwitch>
+      )}
       <div role="alert">
-        {alike.map(name => <p key={name} className={styles.warn}>{t('bookings.sheet.sameWeight', { name })}</p>)}
+        {asList ? null : alike.map(name => <p key={name} className={styles.warn}>{t('bookings.sheet.sameWeight', { name })}</p>)}
         {ready && incomplete ? <p className={styles.warn}>{t('bookings.sheet.incomplete')}</p> : null}
-        {uncounted ? <p className={styles.warn}>{t('bookings.sheet.noList')}</p> : null}
-        {tooMany ? <p className={styles.warn}>{t('bookings.sheet.refused', { n: piecesOf(wrong) })}</p> : null}
-        {together ? <p className={styles.warn}>{t('bookings.sheet.together', { n: piecesOf(chosen) })}</p> : null}
+        {!asList && uncounted ? <p className={styles.warn}>{t('bookings.sheet.noList')}</p> : null}
+        {!asList && tooMany ? <p className={styles.warn}>{t('bookings.sheet.refused', { n: piecesOf(wrong) })}</p> : null}
+        {!asList && together ? <p className={styles.warn}>{t('bookings.sheet.together', { n: piecesOf(chosen) })}</p> : null}
       </div>
-      <p className={styles.tip}>{t('bookings.sheet.tip')}</p>
+      {asList ? null : <p className={styles.tip}>{t('bookings.sheet.tip')}</p>}
     </Dialog>
   );
 }

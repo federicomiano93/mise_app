@@ -1,0 +1,103 @@
+/*
+  order-list.css — «Elenco» of «Stampa fascia»: the orders one under the other on A4 (28 Dec 2026). A plain global stylesheet,
+  black on white and no token, like booking-slip.css (which hides the app while the host prints). The page itself is
+  booking-summary-page.css.
+
+  ⚠️ CHROME 101 (the shop tablet) may cut a flex box in two when printing: each order is a plain block that refuses the page
+  break, and the two columns are a flex row inside it. An order taller than a page still breaks.
+*/
+
+.bk-list {
+  background: #fff;
+  color: #000;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 12pt;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.bk-list h1,
+.bk-list p {
+  margin: 0;
+}
+
+.bk-list h1 {
+  font-size: 16pt;
+}
+
+.bk-list-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4mm;
+  padding-bottom: 2mm;
+  border-bottom: 0.6mm solid #000;
+}
+
+.bk-list-head p {
+  flex: none;
+  font-weight: 700;
+}
+
+.bk-list-order {
+  padding: 3mm 0;
+  border-bottom: 0.3mm solid #000;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.bk-list-row {
+  display: flex;
+}
+
+.bk-list-who {
+  flex: 0 0 62mm;
+  min-width: 0;
+  padding-right: 3mm;
+}
+
+.bk-list .bk-list-name {
+  font-size: 14pt;
+  font-weight: 700;
+}
+
+.bk-list-blank {
+  display: inline-block;
+  width: 46mm;
+  height: 6mm;
+  border-bottom: 0.3mm solid #000;
+}
+
+.bk-list-what {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 4mm;
+  border-left: 0.3mm solid #000;
+}
+
+.bk-list-line {
+  display: flex;
+  gap: 3mm;
+}
+
+.bk-list-qty {
+  flex: 0 0 22mm;
+  min-width: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.bk-list-product {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.bk-list-note,
+.bk-list-general {
+  font-weight: 700;
+}
+
+.bk-list .bk-list-general {
+  margin-top: 1mm;
+}
