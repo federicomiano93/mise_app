@@ -18,7 +18,7 @@ import { printSlip } from './slipHost';
 import { SummaryDates } from './SummaryDates';
 import { SummarySections } from './SummarySections';
 import { SummarySheet } from './SummarySheet';
-import { summaryContent } from './summaryWords';
+import { summaryContent, summaryOrders } from './summaryWords';
 import type { SummaryRange } from './summaryWords';
 import { usePriceList } from './usePriceList';
 import { useSummaryRecipes } from './useSummaryRecipes';
@@ -62,7 +62,8 @@ export function BookingsSummary() {
   if (ready && unavailable) notices.push(t('bookings.summary.noList'));
   if (ready && (recipes.failed || !recipes.confirmed)) notices.push(t('bookings.summary.noRecipes'));
 
-  const worked = ready ? bookingNeeds(items.filter(b => b.date >= range.from && b.date <= range.to), list.items, recipes.byId) : null;
+  const inRange = items.filter(b => b.date >= range.from && b.date <= range.to);
+  const worked = ready ? bookingNeeds(inRange, list.items, recipes.byId) : null;
   // With the list not read, «no longer among the products» would be false of every one of them: the notice says it once.
   const needs = worked !== null && unavailable ? { ...worked, uncounted: worked.uncounted.filter(one => one.reason !== 'not-listed') } : worked;
   const some = needs !== null && needs.bookings > 0;
@@ -72,7 +73,8 @@ export function BookingsSummary() {
   };
 
   // On paper as on screen: it stays in the kitchen, read by the people who read the screen (a slip goes to the customer).
-  const content = needs === null ? null : summaryContent(needs, { t, locale, units, money, show: settings });
+  const options = { t, locale, units, money, show: settings };
+  const content = needs === null ? null : summaryContent(needs, options);
   function print() {
     if (content === null) return;
     const spell = (day: string) => spellDate(day, locale);
@@ -119,7 +121,7 @@ export function BookingsSummary() {
         <SummaryDates range={range} onRange={setRange} />
         {content === null ? <p className={styles.line}>{t('bookings.loading')}</p>
           : !some ? <p className={styles.line}>{t('bookings.summary.empty')}</p>
-            : <SummarySections content={content} />}
+            : <SummarySections content={content} orders={summaryOrders(inRange, list.items, options, range.from !== range.to)} />}
       </div>
     </section>
   );

@@ -86,7 +86,7 @@ function unitsOf(line: NeedLine, item: PriceItem): number | null {
   return line.packSize === null ? qty : null;
 }
 
-function variantOf(line: NeedLine): NeedVariant {
+export function variantOf(line: NeedLine): NeedVariant {
   const qty = amount(line.qty);
   if (line.unit === 'kg') return { qty, unit: 'kg', weightKg: null, packSize: null, packUnit: null };
   if (line.packSize !== null) return { qty, unit: 'pack', weightKg: null, packSize: line.packSize, packUnit: line.packUnit };
@@ -109,8 +109,17 @@ const quantitiesOf = (variants: Iterable<NeedVariant>): Quantities => {
 };
 
 // The bookings that count: every one that was not cancelled, collected ones included (they were made too).
+export const countedBookings = <T extends { readonly status: string }>(bookings: readonly T[]): T[] =>
+  bookings.filter(booking => booking.status !== 'cancelled');
+
+// Which product a line is of. A line typed by hand whose name is exactly a product's is that product, as the form itself takes it.
+export function productOfLine(line: NeedLine, items: readonly PriceItem[]): { readonly key: string; readonly item: PriceItem | null } {
+  const item = line.productId === null ? itemNamed(line.name, items) : items.find(one => one.productId === line.productId) ?? null;
+  return { key: item?.productId ?? line.productId ?? `name:${foldName(line.name)}`, item };
+}
+
 export function bookingNeeds(bookings: readonly NeedBooking[], items: readonly PriceItem[], recipes: RecipeTable): BookingNeeds {
-  const counted = bookings.filter(booking => booking.status !== 'cancelled');
+  const counted = countedBookings(bookings);
   const products = new Map<string, { name: string; category: string | null; variants: Map<string, NeedVariant> }>();
   const uncounted = new Map<string, Uncounted>();
   const miss = (reason: UncountedReason, name: string, within: string | null = null): void => {
@@ -127,10 +136,8 @@ export function bookingNeeds(bookings: readonly NeedBooking[], items: readonly P
   };
 
   for (const line of counted.flatMap(booking => booking.lines)) {
-    // A line typed by hand whose name is exactly a product's is that product, as the form itself takes it.
-    const item = line.productId === null ? itemNamed(line.name, items) : items.find(one => one.productId === line.productId) ?? null;
+    const { key, item } = productOfLine(line, items);
     const name = item?.name ?? line.name;
-    const key = item?.productId ?? line.productId ?? `name:${foldName(line.name)}`;
     const product = products.get(key) ?? { name, category: item?.category ?? null, variants: new Map<string, NeedVariant>() };
     products.set(key, product);
     const variant = variantOf(line);

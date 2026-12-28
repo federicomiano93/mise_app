@@ -46,7 +46,7 @@ export function SummarySheet({ content, words }: { content: SummaryContent; word
       <h2>{words.bookings}</h2>
       {content.orders.map(line => <p key={line}>{line}</p>)}
       <h2>{words.products}</h2>
-      <table>
+      <table className="bk-sum-products">
         <tbody>
           {content.products.map(product => (
             <tr key={product.key}>

@@ -75,6 +75,7 @@ const from = () => screen.getByLabelText('Dal') as HTMLInputElement;
 const to = () => screen.getByLabelText('Al') as HTMLInputElement;
 const part = (name: string) => screen.getByRole('region', { name });
 const rows = (table: HTMLElement) => within(table).getAllByRole('row').map(r => [...r.children].map(cell => cell.textContent));
+const products = () => [...(within(part('Prodotti ordinati')).getAllByRole('list')[0]?.children ?? [])].map(li => li.textContent);
 const host = () => document.getElementById(SLIP_HOST_ID) as HTMLElement;
 const notices = () => document.body.textContent ?? '';
 const INCOMPLETE = 'Le ordinazioni potrebbero non essere tutte: controlla la connessione.';
@@ -171,7 +172,7 @@ describe('the five parts', () => {
   it('⚠️ cancelled out, collected in: 10 pieces of 1.5 kg are 10 recipes', async () => {
     await open();
     await screen.findByText('3 ordinazioni · 22 pezzi');
-    expect(rows(within(part('Prodotti ordinati')).getByRole('table'))).toEqual([['Cannolo', '12 pezzi'], ['Scacciata tuma', '10 da 1,5 kg']]);
+    expect(products()).toEqual(['Cannolo12', 'Scacciata tuma10']);
     expect(within(part('Prodotti ordinati')).queryByRole('heading', { level: 4 })).toBeNull();
     expect(rows(within(part('Preparazioni da fare')).getByRole('table'))).toEqual([
       ['Impasto scacciata', '19,20 kg'], ['Ripieno', '720 g'], ['Crema', '200 g'],
@@ -182,6 +183,27 @@ describe('the five parts', () => {
     expect(screen.queryByRole('region', { name: 'Non calcolati' })).toBeNull();
     expect(notices()).not.toContain(INCOMPLETE);
     expect(notices()).not.toContain(NO_RECIPES);
+  });
+
+  it('⚠️ the button opens who ordered the product, cancelled bookings out, and closes it; the paper has the weights and no name', async () => {
+    vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const { user } = await open({ seed: [...SEED(), booking('E', '2027-03-21', { customerName: 'Elena Finta', lines: [line({ name: 'scacciata tuma', qty: 2, weightKg: 3, note: 'senza Tuma' })] })] });
+    const button = await screen.findByRole('button', { name: 'Chi ha ordinato: Scacciata tuma' });
+    const orders = () => within(part('Prodotti ordinati')).getAllByRole('list')[1];
+    const said = () => within(orders() as HTMLElement).getAllByRole('listitem').map(li => [...li.children].map(c => c.textContent));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    expect(said().map(row => row.slice(1))).toEqual([['Anna Finta', '6 da 1,5 kg'], ['Cliente B', '4 da 1,5 kg']]);
+    fireEvent.change(to(), { target: { value: '2027-03-21' } });
+    // Typed by hand with the product's own name: it is that product. Over two days each order says its day.
+    await waitFor(() => { expect(said()).toHaveLength(3); });
+    expect(said()[2]).toEqual([expect.stringMatching(/^21\/03\/2027 /), 'Elena Finta', '2 da 3 kg', 'senza Tuma']);
+    await user.click(screen.getByRole('button', { name: 'Stampa' }));
+    expect(host()).toHaveTextContent('10 da 1,5 kg · 2 da 3 kg');
+    for (const secret of ['Anna', 'Elena', 'senza Tuma']) expect(host()).not.toHaveTextContent(secret);
+    await user.click(button);
+    expect(orders()).toBeUndefined();
   });
 
   it('says why something is not worked out', async () => {

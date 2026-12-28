@@ -737,7 +737,9 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
 - **Parts** (shortened at the owner's ask, 28 Dec 2026): «Ordinazioni» says only bookings and pieces; the kilos, the takings (with the
   bookings without a price) and the bookings with changes each have a switch in the settings, group «Riepilogo» (`summaryKg`,
   `summaryTakings`, `summaryChanges` in `config/bookings`, missing = off, ⚠️ **rules first** at the release). «Prodotti ordinati» is one flat
-  list, a category's products side by side with no heading or sum. Screen and paper alike.
+  list, a category's products side by side with no heading or sum, the quantity right after the name. On screen it is the number alone and a
+  button opening who ordered it (time, customer, how many of which weight, the changes; the day too over several days). ⚠️ The paper cannot
+  be tapped: it says the weights («3 da 1,5 kg») and never a customer's name.
 - **Notices, never a block:** no signal, bookings not confirmed or a broken stream; a cut month; the products refused; recipes refused or not
   from the server. ⚠️ A Wi-Fi with no internet behind it reads as online: the browser cannot tell.
 - **Paper** (`SummarySheet.tsx`, page kind `summary`, A4): the same parts with a tick box before each preparation and ingredient, no

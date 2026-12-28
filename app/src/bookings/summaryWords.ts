@@ -1,14 +1,17 @@
 // summaryWords.ts — the text of the bookings summary (28 Dec 2026): the screen and the paper draw the same pieces, each in its own
 // language rules, so the words are handed in. Pure: no React, no dictionary of its own.
 
+import { countedBookings, productOfLine, variantOf } from '@mise/shared/booking-needs';
 import type { BookingNeeds, NeedProduct, NeedVariant, NeedWeight, Quantities, Uncounted, UncountedReason } from '@mise/shared/booking-needs';
 import type { Money } from '@mise/shared/currency';
 import { addDays, parseISODate, toISODate } from '@mise/shared/day';
 import { formatMoney } from '@mise/shared/price-model';
 import { formatWeight } from '@mise/shared/price-list';
+import type { PriceItem } from '@mise/shared/price-list';
 import type { MessageKey } from '../i18n/en';
 import type { MessageParams } from '../i18n/i18n';
-import { lineQtyText } from './bookingWords';
+import type { Booking } from './bookingModel';
+import { lineQtyText, shortDate } from './bookingWords';
 import type { UnitWords } from './bookingWords';
 import type { BookingSettings } from './bookingSettings';
 import { categoryGroups } from './productCategories';
@@ -59,7 +62,17 @@ export type SummaryOptions = {
   readonly show: Pick<BookingSettings, 'summaryKg' | 'summaryTakings' | 'summaryChanges'>;
 };
 
-export type SummaryProduct = { readonly key: string; readonly name: string; readonly variants: string };
+export type SummaryProduct = {
+  readonly key: string;
+  readonly name: string;
+  // How many, alone (screen): «3»; what is sold by the kilo or the pack keeps its unit.
+  readonly count: string;
+  // How many of each weight (paper, where nothing can be tapped): «3 da 1,5 kg».
+  readonly variants: string;
+};
+
+// One line of a booking, under its product: who ordered it, for when, how much and the changes asked for.
+export type SummaryOrder = { readonly key: string; readonly when: string; readonly customer: string; readonly figure: string; readonly note: string };
 export type SummaryRow = { readonly key: string; readonly name: string; readonly weight: string };
 
 export type SummaryContent = {
@@ -77,6 +90,34 @@ function quantityTexts({ pieces, packs, kg }: Quantities, { t, locale, units, sh
   if (packs > 0) out.push(`${numberIn(locale, packs)} ${units.packs(packs)}`);
   if (show.summaryKg && kg > 0) out.push(`${numberIn(locale, kg)} ${units.unit('kg')}`);
   return out;
+}
+
+// Who ordered each product, by the product's key, in the order they are due. ⚠️ SCREEN ONLY: the paper never carries a customer's name.
+export function summaryOrders(
+  bookings: readonly Booking[], items: readonly PriceItem[], options: SummaryOptions, withDay: boolean,
+): ReadonlyMap<string, readonly SummaryOrder[]> {
+  const out = new Map<string, SummaryOrder[]>();
+  const due = countedBookings(bookings).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || a.number - b.number);
+  for (const booking of due) {
+    booking.lines.forEach((line, n) => {
+      const { key } = productOfLine(line, items);
+      const held = out.get(key) ?? [];
+      held.push({
+        key: `${booking.id}-${n}`,
+        when: withDay ? `${shortDate(booking.date, options.locale)} ${booking.time}` : booking.time,
+        customer: booking.customerName,
+        figure: variantText(variantOf(line), options),
+        note: line.note,
+      });
+      out.set(key, held);
+    });
+  }
+  return out;
+}
+
+function countText(product: NeedProduct, options: SummaryOptions): string {
+  const pieces = product.pieces > 0 ? [numberIn(options.locale, product.pieces)] : [];
+  return [...pieces, ...product.variants.filter(v => v.unit !== 'pcs').sort(byVariant).map(v => variantText(v, options))].join(' + ');
 }
 
 function variantText(variant: NeedVariant, { t, locale, units }: SummaryOptions): string {
@@ -103,6 +144,7 @@ const productsOf = (products: readonly NeedProduct[], options: SummaryOptions): 
     [...items].sort((x, y) => x.name.localeCompare(y.name, options.locale)).map(p => ({
       key: p.key,
       name: p.name,
+      count: countText(p, options),
       variants: [...p.variants].sort(byVariant).map(v => variantText(v, options)).join(' · '),
     })));
 

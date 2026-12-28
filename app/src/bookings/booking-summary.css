@@ -65,7 +65,15 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The products ordered: the quantity right after the name, as on screen. */
+.bk-sum .bk-sum-products {
+  width: auto;
+  max-width: 100%;
+}
+
 .bk-sum .bk-sum-variants {
+  padding-left: 4mm;
+  text-align: left;
   white-space: normal;
 }
 
