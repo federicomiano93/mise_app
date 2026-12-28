@@ -739,6 +739,9 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   `summaryTakings`, `summaryChanges` in `config/bookings`, missing = off, ⚠️ **rules first** at the release). «Prodotti ordinati» is one flat
   list, a category's products side by side with no heading or sum, the quantity right after the name. On screen it is the number alone and a
   button opening how many of each weight («2 da 750 g»), only where a piece has a weight. The paper, which cannot be tapped, says the weights.
+- **«Ingredienti da preparare»** (the owner's ask, 28 Dec 2026; it replaced «Preparazioni da fare» and «Ingredienti di base»): the dough balls
+  counted, their kilos in brackets, a button for how many of each size; then every ingredient of the products' recipes summed. ⚠️ One level:
+  «Broccoli saltati» as the scacciata asks for them, never opened into raw broccoli and oil. A ball is a recipe row named «Panetto…».
 - **Notices, never a block:** no signal, bookings not confirmed or a broken stream; a cut month; the products refused; recipes refused or not
   from the server. ⚠️ A Wi-Fi with no internet behind it reads as online: the browser cannot tell.
 - **Paper** (`SummarySheet.tsx`, page kind `summary`, A4): the same parts with a tick box before each preparation and ingredient, no

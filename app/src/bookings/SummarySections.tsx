@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useT } from '../i18n/useT';
-import type { SummaryContent, SummaryProduct, SummaryRow } from './summaryWords';
+import type { SummaryContent } from './summaryWords';
 import styles from './BookingsSummary.module.css';
 
 // The parts of the summary on screen (the paper is SummarySheet.tsx).
@@ -17,34 +17,9 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Table({ rows, label }: { rows: readonly { key: string; name: string; figure: string }[]; label: string }) {
-  return (
-    <table className={styles.table} aria-label={label}>
-      <tbody>
-        {rows.map(row => (
-          <tr key={row.key}>
-            <th scope="row">{row.name}</th>
-            <td>{row.figure}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-function Weights({ title, rows }: { title: string; rows: readonly SummaryRow[] }) {
-  const { t } = useT();
-  return (
-    <Section title={title}>
-      {rows.length === 0
-        ? <p className={styles.line}>{t('bookings.summary.none')}</p>
-        : <Table label={title} rows={rows.map(row => ({ key: row.key, name: row.name, figure: row.weight }))} />}
-    </Section>
-  );
-}
-
-// Name, how many, and a button that opens how many of each weight.
-function Products({ products }: { products: readonly SummaryProduct[] }) {
+// Name, figure, and a button that opens how many of each weight.
+type Row = { readonly key: string; readonly name: string; readonly figure: string; readonly weights: readonly string[] };
+function Rows({ rows }: { rows: readonly Row[] }) {
   const { t } = useT();
   const ids = useId();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -57,21 +32,21 @@ function Products({ products }: { products: readonly SummaryProduct[] }) {
   };
   return (
     <ul className={styles.products}>
-      {products.map((product, n) => {
-        const shown = open.has(product.key) && product.weights.length > 0;
+      {rows.map((row, n) => {
+        const shown = open.has(row.key) && row.weights.length > 0;
         return (
-          <li key={product.key}>
-            <span className={styles.name}>{product.name}</span>
-            <span className={styles.count}>{product.count}</span>
+          <li key={row.key}>
+            <span className={styles.name}>{row.name}</span>
+            <span className={styles.count}>{row.figure}</span>
             <span className={styles.more}>
-              {product.weights.length > 0 ? (
+              {row.weights.length > 0 ? (
                 <button
                   type="button"
                   className={styles.toggle}
-                  aria-label={t('bookings.summary.detail', { name: product.name })}
+                  aria-label={t('bookings.summary.detail', { name: row.name })}
                   aria-expanded={shown}
                   aria-controls={shown ? `${ids}-${n}` : undefined}
-                  onClick={() => { toggle(product.key); }}
+                  onClick={() => { toggle(row.key); }}
                 >
                   <ChevronDown aria-hidden="true" className={styles.chevron} />
                 </button>
@@ -79,7 +54,7 @@ function Products({ products }: { products: readonly SummaryProduct[] }) {
             </span>
             {shown ? (
               <ul id={`${ids}-${n}`} className={styles.weightLines}>
-                {product.weights.map(weight => <li key={weight}>{weight}</li>)}
+                {row.weights.map(weight => <li key={weight}>{weight}</li>)}
               </ul>
             ) : null}
           </li>
@@ -97,12 +72,11 @@ export function SummarySections({ content }: { content: SummaryContent }) {
         {content.orders.map(line => <p key={line} className={styles.line}>{line}</p>)}
       </Section>
       <Section title={t('bookings.summary.products')}>
-        <Products products={content.products} />
+        <Rows rows={content.products.map(p => ({ key: p.key, name: p.name, figure: p.count, weights: p.weights }))} />
       </Section>
-      <div className={styles.weights}>
-        <Weights title={t('bookings.summary.preparations')} rows={content.preparations} />
-        <Weights title={t('bookings.summary.ingredients')} rows={content.ingredients} />
-      </div>
+      <Section title={t('bookings.summary.toPrepare')}>
+        {content.toPrepare.length === 0 ? <p className={styles.line}>{t('bookings.summary.none')}</p> : <Rows rows={content.toPrepare} />}
+      </Section>
       {content.uncounted.length > 0 ? (
         <Section title={t('bookings.summary.uncounted')}>
           <ul className={styles.uncounted}>

@@ -104,31 +104,6 @@
   font-size: var(--fs-sm);
 }
 
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--fs-sm);
-}
-
-.table th,
-.table td {
-  padding: var(--s2) 0;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-}
-
-.table th {
-  padding-right: var(--s3);
-  font-weight: 500;
-}
-
-.table td {
-  font-variant-numeric: tabular-nums;
-  font-weight: 600;
-  text-align: right;
-}
-
 /* The products ordered: name, how many and the button side by side, in columns as wide as their words. */
 .products {
   display: grid;
@@ -223,17 +198,4 @@
   color: var(--warn-ink);
   font-size: var(--fs-sm);
   list-style: none;
-}
-
-.weights {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s3) var(--s6);
-  align-items: start;
-}
-
-@media (min-width: 1000px) {
-  .weights {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }

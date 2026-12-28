@@ -1,7 +1,7 @@
 // summaryWords.ts — the text of the bookings summary (28 Dec 2026): the screen and the paper draw the same pieces, each in its own
 // language rules, so the words are handed in. Pure: no React, no dictionary of its own.
 
-import type { BookingNeeds, NeedProduct, NeedVariant, NeedWeight, Quantities, Uncounted, UncountedReason } from '@mise/shared/booking-needs';
+import type { BookingNeeds, NeedBalls, NeedProduct, NeedVariant, NeedWeight, Quantities, Uncounted, UncountedReason } from '@mise/shared/booking-needs';
 import type { Money } from '@mise/shared/currency';
 import { addDays, parseISODate, toISODate } from '@mise/shared/day';
 import { formatMoney } from '@mise/shared/price-model';
@@ -69,13 +69,13 @@ export type SummaryProduct = {
   // The same, one weight a line, behind the button beside the number; empty when no piece has a weight.
   readonly weights: readonly string[];
 };
-export type SummaryRow = { readonly key: string; readonly name: string; readonly weight: string };
+// To get ready: «28 (7,35 kg)» of dough balls, with how many of each weight; «1,25 kg» of an ingredient.
+export type SummaryRow = { readonly key: string; readonly name: string; readonly figure: string; readonly weights: readonly string[] };
 
 export type SummaryContent = {
   readonly orders: readonly string[];
   readonly products: readonly SummaryProduct[];
-  readonly preparations: readonly SummaryRow[];
-  readonly ingredients: readonly SummaryRow[];
+  readonly toPrepare: readonly SummaryRow[];
   readonly uncounted: readonly string[];
 };
 
@@ -125,31 +125,31 @@ const productsOf = (products: readonly NeedProduct[], options: SummaryOptions): 
       weights: p.variants.some(v => v.weightKg !== null) ? variantTexts(p, options) : [],
     })));
 
-// One sentence per reason; a second one where the reason can name the recipe it is in (never two halves glued).
-const REASON: Readonly<Record<UncountedReason, { readonly alone: MessageKey; readonly within?: MessageKey }>> = {
-  'free-text': { alone: 'bookings.summary.why.freeText' },
-  'not-listed': { alone: 'bookings.summary.why.notListed' },
-  'no-recipe': { alone: 'bookings.summary.why.noRecipe' },
-  'other-unit': { alone: 'bookings.summary.why.otherUnit' },
-  'recipe-gone': { alone: 'bookings.summary.why.recipeGone', within: 'bookings.summary.why.recipeGoneIn' },
-  'recipe-empty': { alone: 'bookings.summary.why.recipeEmpty' },
-  'recipe-loop': { alone: 'bookings.summary.why.recipeLoop', within: 'bookings.summary.why.recipeLoopIn' },
-  'recipe-deep': { alone: 'bookings.summary.why.recipeDeep', within: 'bookings.summary.why.recipeDeepIn' },
-  'row-zero': { alone: 'bookings.summary.why.rowZero' },
-  'row-no-weight': { alone: 'bookings.summary.why.rowNoWeight' },
+// One sentence per reason.
+const REASON: Readonly<Record<UncountedReason, MessageKey>> = {
+  'free-text': 'bookings.summary.why.freeText',
+  'not-listed': 'bookings.summary.why.notListed',
+  'no-recipe': 'bookings.summary.why.noRecipe',
+  'other-unit': 'bookings.summary.why.otherUnit',
+  'recipe-gone': 'bookings.summary.why.recipeGone',
+  'recipe-empty': 'bookings.summary.why.recipeEmpty',
+  'row-zero': 'bookings.summary.why.rowZero',
+  'row-no-weight': 'bookings.summary.why.rowNoWeight',
 };
 
-function uncountedText({ reason, name, within }: Uncounted, t: SummaryTranslate): string {
-  const keys = REASON[reason];
-  if (within === null) return t(keys.alone, { name });
-  return t(keys.within ?? keys.alone, { name, within });
-}
+const uncountedText = ({ reason, name, within }: Uncounted, t: SummaryTranslate): string =>
+  t(REASON[reason], within === null ? { name } : { name, within });
 
-const rowsOf = (list: readonly NeedWeight[], locale: string): SummaryRow[] =>
-  list.map(one => ({ key: one.key, name: one.name, weight: needWeight(one.grams, locale) }));
+const ballsRow = (one: NeedBalls, { t, locale }: SummaryOptions): SummaryRow => ({
+  key: `ball:${one.key}`,
+  name: one.name,
+  figure: `${numberIn(locale, one.count)} (${needWeight(one.grams, locale)})`,
+  weights: one.sizes.map(size => t('bookings.summary.pieceOf', { n: numberIn(locale, size.count), weight: needWeight(size.grams, locale) })),
+});
+const weightRow = (one: NeedWeight, { locale }: SummaryOptions): SummaryRow => ({ key: one.key, name: one.name, figure: needWeight(one.grams, locale), weights: [] });
 
 export function summaryContent(needs: BookingNeeds, options: SummaryOptions): SummaryContent {
-  const { t, locale, money, show } = options;
+  const { t, money, show } = options;
   const orders = [[t('bookings.summary.count', { n: needs.bookings }), ...quantityTexts(needs, options)].join(' · ')];
   if (show.summaryTakings) {
     orders.push(t('bookings.summary.takings', { amount: formatMoney(needs.takings, money) }));
@@ -159,8 +159,7 @@ export function summaryContent(needs: BookingNeeds, options: SummaryOptions): Su
   return {
     orders,
     products: productsOf(needs.products, options),
-    preparations: rowsOf(needs.preparations, locale),
-    ingredients: rowsOf(needs.ingredients, locale),
+    toPrepare: [...needs.balls.map(one => ballsRow(one, options)), ...needs.ingredients.map(one => weightRow(one, options))],
     uncounted: needs.uncounted.map(one => uncountedText(one, t)),
   };
 }

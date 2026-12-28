@@ -3,17 +3,17 @@
 // NEW IN MISE 2, no original in the current app. PURE: no Firebase, no DOM, no dictionary, no order for the reader's language.
 //
 //   line → units sold (kilos, pieces, packs) → × what one unit takes (the price list's `makes`, RAW grams)
-//        → each recipe opened down to its base ingredients.
+//        → the rows of the product's own recipe, shared out in proportion.
 //
-// ⚠️ A RECIPE INSIDE A RECIPE IS ASKED FOR FINISHED: a row «250 g of cream» wants 250 g of cream as it comes off the stove, so what goes
-// into the pot is 250 ÷ (1 − the cream's loss) — the rule costRecipe prices by. The recipes in `makes` are raw already.
+// ⚠️ ONE LEVEL ONLY (the owner's ask, 28 Dec 2026): what goes INTO a scacciata. A preparation inside it («Broccoli saltati», 250 g) is asked
+// for finished, as its row says; its own flour and water are not opened.
+// ⚠️ DOUGH BALLS ARE COUNTED: a row named «Panetto…» is one ball for each piece the recipe makes, so two rows are two balls.
 // ⚠️ NOTHING IS LEFT OUT IN SILENCE: whatever cannot be worked out is in `uncounted`, with why.
 // ⚠️ A customer's change («senza cipolla») moves no weight: the quantities are the recipe's, and `withChanges` says how many have one.
 
-import { ingredientGrams, isWeighableUnit, linkOf, normalizeLossPct, unitOf } from './catalogue-model';
+import { ingredientGrams, isWeighableUnit, linkOf, unitOf } from './catalogue-model';
 import { foldName, itemNamed } from './price-list';
 import type { PriceItem } from './price-list';
-import { MAX_RECIPE_DEPTH } from './recipe-cost-model';
 
 export type NeedLine = {
   readonly productId: string | null;
@@ -43,12 +43,14 @@ export type NeedProduct = Quantities & {
   readonly variants: readonly NeedVariant[];
 };
 export type NeedWeight = { readonly key: string; readonly name: string; readonly grams: number };
+// Dough balls: how many in all, how much they weigh together, and how many of each weight.
+export type NeedBalls = NeedWeight & { readonly count: number; readonly sizes: readonly { readonly grams: number; readonly count: number }[] };
 
 export type UncountedReason =
   // A line: typed by hand; a product no longer on the list; one with no recipe published; sold in a way the list no longer says.
   | 'free-text' | 'not-listed' | 'no-recipe' | 'other-unit'
-  // A recipe: gone; with no weight in it; holding itself; too many recipes one inside the other.
-  | 'recipe-gone' | 'recipe-empty' | 'recipe-loop' | 'recipe-deep'
+  // A recipe: gone; with no weight in it.
+  | 'recipe-gone' | 'recipe-empty'
   // A row of a recipe: an ingredient at 0; one in pieces, spoons or «to taste».
   | 'row-zero' | 'row-no-weight';
 export type Uncounted = { readonly reason: UncountedReason; readonly name: string; readonly within: string | null };
@@ -60,8 +62,8 @@ export type BookingNeeds = Quantities & {
   // Bookings with no price in all: `takings` leaves them out.
   readonly withoutTotal: number;
   readonly products: readonly NeedProduct[];
-  // Raw kilos to weigh out, heaviest first.
-  readonly preparations: readonly NeedWeight[];
+  // To get ready, heaviest first.
+  readonly balls: readonly NeedBalls[];
   readonly ingredients: readonly NeedWeight[];
   readonly uncounted: readonly Uncounted[];
 };
@@ -71,6 +73,8 @@ type RecipeTable = ReadonlyMap<string, unknown>;
 
 const amount = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0);
 const round3 = (value: number): number => Math.round(value * 1000) / 1000;
+const BALL_RE = /^(panett[oi]|dough balls?)(?![\p{L}])/iu;
+const round1 = (value: number): number => Math.round(value * 10) / 10;
 const textOf = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
 // The units of the list's price a line asks for (kilos, pieces, packs), or null when the line and the list no longer speak alike.
@@ -151,10 +155,9 @@ export function bookingNeeds(bookings: readonly NeedBooking[], items: readonly P
     }
   }
 
-  const preparations = new Map<string, { name: string; grams: number }>();
-  // `grams` RAW grams of a recipe: added to the preparations, its rows shared out in proportion.
-  const open = (id: string, recipe: Recipe, name: string, grams: number, branch: readonly string[]): void => {
-    add(preparations, id, name, grams);
+  const balls = new Map<string, { name: string; grams: number; sizes: Map<number, number> }>();
+  // `grams` RAW grams of a product's recipe, shared out over its rows in proportion.
+  const open = (recipe: Recipe, name: string, grams: number): void => {
     const rows = Array.isArray(recipe.ingredients) ? (recipe.ingredients as unknown[]).filter(row => row !== null && typeof row === 'object') : [];
     const weightOf = (row: unknown): number => (isWeighableUnit(unitOf(row)) ? amount(ingredientGrams(row)) : 0);
     const total = rows.reduce<number>((sum, row) => sum + weightOf(row), 0);
@@ -166,21 +169,22 @@ export function bookingNeeds(bookings: readonly NeedBooking[], items: readonly P
         if (label !== '') miss(isWeighableUnit(unitOf(row)) ? 'row-zero' : 'row-no-weight', label, name);
         continue;
       }
-      const share = grams * weight / total;
+      const batches = grams / total;
+      if (BALL_RE.test(label)) {
+        const ball = balls.get(foldName(label)) ?? { name: label, grams: 0, sizes: new Map<number, number>() };
+        ball.grams += weight * batches;
+        ball.sizes.set(weight, (ball.sizes.get(weight) ?? 0) + batches);
+        balls.set(foldName(label), ball);
+        continue;
+      }
       const link = linkOf(row);
-      if (link === null) { add(unlinked, foldName(label), label, share); continue; }
-      if (link.kind === 'ingredient') { add(linked, link.refId, label, share); continue; }
-      const sub = recipes.get(link.refId) as Recipe | undefined;
-      const subName = textOf(sub?.name) || label;
-      if (branch.includes(link.refId)) miss('recipe-loop', subName, name);
-      else if (!sub) miss('recipe-gone', subName, name);
-      else if (branch.length >= MAX_RECIPE_DEPTH) miss('recipe-deep', subName, name);
-      else open(link.refId, sub, subName, share / (1 - normalizeLossPct(sub.lossPct) / 100), [...branch, link.refId]);
+      if (link === null) add(unlinked, foldName(label), label, weight * batches);
+      else add(linked, link.kind === 'ingredient' ? link.refId : `recipe:${link.refId}`, label, weight * batches);
     }
   };
   for (const [id, { grams, products: users }] of asked) {
     const recipe = recipes.get(id) as Recipe | undefined;
-    if (recipe) open(id, recipe, textOf(recipe.name) || [...users].join(', '), grams, [id]);
+    if (recipe) open(recipe, textOf(recipe.name) || [...users].join(', '), grams);
     else for (const user of users) miss('recipe-gone', user);
   }
   // A row nobody linked joins the linked ingredient of the same name, when there is exactly one: two «Farina 00» would each read short.
@@ -192,7 +196,7 @@ export function bookingNeeds(bookings: readonly NeedBooking[], items: readonly P
     else add(linked, `name:${key}`, name, grams);
   }
 
-  const heaviest = (map: Map<string, { name: string; grams: number }>): NeedWeight[] => [...map.entries()]
+  const heaviest = (map: ReadonlyMap<string, { name: string; grams: number }>): NeedWeight[] => [...map.entries()]
     .map(([key, { name, grams }]) => ({ key, name, grams: round3(grams) }))
     .sort((a, b) => b.grams - a.grams || a.name.localeCompare(b.name));
   const list = [...products.entries()].map(([key, { name, category, variants }]) => ({
@@ -205,7 +209,11 @@ export function bookingNeeds(bookings: readonly NeedBooking[], items: readonly P
     takings: Math.round(counted.reduce((sum, booking) => sum + amount(booking.total), 0) * 100) / 100,
     withoutTotal: counted.filter(booking => booking.total === null).length,
     products: list,
-    preparations: heaviest(preparations),
+    // ⚠️ One decimal: the list holds the grams a kilo rounded, so 14 balls come out as 13.998.
+    balls: heaviest(balls).map(one => {
+      const sizes = [...(balls.get(one.key)?.sizes ?? [])].map(([size, count]) => ({ grams: size, count: round1(count) })).sort((a, b) => a.grams - b.grams);
+      return { ...one, count: round1(sizes.reduce((sum, size) => sum + size.count, 0)), sizes };
+    }),
     ingredients: heaviest(linked),
     uncounted: [...uncounted.values()],
   };

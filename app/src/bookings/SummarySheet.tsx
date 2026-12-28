@@ -11,8 +11,7 @@ export type SummarySheetWords = {
   readonly notices: readonly string[];
   readonly bookings: string;
   readonly products: string;
-  readonly preparations: string;
-  readonly ingredients: string;
+  readonly toPrepare: string;
   readonly uncounted: string;
   readonly none: string;
 };
@@ -22,12 +21,12 @@ function Weights({ title, rows, none }: { title: string; rows: readonly SummaryR
     <>
       <h2>{title}</h2>
       {rows.length === 0 ? <p>{none}</p> : (
-        <table>
+        <table className="bk-sum-products">
           <tbody>
             {rows.map(row => (
               <tr key={row.key}>
                 <th scope="row"><span className="bk-sum-tick" />{row.name}</th>
-                <td>{row.weight}</td>
+                <td className="bk-sum-variants">{[row.figure, ...row.weights].join(' · ')}</td>
               </tr>
             ))}
           </tbody>
@@ -56,8 +55,7 @@ export function SummarySheet({ content, words }: { content: SummaryContent; word
           ))}
         </tbody>
       </table>
-      <Weights title={words.preparations} rows={content.preparations} none={words.none} />
-      <Weights title={words.ingredients} rows={content.ingredients} none={words.none} />
+      <Weights title={words.toPrepare} rows={content.toPrepare} none={words.none} />
       {content.uncounted.length > 0 ? (
         <>
           <h2>{words.uncounted}</h2>

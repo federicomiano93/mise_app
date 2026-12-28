@@ -28,7 +28,7 @@ const PRICES = priceListOf([
 ]);
 const row = (label: string, grams: number, over: Record<string, unknown> = {}) => ({ label, grams, unit: 'g', ...over });
 const RECIPES = [
-  { id: 'S', name: 'Impasto scacciata', ingredients: [row('Farina', 1000, { refId: 'flour' }), row('Acqua', 600), row('Tuma', 320)] },
+  { id: 'S', name: 'Impasto scacciata', ingredients: [row('Panetto di semola', 350, { refId: 'K', kind: 'recipe' }), row('Panetto di semola', 350, { refId: 'K', kind: 'recipe' }), row('Farina', 300, { refId: 'flour' }), row('Olio', 250), row('Tuma', 320), row('Sale', 350)] },
   { id: 'R', name: 'Ripieno', ingredients: [row('Ricotta', 750), row('Crema', 250, { refId: 'K', kind: 'recipe' })] },
   { id: 'K', name: 'Crema', lossPct: 10, ingredients: [row('Latte', 800), row('farina', 200)] },
 ];
@@ -74,7 +74,7 @@ async function open(options: Show = {}) {
 const from = () => screen.getByLabelText('Dal') as HTMLInputElement;
 const to = () => screen.getByLabelText('Al') as HTMLInputElement;
 const part = (name: string) => screen.getByRole('region', { name });
-const rows = (table: HTMLElement) => within(table).getAllByRole('row').map(r => [...r.children].map(cell => cell.textContent));
+const listed = (name: string) => [...(within(part(name)).getAllByRole('list')[0]?.children ?? [])].map(li => [li.children[0]?.textContent, li.children[1]?.textContent]);
 const products = () => [...(within(part('Prodotti ordinati')).getAllByRole('list')[0]?.children ?? [])].map(li => li.textContent);
 const host = () => document.getElementById(SLIP_HOST_ID) as HTMLElement;
 const notices = () => document.body.textContent ?? '';
@@ -174,11 +174,8 @@ describe('the five parts', () => {
     await screen.findByText('3 ordinazioni · 22 pezzi');
     expect(products()).toEqual(['Cannolo12', 'Scacciata tuma10']);
     expect(within(part('Prodotti ordinati')).queryByRole('heading', { level: 4 })).toBeNull();
-    expect(rows(within(part('Preparazioni da fare')).getByRole('table'))).toEqual([
-      ['Impasto scacciata', '19,20 kg'], ['Ripieno', '720 g'], ['Crema', '200 g'],
-    ]);
-    expect(rows(within(part('Ingredienti di base')).getByRole('table'))).toEqual([
-      ['Farina', '10,04 kg'], ['Acqua', '6,00 kg'], ['Tuma', '3,20 kg'], ['Ricotta', '540 g'], ['Latte', '160 g'], ['Zucchero a velo', '60 g'],
+    expect(listed('Ingredienti da preparare')).toEqual([
+      ['Panetto di semola', '20 (7,00 kg)'], ['Sale', '3,50 kg'], ['Tuma', '3,20 kg'], ['Farina', '3,00 kg'], ['Olio', '2,50 kg'], ['Ricotta', '540 g'], ['Crema', '180 g'], ['Zucchero a velo', '60 g'],
     ]);
     expect(screen.queryByRole('region', { name: 'Non calcolati' })).toBeNull();
     expect(notices()).not.toContain(INCOMPLETE);
@@ -228,7 +225,7 @@ describe('the five parts', () => {
     const { user } = show({ lang: 'en' });
     await user.click(await screen.findByRole('button', { name: 'Summary' }, LOAD));
     expect(await screen.findByText('3 bookings · 22 pieces')).toBeInTheDocument();
-    expect(rows(within(part('Base ingredients')).getByRole('table'))[0]).toEqual(['Farina', '10.04 kg']);
+    expect(listed('Ingredients to get ready')[0]).toEqual(['Panetto di semola', '20 (7.00 kg)']);
   });
 });
 
@@ -303,9 +300,9 @@ describe('print', () => {
     expect(host().querySelector('h1')?.textContent).toBe('Riepilogo ordinazioni');
     expect(host()).toHaveTextContent(spellDate(DAY, 'it-IT'));
     expect([...host().querySelectorAll('h2')].map(h => h.textContent))
-      .toEqual(['Ordinazioni', 'Prodotti ordinati', 'Preparazioni da fare', 'Ingredienti di base', 'Non calcolati']);
-    expect(host().querySelectorAll('.bk-sum-tick')).toHaveLength(9);
-    expect(host()).toHaveTextContent('19,20 kg');
+      .toEqual(['Ordinazioni', 'Prodotti ordinati', 'Ingredienti da preparare', 'Non calcolati']);
+    expect(host().querySelectorAll('.bk-sum-tick')).toHaveLength(8);
+    expect(host()).toHaveTextContent('20 (7,00 kg) · 20 da 350 g');
     for (const secret of ['Anna', 'Cliente', 'Carlo', '333', 'ben cotta', 'senza zucchero']) expect(host(), secret).not.toHaveTextContent(secret);
     closeSlipHost();
     expect((document.getElementById(SLIP_SUMMARY_PAGE_ID) as HTMLLinkElement).media).toBe('not all');

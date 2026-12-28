@@ -85,8 +85,7 @@ export function BookingsSummary() {
           notices,
           bookings: t('bookings.summary.bookings'),
           products: t('bookings.summary.products'),
-          preparations: t('bookings.summary.preparations'),
-          ingredients: t('bookings.summary.ingredients'),
+          toPrepare: t('bookings.summary.toPrepare'),
           uncounted: t('bookings.summary.uncounted'),
           none: t('bookings.summary.none'),
         }}
