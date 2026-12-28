@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
 import { parseHostStatus, faultOf, printChecked, FAULTS } from '../print-agent/zebra-status.mjs';
-import { jobFromDoc, setupConfig, JOB_TTL_MS } from '../print-agent/agent.mjs';
-import { nextJob, expiredJobs } from '../js/print-queue-model.js';
+import { jobFromDoc, oldJobs, report, setupConfig, JOB_TTL_MS } from '../print-agent/agent.mjs';
+import { nextJob } from '../js/print-queue-model.js';
 
 const FAST = { answerMs: 300, connectMs: 500, pollMs: 5, firstMoveMs: 120, stallMs: 150 };
 const SECRET = '9876';
@@ -116,11 +116,24 @@ test('⚠️⚠️ a label nobody printed in ten minutes never comes out later',
   assert.equal(JOB_TTL_MS, 10 * 60 * 1000);
   assert.ok(nextJob([job(9)], now, JOB_TTL_MS));
   assert.equal(nextJob([job(11)], now, JOB_TTL_MS), null);
-  assert.equal(expiredJobs([job(11)], now, JOB_TTL_MS).length, 1);
-  // Both places in the program pass the short limit, not the queue's own 24 hours.
+  assert.equal(oldJobs([job(11)], now).length, 1);
+  // One that has just ended is still being read by the phone that asked.
+  assert.equal(oldJobs([{ ...job(1), status: 'failed' }, { ...job(1), status: 'done' }], now).length, 0);
+  assert.equal(oldJobs([{ ...job(11), status: 'failed' }], now).length, 1);
+  // The program passes the short limit, not the queue's own 24 hours.
   const src = readFileSync(new URL('../print-agent/agent.mjs', import.meta.url), 'utf8');
   assert.match(src, /nextJob\(jobs, Date\.now\(\), JOB_TTL_MS\)/);
-  assert.match(src, /expiredJobs\(jobs, Date\.now\(\), JOB_TTL_MS\)/);
+  assert.match(src, /expiredJobs\(jobs, now, JOB_TTL_MS\)/);
+});
+
+test('⚠️⚠️ writing down what happened is tried again, and never turns a printed label into a failed one', async () => {
+  let tries = 0;
+  assert.equal(await report(async () => { if (++tries < 3) throw new Error('fetch failed'); }, [1, 1, 1]), true);
+  assert.equal(tries, 3);
+  assert.equal(await report(async () => { throw new Error('fetch failed'); }, [1, 1]), false);
+  // The «done» write is outside the try that catches a printer's failure.
+  const src = readFileSync(new URL('../print-agent/agent.mjs', import.meta.url), 'utf8');
+  assert.match(src, /try \{ confirmed = await printJob\(cfg, job\.payload\); \} catch \(err\) \{ failure = err\.message; \}/);
 });
 
 test('⚠️ a job is as old as the SERVER says, whatever the clock of the tablet that asked', () => {

@@ -229,7 +229,7 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
   const [copiesText, setCopiesText] = useState('1');
   const [note, setNote] = useState<Note>(null);
   // The job in the shop computer's queue, followed to its end: Print is dead while it is under way.
-  const job = usePrintJob(store);
+  const job = usePrintJob(store, `product:${recipe.id}`);
 
   // The shop computer's heartbeat judged against a clock that moves while this screen is open.
   const { now, refresh: refreshClock } = usePresenceClock(printAgents.length > 0);
@@ -553,10 +553,10 @@ function ImageLabelReady({ recipe, typed, held, anyway, locked }: {
           <button
             type="button"
             className={`${styles.button} ${styles.printButton}`}
-            // ⚠️ ONLY THE QUEUE ROAD waits for a send in flight (code review, 26 Oct 2026): an offline tablet's write
-            // never lands (no timeout, by decision), and once the beat goes stale the button becomes the print dialog,
-            // which must work — as on the standard label.
-            disabled={off || (job.busy && road === 'agent')}
+            disabled={off}
+            // ⚠️ ONLY THE QUEUE ROAD waits for a print under way: once the beat goes stale the button becomes the print
+            // dialog, which must work. aria-disabled, not disabled: the pressed button would lose the keyboard's focus.
+            aria-disabled={job.busy && road === 'agent' ? true : undefined}
             aria-describedby={why}
             onClick={pressPrint}
           >

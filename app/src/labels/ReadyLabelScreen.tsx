@@ -20,6 +20,7 @@ import { KEEP_FOCUS } from '../shell/Page';
 import { ScrollAreaContext } from '../shell/scrollArea';
 import { announceAction } from '../telemetry/usage';
 import { FormBar } from '../ui/FormBar';
+import { useConfirm } from '../ui/useConfirm';
 import { clampCopies } from './copies';
 import { labelListPath } from './labelsPath';
 import { PrintOutcomeLine } from './PrintOutcomeLine';
@@ -74,7 +75,7 @@ export function ReadyLabelScreen({ id, labels }: { id: string; labels: ReadyLabe
       />
       <div className={styles.body}>
         {waiting ? <p className={styles.quiet} aria-busy="true">{t('session.loading')}</p> : null}
-        {entry === null ? null : <Printable label={entry.label} name={name ?? ''} />}
+        {entry === null ? null : <Printable id={id} label={entry.label} name={name ?? ''} />}
       </div>
     </section>
   );
@@ -107,7 +108,7 @@ function reason(agents: ImageAgentState, windowFits: boolean): MessageKey | null
   return agents === 'offline' ? 'label.image.printerOffline' : 'labels.ready.noComputer';
 }
 
-function Printable({ label, name }: { label: ReadyLabel | null; name: string }) {
+function Printable({ id, label, name }: { id: string; label: ReadyLabel | null; name: string }) {
   const { t } = useT();
   const { locationId, user } = useSession();
   const { printAgents } = useRecipes();
@@ -118,7 +119,8 @@ function Printable({ label, name }: { label: ReadyLabel | null; name: string }) 
   const [png, setPng] = useState<string | null>(null);
   const [copiesText, setCopiesText] = useState('1');
   const [sendNote, setSendNote] = useState<MessageKey | null>(null);
-  const job = usePrintJob(store);
+  const [confirm, confirmDialog] = useConfirm();
+  const job = usePrintJob(store, `ready:${id}`);
   const { now, refresh: refreshClock } = usePresenceClock(printAgents.length > 0);
   const agents = imageAgentState(printAgents, now);
   const queueReady = agents === 'ready';
@@ -164,6 +166,15 @@ function Printable({ label, name }: { label: ReadyLabel | null; name: string }) 
 
   const sendToShopComputer = async () => {
     if (bitmap === null || label === null || job.busy) return;
+    // ⚠️ THE PRINTER CANNOT SAY WHICH ROLL IS IN IT: a size other than the usual 80 × 60 is asked first, as on the HACCP label.
+    if (!windowFits) {
+      const loaded = await confirm({
+        title: t('haccp.label.rollQuestion', { w: String(Math.round(label.width / 8)), h: String(Math.round(label.height / 8)) }),
+        okLabel: t('label.print'),
+        cancelLabel: t('common.cancel'),
+      });
+      if (!loaded) return;
+    }
     // ⚠️ RE-JUDGED AT TAP TIME: nothing is queued for a computer that stopped answering since the screen was drawn.
     if (imageAgentState(printAgents, Date.now()) !== 'ready') {
       refreshClock();
@@ -191,7 +202,7 @@ function Printable({ label, name }: { label: ReadyLabel | null; name: string }) 
     if (queued) announceAction('label-printed');
   };
 
-  const off = bitmap === null || (queueReady ? job.busy : !windowFits || png === null);
+  const off = bitmap === null || (!queueReady && (!windowFits || png === null));
   const why = reason(agents, windowFits);
 
   return (
@@ -230,6 +241,8 @@ function Printable({ label, name }: { label: ReadyLabel | null; name: string }) 
           type="button"
           className={styles.button}
           disabled={off}
+          // aria-disabled, not disabled: the pressed button would lose the keyboard's focus.
+          aria-disabled={queueReady && job.busy ? true : undefined}
           onClick={queueReady ? () => { void sendToShopComputer(); } : printWindow}
         >
           <Printer aria-hidden="true" />
@@ -238,6 +251,7 @@ function Printable({ label, name }: { label: ReadyLabel | null; name: string }) 
         <PrintOutcomeLine state={job.state} />
         <span role="status" className={styles.note}>{sendNote === null ? '' : t(sendNote)}</span>
       </div>
+      {confirmDialog}
     </>
   );
 }

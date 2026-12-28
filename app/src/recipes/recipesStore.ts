@@ -259,6 +259,7 @@ export interface RecipesStore {
   queuePrintJob: RecipesSource['queuePrintJob'];
   // Following one job, and taking it back while nobody has claimed it: straight through to the source (labels/usePrintJob).
   watchPrintJob: RecipesSource['watchPrintJob'];
+  printQueueBusy: RecipesSource['printQueueBusy'];
   withdrawPrintJob: RecipesSource['withdrawPrintJob'];
   // The ready labels, straight through: watched only by their own screens, never by the store, and never copied into
   // storage (Firestore's offline cache already holds what was read).
@@ -854,6 +855,7 @@ export function createRecipesStore(source: RecipesSource, deps: RecipesDeps): Re
 
     queuePrintJob: job => source.queuePrintJob(job),
     watchPrintJob: (id, onChange, onError) => source.watchPrintJob(id, onChange, onError),
+    printQueueBusy: () => source.printQueueBusy(),
     withdrawPrintJob: id => source.withdrawPrintJob(id),
     watchReadyLabels: (onChange, onError) => source.watchReadyLabels(onChange, onError),
 

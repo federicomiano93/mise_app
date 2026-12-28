@@ -78,8 +78,9 @@ function handSource() {
   const readIngredientPrices = vi.fn<RecipesSource['readIngredientPrices']>(() => Promise.resolve(null));
   const addRecipeCategoryWord = vi.fn<RecipesSource['addRecipeCategoryWord']>(() => Promise.resolve());
   const removeRecipeCategoryWords = vi.fn<RecipesSource['removeRecipeCategoryWords']>(() => Promise.resolve());
+  const printQueueBusy = vi.fn<RecipesSource['printQueueBusy']>(() => Promise.resolve(false));
   const source: RecipesSource = {
-    watchRecipes, watchIngredients, watchLabelConfig, watchPrintAgents, queuePrintJob, watchPrintJob, withdrawPrintJob, watchReadyLabels,
+    watchRecipes, watchIngredients, watchLabelConfig, watchPrintAgents, queuePrintJob, watchPrintJob, printQueueBusy, withdrawPrintJob, watchReadyLabels,
     saveLabelConfig, watchSuppliers,
     saveRecipeDoc, removeRecipeDoc, getCalculatorConfig, importIntoCalculator, watchLabelLogo, saveLabelLogo, removeLabelLogo,
     readMember, readIngredientPrices, addRecipeCategoryWord, removeRecipeCategoryWords, recordLabelOverride,

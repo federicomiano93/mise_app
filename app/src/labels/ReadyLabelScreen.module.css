@@ -25,6 +25,8 @@
 .preview {
   display: block;
   width: 100%;
+  /* On the tablet lying down, Print and what became of the print stay on screen without scrolling. */
+  max-width: 440px;
   height: auto;
   box-shadow: 0 0 0 1px var(--line-2);
   image-rendering: pixelated;
@@ -90,25 +92,27 @@
   flex: 1 1 100%;
   min-height: var(--hit);
   padding: 0 var(--s4);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--accent);
   border-radius: var(--r-md);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
   font: inherit;
   font-weight: 600;
   cursor: pointer;
 }
 
 @media (hover: hover) {
-  .button:hover:not(:disabled) {
-    background: var(--sunken);
+  .button:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--accent-hover);
   }
 }
 
-.button:disabled {
-  color: var(--ink-3);
+.button:disabled,
+.button[aria-disabled='true'] {
+  border-color: var(--line-2);
+  background: var(--sunken);
+  color: var(--ink-2);
   cursor: not-allowed;
-  opacity: 0.6;
 }
 
 .button svg {

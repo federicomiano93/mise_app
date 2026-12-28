@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrintJobState } from '../recipes/recipesSource';
-import { CLAIMED_SILENCE_MS, NO_TAKER_MS, usePrintJob } from './usePrintJob';
+import { CLAIMED_SILENCE_MS, GIVE_UP_MS, NO_TAKER_MS, forgetPrintJobs, usePrintJob } from './usePrintJob';
 
 function fakeQueue() {
   let change: ((job: PrintJobState) => void) | null = null;
@@ -14,6 +14,7 @@ function fakeQueue() {
       fail = onError;
       return unwatch;
     }),
+    printQueueBusy: vi.fn(async () => false),
     withdrawPrintJob: vi.fn(async (_id: string) => true),
   };
   const say = (status: string | null, more: Partial<PrintJobState> = {}) => {
@@ -24,12 +25,12 @@ function fakeQueue() {
 
 const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
-beforeEach(() => { vi.useFakeTimers(); });
+beforeEach(() => { vi.useFakeTimers(); forgetPrintJobs(); });
 afterEach(() => { vi.useRealTimers(); });
 
 async function sent() {
   const fake = fakeQueue();
-  const view = renderHook(() => usePrintJob(fake.queue));
+  const view = renderHook(() => usePrintJob(fake.queue, 'ready:x'));
   await act(async () => { await view.result.current.send(async () => ({ payload: 'x' })); });
   return { ...fake, ...view };
 }
@@ -48,14 +49,14 @@ describe('usePrintJob', () => {
     expect(unwatch).toHaveBeenCalled();
   });
 
-  it('says «sent» for a done nobody counted, and for a job gone after it was claimed', async () => {
+  it('says «sent» for a done nobody counted; ⚠️ a job gone after it was claimed is unsure, it may have failed', async () => {
     const one = await sent();
     one.say('done');
     expect(one.result.current.state.kind).toBe('sent');
     const two = await sent();
     two.say('claimed');
     two.say(null);
-    expect(two.result.current.state.kind).toBe('sent');
+    expect(two.result.current.state.kind).toBe('unconfirmed');
   });
 
   it('⚠️ a job gone from the phone’s own copy says nothing; gone on the server without a word is unsure', async () => {
@@ -115,7 +116,7 @@ describe('usePrintJob', () => {
     expect(result.current.state.kind).toBe('printed');
   });
 
-  it('is unsure when it cannot take the job back, when the listener breaks, and after five silent minutes', async () => {
+  it('is unsure when it cannot take the job back, when the listener breaks, and after a long silence', async () => {
     const offline = await sent();
     offline.queue.withdrawPrintJob.mockRejectedValueOnce(new Error('unavailable'));
     await wait(NO_TAKER_MS);
@@ -137,7 +138,7 @@ describe('usePrintJob', () => {
   it('a refused write is a failure with no reason; no job at all leaves nothing said', async () => {
     const fake = fakeQueue();
     fake.queue.queuePrintJob.mockRejectedValueOnce(new Error('denied'));
-    const { result } = renderHook(() => usePrintJob(fake.queue));
+    const { result } = renderHook(() => usePrintJob(fake.queue, 'ready:x'));
     await act(async () => { await result.current.send(async () => ({})); });
     expect(result.current.state).toEqual({ kind: 'failed', failure: { when: null, fault: null } });
     await act(async () => { await result.current.send(async () => null); });
@@ -151,5 +152,49 @@ describe('usePrintJob', () => {
     expect(unwatch).toHaveBeenCalled();
     await wait(NO_TAKER_MS * 10);
     expect(queue.withdrawPrintJob).not.toHaveBeenCalled();
+  });
+
+  it('⚠️⚠️ only the answer was lost: unsure, never «try again»', async () => {
+    for (const [code, kind] of [['unavailable', 'unconfirmed'], ['deadline-exceeded', 'unconfirmed'], ['permission-denied', 'failed'], ['offline', 'failed']]) {
+      const fake = fakeQueue();
+      fake.queue.queuePrintJob.mockRejectedValueOnce(Object.assign(new Error('x'), { code }));
+      const { result } = renderHook(() => usePrintJob(fake.queue, `ready:${code}`));
+      await act(async () => { await result.current.send(async () => ({})); });
+      expect(result.current.state.kind).toBe(kind);
+    }
+  });
+
+  it('⚠️ behind somebody else’s long batch it waits its turn, but not for ever', async () => {
+    const { result, queue } = await sent();
+    queue.printQueueBusy.mockResolvedValue(true);
+    await wait(NO_TAKER_MS * 3);
+    expect(result.current.state.kind).toBe('waiting');
+    expect(queue.withdrawPrintJob).not.toHaveBeenCalled();
+    await wait(GIVE_UP_MS);
+    expect(result.current.state.kind).toBe('noTaker');
+  });
+
+  it('⚠️ Back and in again finds the wait, not a second Print', async () => {
+    const first = await sent();
+    first.unmount();
+    await wait(20_000);
+    const again = renderHook(() => usePrintJob(first.queue, 'ready:x'));
+    expect(again.result.current.busy).toBe(true);
+    await act(async () => { expect(await again.result.current.send(async () => ({}))).toBe(false); });
+    expect(first.queue.queuePrintJob).toHaveBeenCalledTimes(1);
+    // The minute counts from the first tap.
+    await wait(NO_TAKER_MS - 20_000);
+    expect(again.result.current.state.kind).toBe('noTaker');
+    // Another label is free, and one that ended meanwhile says nothing.
+    const other = renderHook(() => usePrintJob(first.queue, 'ready:y'));
+    expect(other.result.current.state.kind).toBe('idle');
+  });
+
+  it('a print that ended while the screen was closed leaves nothing said', async () => {
+    const first = await sent();
+    first.unmount();
+    const again = renderHook(() => usePrintJob(first.queue, 'ready:x'));
+    first.say(null);
+    expect(again.result.current.state.kind).toBe('idle');
   });
 });

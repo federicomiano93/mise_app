@@ -55,6 +55,14 @@ export interface LabelOverrideEntry {
   readonly by: string;
 }
 
+// A queue write that failed WITHOUT saying whether it landed: the connection broke, or nobody answered in time. Everything
+// else (refused, offline before sending, a bad job) is a plain «no».
+export function maybeQueued(error: unknown): boolean {
+  const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined;
+  return typeof code === 'string'
+    && ['unavailable', 'unknown', 'deadline-exceeded', 'internal', 'aborted', 'cancelled'].includes(code.replace(/^firestore\//, ''));
+}
+
 export interface RecipesSource {
   // The recipes, live. Returns the unsubscribe at once (Firestore may still be loading).
   // ⚠️ onSnapshot does NOT resubscribe after an error; onError lets the screen say so.
@@ -80,7 +88,8 @@ export interface RecipesSource {
   ): () => void;
   // Puts a label job in the queue (print-jobs) for the shop computer to take. The job is built by
   // @mise/shared/print-queue-model; the venue stamp is applied here. REJECTS when the write cannot be made.
-  // Resolves with the new job's id, so the screen can follow it.
+  // Resolves with the new job's id, so the screen can follow it. ⚠️ A rejection does not always mean «not queued»: ask
+  // maybeQueued() before telling anybody to try again.
   queuePrintJob(job: Readonly<Record<string, unknown>>): Promise<string>;
   // ONE job, live, with metadata changes. «Gone» is only the server's word when `fromServer` is true. Same contract as
   // watchRecipes.
@@ -89,6 +98,9 @@ export interface RecipesSource {
     onChange: (job: PrintJobState) => void,
     onError: (err: unknown) => void,
   ): () => void;
+  // Is the shop computer printing somebody else's label right now? It takes one job at a time, so a long batch is why a job
+  // is still waiting. REJECTS when the server cannot be asked.
+  printQueueBusy(): Promise<boolean>;
   // Takes a job back out of the queue, ONLY while nobody has claimed it: a transaction, so it cannot be taken from under
   // a computer that is printing it. True when it was taken back. REJECTS when the server cannot be asked (offline).
   withdrawPrintJob(id: string): Promise<boolean>;
@@ -202,6 +214,8 @@ const PRINT_AGENTS = 'print-agents';
 const PRINT_JOBS = 'print-jobs';
 const LABEL_OVERRIDES = 'label-overrides';
 const READY_LABELS = 'ready-labels';
+// How long a print job may wait for the server's answer.
+const QUEUE_ANSWER_MS = 20_000;
 const SUPPLIERS = 'suppliers';
 const MEMBERS = 'members';
 const CALCULATOR_DOC = 'calculator';
@@ -316,8 +330,21 @@ export function createFirestoreRecipesSource(
       // ⚠️ A TRANSACTION, NOT addDoc (28 Dec 2026): offline, addDoc neither lands nor fails — it waits on the device and the
       // label comes out by itself when the network returns, long after the person gave up. A transaction needs the
       // server, so offline it REJECTS and nothing is left behind.
+      // ⚠️⚠️ ONE ATTEMPT ONLY. The SDK tries five times by default, and when only the ANSWER was lost the first try has
+      // already queued the label: the next would queue it again, and a second one comes out by itself.
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) throw Object.assign(new Error('offline'), { code: 'offline' });
       const ref = kit.fs.doc(kit.fs.collection(kit.db, printJobsPath));
-      await kit.fs.runTransaction(kit.db, async tx => { tx.set(ref, { ...job, bakery: locationId }); });
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          kit.fs.runTransaction(kit.db, async tx => { tx.set(ref, { ...job, bakery: locationId }); }, { maxAttempts: 1 }),
+          new Promise<never>((_resolve, reject) => {
+            timer = setTimeout(() => { reject(Object.assign(new Error('no answer'), { code: 'deadline-exceeded' })); }, QUEUE_ANSWER_MS);
+          }),
+        ]);
+      } finally {
+        clearTimeout(timer);
+      }
       return ref.id;
     },
 
@@ -339,6 +366,14 @@ export function createFirestoreRecipesSource(
         onError(err);
       },
     ), onError),
+
+    printQueueBusy: async () => {
+      const kit = await firestore();
+      const taken = await kit.fs.getDocsFromServer(kit.fs.query(
+        kit.fs.collection(kit.db, printJobsPath), kit.fs.where('status', '==', 'claimed'), kit.fs.limit(1),
+      ));
+      return !taken.empty;
+    },
 
     withdrawPrintJob: async id => {
       const kit = await firestore();

@@ -39,6 +39,7 @@ import { LabelFullScreen } from './LabelFullScreen';
 import { useLabelFontPreload } from './labelFontPreload';
 import { openPrintHost, closePrintHost } from './printHost';
 import { useRecipes, useRecipesStore } from './RecipesContext';
+import { maybeQueued } from './recipesSource';
 import { useLabelShows } from './labelShows';
 import { TO_INGREDIENT_CARD } from './recipesNav';
 import { usePresenceClock } from './usePresenceClock';
@@ -348,15 +349,16 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
   // that reported success without the job having reached the database would leave somebody standing at a printer
   // that never moves. `createdBy` is the signed-in account and `bakery` the open venue, both read at tap time —
   // the rules check them against the account and against the folder the job lands in.
-  const sendToShopComputer = async (resolved: Laid): Promise<boolean> => {
+  const sendToShopComputer = async (resolved: Laid): Promise<boolean | 'unknown'> => {
     const payload = toZpl(resolved, { copies: 1 });
     const job = payload === '' ? null : buildJob({ payload, copies: 1, createdBy: user?.uid, bakery: locationId, now: Date.now() });
     if (job === null) return false;
     try {
       await store.queuePrintJob(job as unknown as Record<string, unknown>);
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      // Only the answer was lost: the label may be coming out, so nobody is told to try again.
+      return maybeQueued(error) ? 'unknown' : false;
     }
   };
 
@@ -377,7 +379,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     }
     // ⚠️ ONLY A SECOND AGENT SEND IS REFUSED while one is in flight: queueing is a network round trip, two taps are
     // two labels, and the second one is the one nobody wanted. The guard is on the agent road ALONE because a send
-    // that never lands (an offline phone: addDoc never resolves, no timeout, by decision) must not also kill the
+    // still waiting for its answer (up to 20 seconds) must not also kill the
     // clipboard fallback the screen offers once the heartbeat has gone stale.
     if (road.id === 'agent' && sendingRef.current) return;
     if (road.id === 'agent') {
@@ -393,7 +395,7 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
     }
     // The old sentence goes first, so an answer is never mistaken for the one before it.
     setNote(null);
-    let ok = false;
+    let ok: boolean | 'unknown' = false;
     try {
       ok = road.id === 'agent' ? await sendToShopComputer(sheet) : await copyPrinterCode(sheet);
     } finally {
@@ -402,11 +404,11 @@ export function LabelBody({ recipe, shelfLifeDays, netWeightG, source, intro, re
         setSending(false);
       }
     }
-    if (ok) announceAction('label-printed');
+    if (ok === true) announceAction('label-printed');
     // ⚠️ AN ANSWER FOR A ROAD THAT IS NO LONGER ON OFFER IS NOT SHOWN: the note is cleared when the road changes
     // (above), and a send that lands afterwards would put «Sent to the shop computer» back beside «not answering».
     if (firstRoadRef.current !== road.id) return;
-    if (road.id === 'agent') setNote(ok ? 'label.print.queued' : 'label.print.queueFailed');
+    if (road.id === 'agent') setNote(ok === 'unknown' ? 'print.outcome.unconfirmed' : ok ? 'label.print.queued' : 'label.print.queueFailed');
     else setNote(ok ? 'label.print.zplCopied' : 'label.copyFailed');
   };
 

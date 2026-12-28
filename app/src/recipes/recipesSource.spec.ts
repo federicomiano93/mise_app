@@ -235,6 +235,10 @@ describe('the Recipe catalogue source', () => {
     const { kit, fs } = fakeKit();
     // ⚠️ Never addDoc: offline it waits on the device and prints when the network is back.
     expect(fs.addDoc).not.toHaveBeenCalled();
+    // ⚠️⚠️ ONE attempt: a retry after a lost answer queues the label twice.
+    await createFirestoreRecipesSource(() => Promise.resolve(kit), 'bakery').queuePrintJob({});
+    expect(fs.runTransaction.mock.calls[0]).toHaveLength(3);
+    expect((fs.runTransaction.mock.calls[0] as unknown[])[2]).toEqual({ maxAttempts: 1 });
     fs.runTransaction.mockRejectedValueOnce(new Error('permission-denied'));
     await expect(createFirestoreRecipesSource(() => Promise.resolve(kit), 'bakery').queuePrintJob({})).rejects.toThrow('permission-denied');
     await expect(createFirestoreRecipesSource(() => Promise.reject(new Error('chunk')), 'bakery').queuePrintJob({})).rejects.toThrow('chunk');

@@ -44,16 +44,16 @@ describe('which road Print takes', () => {
   });
 
   test('a computer answering with an agent that knows the picture: ready', () => {
-    expect(imageAgentState([agent(at(-1000), '1.1.0')], T0)).toBe('ready');
+    expect(imageAgentState([agent(at(-1000), '1.2.0')], T0)).toBe('ready');
     expect(imageAgentState([agent(at(-STALE_AFTER_MS + 1000), '1.2.0')], T0)).toBe('ready');
     expect(imageAgentState([agent(at(-1000), '2.0.0')], T0)).toBe('ready');
   });
 
   test('computers that reported once and none answering now: offline', () => {
-    expect(imageAgentState([agent(at(-STALE_AFTER_MS - 1), '1.1.0')], T0)).toBe('offline');
-    expect(imageAgentState([agent('not a time', '1.1.0')], T0)).toBe('offline');
+    expect(imageAgentState([agent(at(-STALE_AFTER_MS - 1), '1.2.0')], T0)).toBe('offline');
+    expect(imageAgentState([agent('not a time', '1.2.0')], T0)).toBe('offline');
     // ⚠️ A clock in the future is no answer, exactly as on the standard label.
-    expect(imageAgentState([agent(at(HEARTBEAT_MS + 1000), '1.1.0')], T0)).toBe('offline');
+    expect(imageAgentState([agent(at(HEARTBEAT_MS + 1000), '1.2.0')], T0)).toBe('offline');
   });
 
   test('answering, but every agent too old to print a picture: outdated (it would refuse the job)', () => {
@@ -63,11 +63,11 @@ describe('which road Print takes', () => {
   });
 
   test('ONE old computer answering is enough to keep the queue off: it would take some of the jobs and refuse them', () => {
-    expect(imageAgentState([agent(at(-1000), '1.0.1'), agent(at(-2000), '1.1.0')], T0)).toBe('outdated');
-    expect(imageAgentState([agent(at(-1000), '1.2.0'), agent(at(-2000), '1.1.0')], T0)).toBe('ready');
+    expect(imageAgentState([agent(at(-1000), '1.0.1'), agent(at(-2000), '1.2.0')], T0)).toBe('outdated');
+    expect(imageAgentState([agent(at(-1000), '1.3.0'), agent(at(-2000), '1.2.0')], T0)).toBe('ready');
     // A stale old computer is not answering, so it takes nothing: the new one alone decides.
-    expect(imageAgentState([agent(at(-STALE_AFTER_MS - 1), '1.0.1'), agent(at(-2000), '1.1.0')], T0)).toBe('ready');
-    expect(imageAgentState([agent(at(-1000), '1.0.1'), agent(at(-STALE_AFTER_MS - 1), '1.1.0')], T0)).toBe('outdated');
+    expect(imageAgentState([agent(at(-STALE_AFTER_MS - 1), '1.0.1'), agent(at(-2000), '1.2.0')], T0)).toBe('ready');
+    expect(imageAgentState([agent(at(-1000), '1.0.1'), agent(at(-STALE_AFTER_MS - 1), '1.2.0')], T0)).toBe('outdated');
   });
 
   test('versions are compared number by number', () => {

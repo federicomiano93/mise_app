@@ -342,7 +342,7 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
   // ── The roads to paper ─────────────────────────────────────────────────────
   // The shop computer's queue when one that knows picture labels is answering; this device's print window otherwise, and
   // beside it when the queue is on offer.
-  const job = usePrintJob(store);
+  const job = usePrintJob(store, `haccp:${recipe.id}`);
   const { now: presenceNow, refresh: refreshClock } = usePresenceClock(printAgents.length > 0);
   const queueReady = imageAgentState(printAgents, presenceNow) === 'ready';
   const [confirm, confirmDialog] = useConfirm();
@@ -355,6 +355,15 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
     setSendNote(null);
     resetJob();
   }, [queueReady, resetJob]);
+  // «Printed» is about the label that was printed: another lot or date on screen, and it goes.
+  useEffect(() => { resetJob(); }, [typedKey, resetJob]);
+  // What was typed is held (an update's reload would lose it) until the label is out: after «the roll has run out» it is
+  // needed again.
+  const sentKey = useRef<string | null>(null);
+  const outcome = job.state.kind;
+  useEffect(() => {
+    if (outcome === 'printed' || outcome === 'sent') setPrintedKey(sentKey.current);
+  }, [outcome]);
 
   // A day that turned since the last look redraws the label with today's dates first; Print comes back with the new drawing.
   const dayTurned = (): boolean => {
@@ -392,6 +401,7 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
       return;
     }
     setSendNote(null);
+    sentKey.current = typedKey;
     const queued = await job.send(async () => {
       let payload: string;
       try {
@@ -409,10 +419,7 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
       }
       return made as unknown as Record<string, unknown>;
     });
-    if (queued) {
-      setPrintedKey(typedKey);
-      announceAction('haccp-label-printed');
-    }
+    if (queued) announceAction('haccp-label-printed');
   };
 
   const neutral = (key: MessageKey): ReactNode => <p className={styles.checking} aria-busy="true">{t(key)}</p>;
@@ -529,7 +536,9 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
           <button
             type="button"
             className={`${styles.button} ${styles.printButton}`}
-            disabled={off || (queueReady && job.busy)}
+            disabled={off}
+            // aria-disabled, not disabled: the pressed button would lose the keyboard's focus.
+            aria-disabled={queueReady && job.busy ? true : undefined}
             onClick={queueReady ? () => { void sendToShopComputer(); } : printWindow}
           >
             <Printer aria-hidden="true" />

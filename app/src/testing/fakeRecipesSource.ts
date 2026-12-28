@@ -299,6 +299,7 @@ export function fakeRecipesSource(
       queueMicrotask(() => { if (held.has(tell)) tell(); });
       return () => { held.delete(tell); };
     }),
+    printQueueBusy: vi.fn<RecipesSource['printQueueBusy']>(async () => false),
     withdrawPrintJob: vi.fn<RecipesSource['withdrawPrintJob']>(async id => {
       if (jobDocs.get(id)?.status !== 'queued') return false;
       fake.setJob(id, null);

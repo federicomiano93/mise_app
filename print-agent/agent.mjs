@@ -101,7 +101,7 @@ function loadConfig() {
     die(`No settings file at ${path}.\nCopy print-agent/print-agent.example.json there and fill it in.`);
   }
   let cfg;
-  try { cfg = JSON.parse(raw); } catch (e) { die(`${path} is not valid JSON: ${e.message}`); }
+  try { cfg = JSON.parse(raw); } catch { die(`${path} is not valid JSON.`); }   // never e.message: it can quote the password
 
   for (const key of ['email', 'password', 'locationId', 'printer']) {
     if (!cfg[key]) die(`${path} is missing "${key}".`);
@@ -329,13 +329,40 @@ async function finish(app, session, job, ok, error, confirmed = false) {
     updateMask: { fieldPaths: Object.keys(fields) },
     currentDocument: { exists: true },
   });
-  // ⚠️ A PRINTED JOB IS CLEARED AWAY. An unbounded queue is unbounded reads, on
-  // every app open, for ever.
-  if (ok) await commitWrite(app, session, { delete: job._name });
+}
+
+// ⚠️⚠️ WHAT HAPPENED ON PAPER IS NOT CHANGED BY A NETWORK THAT DROPS WHILE IT IS WRITTEN DOWN (28 Dec 2026): a label that is
+// out must never end up «failed», or somebody prints it again. So the writing is tried again by itself, and when it cannot
+// be done the job stays «claimed»: the app then says it does not know, which is the truth.
+async function report(write, waits = [1000, 3000, 6000, 10000]) {
+  for (const ms of [...waits, null]) {
+    try { await write(); return true; } catch { if (ms !== null) await new Promise(r => setTimeout(r, ms)); }
+  }
+  return false;
+}
+
+// ⚠️ A PRINTED JOB IS CLEARED AWAY (an unbounded queue is unbounded reads), BUT A MINUTE LATER: deleted at once, a phone whose
+// Wi-Fi blinked would find it gone and could not tell printed from failed. A failed one stays until the sweep, so its reason
+// can still be read.
+const KEEP_DONE_MS = 60 * 1000;
+const printed = [];
+async function clearPrinted(app, session, now = Date.now()) {
+  while (printed.length > 0 && now - printed[0].at > KEEP_DONE_MS) {
+    await commitWrite(app, session, { delete: printed[0].name });
+    printed.shift();
+  }
+}
+
+// expiredJobs also names every job just finished, whose outcome a phone may still be reading: only the old ones go.
+function oldJobs(jobs, now) {
+  return expiredJobs(jobs, now, JOB_TTL_MS).filter((job) => {
+    const made = Date.parse(job.createdAt);
+    return !Number.isFinite(made) || now - made > JOB_TTL_MS;
+  });
 }
 
 async function sweep(app, cfg, session, jobs) {
-  for (const job of expiredJobs(jobs, Date.now(), JOB_TTL_MS)) {
+  for (const job of oldJobs(jobs, Date.now())) {
     await commitWrite(app, session, { delete: job._name });
   }
 }
@@ -558,6 +585,8 @@ async function main() {
         lastSweep = Date.now();
       }
 
+      await clearPrinted(app, session);
+
       const job = nextJob(jobs, Date.now(), JOB_TTL_MS);
       if (job) {
         busyUntil = Date.now() + BUSY_FOR_MS;
@@ -568,16 +597,19 @@ async function main() {
           // labels. A job that is not one ^XA … ^XZ label made of the app's own
           // commands is marked failed and never sent (js/print-queue-model.js).
           if (!isSingleLabel(job.payload)) {
-            await finish(app, session, job, false, 'Refused: not a single label made by the app');
+            await report(() => finish(app, session, job, false, 'Refused: not a single label made by the app'));
             console.error(`${when}  REFUSED a job that is not a single label`);
           } else {
-            try {
-              const confirmed = await printJob(cfg, job.payload);
-              await finish(app, session, job, true, '', confirmed);
+            let confirmed = false;
+            let failure = null;
+            try { confirmed = await printJob(cfg, job.payload); } catch (err) { failure = err.message; }
+            if (failure === null) {
+              await report(() => finish(app, session, job, true, '', confirmed));
+              printed.push({ name: job._name, at: Date.now() });
               console.log(`${when}  printed 1 label`);
-            } catch (err) {
-              await finish(app, session, job, false, err.message);
-              console.error(`${when}  FAILED: ${err.message}`);
+            } else {
+              await report(() => finish(app, session, job, false, failure));
+              console.error(`${when}  FAILED: ${failure}`);
             }
           }
         }
@@ -591,7 +623,7 @@ async function main() {
 }
 
 // Exported for the tests; nothing else imports this file.
-export { encode, decode, toDoc, fromDoc, readAppConfig, printerName, labelBytes, printToTcp, darknessOf, jobText, jobFromDoc, setupConfig, JOB_TTL_MS, VERSION };
+export { encode, decode, toDoc, fromDoc, readAppConfig, printerName, labelBytes, printToTcp, darknessOf, jobText, jobFromDoc, oldJobs, report, setupConfig, JOB_TTL_MS, VERSION };
 
 if (process.argv[1] && process.argv[1].endsWith('agent.mjs')) {
   (process.argv.includes('--setup') ? setup() : main()).catch((err) => die(err.stack || err.message));

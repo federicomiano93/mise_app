@@ -4,6 +4,10 @@ import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { LOAD, renderRecipes } from '../testing/renderRecipes';
 import type { StoredDoc } from './recipesSource';
 import { closePrintHost } from './printHost';
+import { forgetPrintJobs } from '../labels/usePrintJob';
+
+// The jobs under way outlive the screen on purpose: each test starts with none.
+afterEach(forgetPrintJobs);
 
 // The HACCP list and the HACCP label screen (image labels step 2). jsdom has no 2D canvas and no layout, so the drawing
 // (labelCanvas) and the typeface (labelFonts) are replaced by stand-ins that answer what the browser would; everything else

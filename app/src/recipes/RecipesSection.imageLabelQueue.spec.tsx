@@ -5,6 +5,10 @@ import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { LOAD, renderRecipes } from '../testing/renderRecipes';
 import type { StoredDoc } from './recipesSource';
 import { closePrintHost } from './printHost';
+import { forgetPrintJobs } from '../labels/usePrintJob';
+
+// The jobs under way outlive the screen on purpose: each test starts with none.
+afterEach(forgetPrintJobs);
 
 // The «with logo» label's Print button (step 1b): the road is the shop computer's heartbeat. A fresh beat from an agent
 // that knows the image label queues the job; a stale or old one, or none, keeps the system's print dialog and says why
@@ -67,7 +71,7 @@ const LOGO = { png: 'data:image/png;base64,AAAA', width: 1320, height: 300 };
 const MIN = 60_000;
 const beat = (agoMs: number, version?: string): StoredDoc =>
   ({ id: 'pc', lastSeenAt: new Date(Date.now() - agoMs).toISOString(), ...(version === undefined ? {} : { version }) });
-const READY = () => [beat(MIN, '1.1.0')];
+const READY = () => [beat(MIN, '1.2.0')];
 
 function open(printAgents: StoredDoc[], { lang = 'en', text }: { lang?: 'en' | 'it'; text?: string } = {}) {
   const source = fakeRecipesSource({
@@ -135,7 +139,7 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
       expect(main().queryByText(/printed/i)).toBeNull();
       expect(actions).toContain('label-printed');
       // Off until the computer has had its say.
-      expect(printButton()).toBeDisabled();
+      expect(printButton()).toHaveAttribute('aria-disabled', 'true');
     } finally {
       window.removeEventListener('mise:action', listen);
     }
@@ -157,7 +161,7 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
     const release = source.holdQueue();
     const button = printButton();
     await act(async () => { fireEvent.click(button); fireEvent.click(button); });
-    expect(printButton()).toBeDisabled();
+    expect(printButton()).toHaveAttribute('aria-disabled', 'true');
     await act(async () => { release(); await Promise.resolve(); });
     await waitFor(() => { expect(source.jobs).toHaveLength(1); });
     expect(source.queuePrintJob).toHaveBeenCalledTimes(1);
@@ -198,7 +202,7 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
     expect(await main().findByText(WAITING)).toBeInTheDocument();
     act(() => { source.setJob('job-1', { status: 'done' }); });
     expect(await main().findByText('Sent to the printer')).toBeInTheDocument();
-    act(() => { source.setPrintAgents([beat(STALE_AFTER_MS + MIN, '1.1.0')]); });
+    act(() => { source.setPrintAgents([beat(STALE_AFTER_MS + MIN, '1.2.0')]); });
     expect(await main().findByText(OFFLINE)).toBeVisible();
     expect(main().queryByText('Sent to the printer')).toBeNull();
   });
@@ -210,9 +214,10 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
     await main().findByText(WAITING);
     act(() => { source.setJob('job-1', { status: 'claimed' }); });
     expect(main().getByText('Printing…')).toBeInTheDocument();
-    expect(printButton()).toBeDisabled();
+    expect(printButton()).toHaveAttribute('aria-disabled', 'true');
     act(() => { source.setJob('job-1', { status: 'done', confirmed: true }); });
     expect(main().getByText('Printed')).toHaveAttribute('data-tone', 'done');
+    expect(printButton()).not.toHaveAttribute('aria-disabled');
     expect(printButton()).toBeEnabled();
   });
 
@@ -236,8 +241,8 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
     await preview();
     source.holdQueue();
     await act(async () => { fireEvent.click(printButton()); });
-    expect(printButton()).toBeDisabled();
-    act(() => { source.setPrintAgents([beat(STALE_AFTER_MS + MIN, '1.1.0')]); });
+    expect(printButton()).toHaveAttribute('aria-disabled', 'true');
+    act(() => { source.setPrintAgents([beat(STALE_AFTER_MS + MIN, '1.2.0')]); });
     expect(await main().findByText(OFFLINE)).toBeVisible();
     expect(printButton()).toHaveTextContent('Print dialog');
     expect(printButton()).toBeEnabled();
@@ -249,7 +254,7 @@ describe('a fresh beat from an agent that knows the image label: the queue', () 
 describe('no queue: the system print dialog', () => {
   it('a stale beat: the sentence, «Print dialog», and a tap opens the dialog and queues nothing', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
-    const { source, user } = open([beat(STALE_AFTER_MS + MIN, '1.1.0')]);
+    const { source, user } = open([beat(STALE_AFTER_MS + MIN, '1.2.0')]);
     await preview();
     const sentence = main().getByText(OFFLINE);
     expect(sentence.closest('[role="status"]')).not.toBeNull();

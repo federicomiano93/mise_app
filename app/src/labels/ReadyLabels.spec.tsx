@@ -8,6 +8,10 @@ import type { StoredDoc } from '../recipes/recipesSource';
 import { fakeRecipesSource } from '../testing/fakeRecipesSource';
 import { LOAD, renderRecipes } from '../testing/renderRecipes';
 import { labelsScreenName } from './labelsPath';
+import { forgetPrintJobs } from './usePrintJob';
+
+// The jobs under way outlive the screen on purpose: each test starts with none.
+afterEach(forgetPrintJobs);
 
 // «Ready labels»: the list of finished pictures, one label's preview and its Print. jsdom has no 2D canvas: the drawing is
 // a stand-in; the unpacking of the dots and the job are real.
@@ -110,7 +114,7 @@ describe('one label', () => {
     expect(isSingleLabel(job.payload)).toBe(true);
     expect(job.payload as string).toContain('^POI');
     expect(job.payload as string).toContain(graphic);
-    expect(printButton()).toBeDisabled();
+    expect(printButton()).toHaveAttribute('aria-disabled', 'true');
     act(() => { source.setJob('job-1', { status: 'failed', error: 'after:head-open' }); });
     expect(main().getByText('The printer is open. The label comes out once it is fixed: don’t print again.')).toBeInTheDocument();
     expect(print).not.toHaveBeenCalled();
