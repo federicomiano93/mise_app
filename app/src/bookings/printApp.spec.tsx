@@ -83,7 +83,7 @@ describe('a slip from a booking', () => {
     const card = await screen.findByRole('region', { name: 'Anna; Finta=#' }, LOAD);
     await user.click(within(card).getByRole('button', { name: 'Print for the lab' }));
     await waitFor(() => { expect(openPrintApp).toHaveBeenCalledTimes(1); });
-    expect(opened().job).toBe(`1\nxAnna; Finta=# [1]\nn${'-'.repeat(42)}\nb1,5 kg Focaccia\nxsenza cipolla`);
+    expect(opened().job).toBe(`1\nxAnna; Finta=#       1\nn${'-'.repeat(42)}\nb1,5 kg Focaccia\nxsenza cipolla`);
     expect(screen.getByText('Sent to the Mise Print app: it says whether it printed.')).toBeInTheDocument();
     expect(screen.queryByText('Printed ✓')).toBeNull();
     expect(print).not.toHaveBeenCalled();

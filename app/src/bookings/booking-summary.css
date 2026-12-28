@@ -1,0 +1,98 @@
+/*
+  booking-summary.css — the bookings summary on A4 (28 Dec 2026). A plain global stylesheet, black on white and no token, like
+  booking-slip.css (which hides the app while the host prints). The page itself is booking-summary-page.css.
+
+  ⚠️ CHROME 101 (the shop tablet) does not honour `break-after: avoid` when printing: a heading is kept with what follows by the
+  ::after below, an unbreakable block taller than the heading, pulled back by a negative margin.
+*/
+
+.bk-sum {
+  background: #fff;
+  color: #000;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 11pt;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.bk-sum h1 {
+  margin: 0;
+  font-size: 16pt;
+}
+
+.bk-sum h2 {
+  margin: 5mm 0 2mm;
+  font-size: 13pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.bk-sum h2::after {
+  content: "";
+  display: block;
+  height: 14mm;
+  margin-bottom: -14mm;
+}
+
+.bk-sum p {
+  margin: 0 0 1mm;
+}
+
+.bk-sum .bk-sum-notice {
+  padding: 1.5mm 2mm;
+  border: 0.4mm solid #000;
+  font-weight: 700;
+}
+
+.bk-sum table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.bk-sum th,
+.bk-sum td {
+  padding: 1.8mm 1.5mm;
+  border-bottom: 0.3mm solid #000;
+  text-align: left;
+  vertical-align: top;
+}
+
+.bk-sum td {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The products ordered: the quantity right after the name, as on screen. */
+.bk-sum .bk-sum-products {
+  width: auto;
+  max-width: 100%;
+}
+
+.bk-sum .bk-sum-variants {
+  padding-left: 4mm;
+  text-align: left;
+  white-space: normal;
+}
+
+.bk-sum tr,
+.bk-sum li {
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.bk-sum ul {
+  margin: 0;
+  padding-left: 5mm;
+}
+
+.bk-sum-tick {
+  display: inline-block;
+  width: 4mm;
+  height: 4mm;
+  margin-right: 3mm;
+  border: 0.4mm solid #000;
+  vertical-align: -0.5mm;
+}

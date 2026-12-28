@@ -2040,7 +2040,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly([
                'bakery', 'askPhone', 'whatsappReminder', 'modes',
                'slotFirst', 'slotLast', 'slotMinutes', 'slotLimit',
-               'perPieceSlips', 'extras'
+               'perPieceSlips', 'extras',
+               'summaryKg', 'summaryTakings', 'summaryChanges'
              ])
           && (!('askPhone' in request.resource.data) || request.resource.data.askPhone is bool)
           && (!('whatsappReminder' in request.resource.data)
@@ -2064,6 +2065,12 @@ service cloud.firestore {
                   && request.resource.data.slotLimit <= 999))
           && (!('perPieceSlips' in request.resource.data)
               || request.resource.data.perPieceSlips is bool)
+          // What the bookings summary shows beside bookings and pieces; missing = off.
+          && (!('summaryKg' in request.resource.data) || request.resource.data.summaryKg is bool)
+          && (!('summaryTakings' in request.resource.data)
+              || request.resource.data.summaryTakings is bool)
+          && (!('summaryChanges' in request.resource.data)
+              || request.resource.data.summaryChanges is bool)
           // A list: rules cannot look inside it, so only its size (each word ≤ 40 is the app's).
           && (!('extras' in request.resource.data)
               || (request.resource.data.extras is list

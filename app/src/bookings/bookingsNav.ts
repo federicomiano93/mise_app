@@ -14,7 +14,7 @@ export function openedFromList(day: string): typeof FROM_LIST & { readonly booki
 // the day a new booking starts on. The section opens on it; null when the state names none.
 export function dayOfState(state: unknown): string | null {
   if (typeof state !== 'object' || state === null) return null;
-  for (const key of ['bookingSavedDate', 'bookingDay', 'newBookingDate']) {
+  for (const key of ['bookingSavedDate', 'bookingDay', 'newBookingDate', 'summaryDate']) {
     const value = (state as Record<string, unknown>)[key];
     if (typeof value === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value)) return value;
   }
@@ -34,6 +34,17 @@ export function newFromList(date: string | null): typeof FROM_LIST & { readonly 
 export function newBookingDateOf(state: unknown): string {
   if (typeof state !== 'object' || state === null || !('newBookingDate' in state)) return '';
   const value = (state as { newBookingDate: unknown }).newBookingDate;
+  return typeof value === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value : '';
+}
+
+// The summary opened from the list: it starts on the day picked in the calendar, past days included.
+export function summaryFromList(day: string): typeof FROM_LIST & { readonly summaryDate: string } {
+  return { ...FROM_LIST, summaryDate: day };
+}
+
+export function summaryDateOf(state: unknown): string {
+  if (typeof state !== 'object' || state === null || !('summaryDate' in state)) return '';
+  const value = (state as { summaryDate: unknown }).summaryDate;
   return typeof value === 'string' && /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(value) ? value : '';
 }
 

@@ -1,0 +1,201 @@
+/* «Riepilogo ordinazioni»: a card with the form bar (Back · title · Print), the two dates, then the parts separated by a thin line.
+   ⚠️ NOTHING ON THE CARD MAY CLIP (no `overflow`): the form bar sticks to the top. */
+
+.screen {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.screen .print {
+  min-height: var(--hit-lg);
+  padding: 0 var(--s4);
+  border-radius: var(--r-lg);
+  font-size: var(--fs-lg);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  overflow-wrap: anywhere;
+}
+
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.notices:empty {
+  margin-bottom: calc(-1 * var(--s3));
+}
+
+.broken {
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+/* Side by side; one under the other when the screen is too narrow for both. */
+.dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+
+.date {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+  max-width: 240px;
+}
+
+.label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.input:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.max {
+  color: var(--warn-ink);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+  padding-top: var(--s3);
+  border-top: 1px solid var(--line);
+}
+
+.heading {
+  font-size: var(--fs-md);
+  font-weight: 650;
+}
+
+.line {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+/* The products ordered: name, how many and the button side by side, in columns as wide as their words. */
+.products {
+  display: grid;
+  grid-template-columns: auto auto minmax(var(--hit), 1fr);
+  margin: 0;
+  padding: 0;
+  font-size: var(--fs-sm);
+  list-style: none;
+}
+
+.products > li {
+  display: contents;
+}
+
+.name,
+.count,
+.more {
+  display: flex;
+  align-items: center;
+  min-height: var(--hit);
+  border-top: 1px solid var(--line);
+}
+
+.products > li:first-child > .name,
+.products > li:first-child > .count,
+.products > li:first-child > .more {
+  border-top: 0;
+}
+
+.name {
+  min-width: 0;
+  padding: var(--s1) var(--s3) var(--s1) 0;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.count {
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.chevron {
+  width: 22px;
+  height: 22px;
+}
+
+.toggle[aria-expanded="true"] .chevron {
+  transform: rotate(180deg);
+}
+
+/* How many of each weight, under its product. */
+.weightLines {
+  grid-column: 1 / -1;
+  margin: 0 0 var(--s3);
+  padding: var(--s2) var(--s4);
+  border-radius: var(--r-md);
+  background: var(--accent-tint);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.7;
+  list-style: none;
+}
+
+.uncounted {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  margin: 0;
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+  font-size: var(--fs-sm);
+  list-style: none;
+}

@@ -673,3 +673,79 @@ scrolling ancestor's bottom, and scrolls that ancestor (else the page) so the bo
 edit or a caret move into an earlier word closes the window. (5) «Unsaved changes» compares the name trimmed (`sameDraft`). (6)
 `z-index` 1, under the form bar's 2, so a scrolled window slides under the bar and never over Save. (7) The two lists are folded once
 at load; the accent range and the no-break space are escapes in the source.
+
+## Slot sheet and boxed number — as built (28 Dec 2026)
+
+Step 0 of the plan of 28 Dec 2026 (0 this, 1 categories, 2 the summary). No rules change, no saved shape changed.
+
+- **The lab slip:** the customer's name on the left and, boxed in black on the right, the pieces of the WHOLE booking (`pieceCount`;
+  it was «Anna Finta [3]»); the weight has its own line under the product. `BookingSlips.tsx` + `booking-slip.css`, and the text twin
+  `slipText.ts`: the number double size against the right edge, on the name's line when both fit 21 columns, else on its own line right
+  after. The number never wraps and is never cut.
+- **«Stampa fascia» / «Print slot»**: a printer icon beside the settings gear (`SlotSheetButton.tsx`; the owner's choice on the tablet, it was a
+  wide button beside the day's title), for every member, when the picked day has a booking still to hand over (to do or ready); the dialog
+  says the day.
+  `SlotSheetDialog.tsx`: the slots with bookings as checkboxes with their counts, the only one (today the first not ended, else the first)
+  ticked, and «Tutto il giorno» above them when there are several (the owner's ask on the tablet). ⚠️ Every slot starts on a sheet of its
+  own: a slip does not say its time. Slots past 1000 together → «scegli meno fasce»; «Mostra il peso»; the tip to print at 100%. Weight off and one booking with the same product in two weights → a warning. One
+  booking above 300 pieces (a mistyped quantity) or a slot above 1000 prints nothing. The default slot is taken once, and a slot
+  emptied by another device leaves none chosen: a booking arriving never changes what Print prints.
+- ⚠️ **Incomplete data is said, never a block:** offline, not yet confirmed by the server, a broken reading or a cut month → «Le ordinazioni
+  potrebbero non essere tutte»; «per piece» on with no readable price list → those products would get a single slip.
+- **The switch is this DEVICE's:** `bookings-slot-sheet-weight`, under the new kept prefix `bookings-slot-sheet-` in both
+  `js/local-data.js` and `shared/src/local-data.ts`. The printer's keys stay out of the keep-list.
+- **Pure half `slotSheet.ts`:** a booking belongs to the slot with start <= time < end; one outside every slot, or in a venue without
+  slots, to its hour: none is lost. One slip per piece (`labSlips(…, 'perPiece')`), by time, name, number.
+- **The sheet** (`SlotSheetPages.tsx`, `slot-sheet.css`, its own `@page` in `booking-slip-sheet-page.css`): A4 upright, rectangles of
+  65 x 35 mm, 3 a row, 7 rows, side margins 7.5 mm, dashed cut lines shared by neighbours, only used rectangles drawn, day + slot + counts
+  (+ «1/2») on every page. No phone, price, address or booking number.
+- ⚠️ **A note is never cut.** The room a text needs is ESTIMATED, generously (no DOM measuring); the text steps down to 8pt (name 9pt), then
+  the slip takes two rectangles, the row, more rows, and never splits across pages. There is no `overflow: hidden` on the sheet.
+- ⚠️ `SlotSheetPages.tsx`, not `SlotSheet.tsx`: on Windows that name and `slotSheet.ts` are the same file to the resolver.
+- **Measured** (`algprobe/mise-drive/drive-mise2-bookings-sheet.mjs` + `measure-sheet-pdf.py`): IT and EN at 1024, 360, 296, axe; the PDF is
+  210 x 297 mm with cut lines every 65 and 35 mm; an 80-character name, 200 product, 300 + 500 of notes, also all in «W», stay inside
+  their rectangles. **Not done:** the lab tablet, a sheet of real paper under a ruler, the receipt printer.
+
+## Categories — as built (28 Dec 2026)
+
+Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside `items`).
+
+- **Two optional keys on each item of `price-list/bookings`**, written by the settings' Save from Food cost and the recipe book, never typed
+  here. `category`: the recipe book's own word (`shared/src/card-categories.ts`, the rule Food cost groups its cards by, moved out of its
+  folder; a `recipe-<id>` card follows its recipe, any other its `foodcost-categories` name). `makes`: what ONE unit sold takes, in RAW
+  grams, `{ recipeId, grams }` or `{ ingredientId, name, grams }` (`shared/src/price-makes.ts`). ⚠️ Weights only: never a cost, a margin or
+  a loss percentage — the counter's staff read this list. The ingredient's name travels because they may not read the ingredients.
+- **By the kilo the unit is a kilo that comes OUT of the oven** (`productCooking`), so a piece of the card's cooked weight is the whole batch.
+  Cards inside cards are opened, with a loop and depth guard.
+- ⚠️ **Never guessed:** no pieces a batch, a cooked weight above the raw one, a piece of unknown weight, a line at 0, a card, a recipe or an ingredient gone → no `makes`.
+- ⚠️ **Not read is not «none»:** the recipes, the categories or the words refused, or not answered by the server yet, leave both keys as
+  published, so whoever cannot read the recipes (the sales side's owner) never wipes them. The form waits until each has answered or failed. Kept grams hold only while
+  the product is sold in the same unit; an ingredient or a recipe deleted since is «not known», so its `makes` goes.
+- **A list published before has neither key** and reads as before: no category button, the summary lists its products as not worked out. The
+  settings then say «Alcuni prodotti sono cambiati nel Food cost…» until the next Save, which now covers the category and the recipe too.
+- **The window** (`ProductPicker.tsx`): one button a category above the favourites, only categories with a bookable product, in the recipe
+  book's order, «Altro» last; one tap shows that category alone, a second tap or Back returns. «Cerca tra tutti i prodotti» stays. With no
+  favourite the window opens on the categories; with no category at all it is the window it was. The settings' list is grouped the same way.
+- **Driven** by `algprobe/mise-drive/drive-mise2-bookings-categories.mjs`. **Not done:** the lab tablet.
+
+## Bookings summary — as built (28 Dec 2026)
+
+- **Door** «Riepilogo» above the printer door; `/bookings/summary` (usage name `bookings-summary`), full width on the split, everybody who
+  sees Bookings. It starts on the picked day (opened by its address alone: today), 31 days at most.
+- **Data:** the section's one listener follows the range (as it follows the form's day); the price list; the recipe book, live only while
+  the screen is open. The sums are `shared/src/booking-needs.ts`, the words `bookings/summaryWords.ts`.
+- **Parts** (shortened at the owner's ask, 28 Dec 2026): «Ordinazioni» says only bookings and pieces; the kilos, the takings (with the
+  bookings without a price) and the bookings with changes each have a switch in the settings, group «Riepilogo» (`summaryKg`,
+  `summaryTakings`, `summaryChanges` in `config/bookings`, missing = off, ⚠️ **rules first** at the release). «Prodotti ordinati» is one flat
+  list, a category's products side by side with no heading or sum, the quantity right after the name. On screen it is the number alone and a
+  button opening how many of each weight («2 da 750 g»), only where a piece has a weight. The paper, which cannot be tapped, says the weights.
+- **«Ingredienti da preparare»** (the owner's ask, 28 Dec 2026; it replaced «Preparazioni da fare» and «Ingredienti di base»): the dough balls
+  counted, a button for how many of each size and their kilos in all; then every ingredient of the products' recipes summed. ⚠️ One level:
+  «Broccoli saltati» as the scacciata asks for them, its button says what goes in raw, by
+  that recipe's cooking loss (⚠️ with no loss written it says so; rows with no weight are named). A ball is a recipe row named «Panetto…».
+- **Notices, never a block:** no signal, bookings not confirmed or a broken stream; a cut month; the products refused; recipes refused or not
+  from the server. ⚠️ A Wi-Fi with no internet behind it reads as online: the browser cannot tell.
+- **Paper** (`SummarySheet.tsx`, page kind `summary`, A4): the same parts with a tick box before each preparation and ingredient, no
+  customer name, phone or note. Its words, numbers and dates are the screen's: it stays in the kitchen.
+- **Driven** by `algprobe/mise-drive/drive-mise2-bookings-summary.mjs` (IT and EN at 1024, 360, 296, axe), its A4 measured from the PDF by
+  `measure-summary-pdf.py`. **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).

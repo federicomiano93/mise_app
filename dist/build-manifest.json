@@ -13,8 +13,8 @@
       }
     },
     "dist/calculator.js": {
-      "sha": "c06d5951aab2dd11",
-      "mapSha": "78d84e98295f62aa",
+      "sha": "38d092b52e53453e",
+      "mapSha": "0620a33b2ce73e7a",
       "inputs": {
         "js/allergen-model.js": "50434c6cea85b7de",
         "js/app-version.js": "41d275905d191c60",
@@ -72,7 +72,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location-title.js": "1414024d33ef69a1",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/log-add.js": "0e2dc1681df3e36c",
@@ -142,8 +142,8 @@
       }
     },
     "dist/catalogue.js": {
-      "sha": "09f33c3371784a25",
-      "mapSha": "959a07cc1cd92da8",
+      "sha": "4cc202c7a516c749",
+      "mapSha": "3267ff4a4d85fca1",
       "inputs": {
         "js/allergen-match.js": "db54e694c42039c0",
         "js/allergen-model.js": "50434c6cea85b7de",
@@ -221,7 +221,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
         "js/order-cost.js": "1b018baac8be8a9a",
@@ -284,8 +284,8 @@
       }
     },
     "dist/clients.js": {
-      "sha": "560a7aa85a11c21b",
-      "mapSha": "010ff4cf4464bc79",
+      "sha": "5b3afc82bf27d20d",
+      "mapSha": "7016d394c1e3e816",
       "inputs": {
         "js/allergen-model.js": "50434c6cea85b7de",
         "js/app-version.js": "41d275905d191c60",
@@ -332,7 +332,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
         "js/order-unit.js": "e3ee9a62a60959f7",
@@ -388,8 +388,8 @@
       }
     },
     "dist/foodcost.js": {
-      "sha": "ad3fb40f53d06bbf",
-      "mapSha": "cdef53022415f4a0",
+      "sha": "1e7c776e498cc544",
+      "mapSha": "a3a8ac15d7b5c59b",
       "inputs": {
         "js/allergen-model.js": "50434c6cea85b7de",
         "js/app-version.js": "41d275905d191c60",
@@ -448,7 +448,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
         "js/order-unit.js": "e3ee9a62a60959f7",
@@ -506,8 +506,8 @@
       }
     },
     "dist/index.js": {
-      "sha": "88cf2d84c380456b",
-      "mapSha": "2e8c77de4fb456cb",
+      "sha": "92669a62f8738c02",
+      "mapSha": "ec7dbf143ec3039e",
       "inputs": {
         "js/allergen-model.js": "50434c6cea85b7de",
         "js/app-version.js": "41d275905d191c60",
@@ -556,7 +556,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location-title.js": "1414024d33ef69a1",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
@@ -639,8 +639,8 @@
       }
     },
     "dist/inventory.js": {
-      "sha": "79af322b64eb42e1",
-      "mapSha": "8aaa00bc97d9464a",
+      "sha": "0b55a2e7619f9587",
+      "mapSha": "11706da5b4253bfe",
       "inputs": {
         "js/allergen-model.js": "50434c6cea85b7de",
         "js/app-version.js": "41d275905d191c60",
@@ -684,7 +684,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
         "js/order-cost.js": "1b018baac8be8a9a",
@@ -743,8 +743,8 @@
       }
     },
     "dist/order.js": {
-      "sha": "a678dba5e235f5fa",
-      "mapSha": "c27e25645c01df62",
+      "sha": "c1a104cfa4012851",
+      "mapSha": "d6c752b1f1367522",
       "inputs": {
         "js/allergen-model.js": "50434c6cea85b7de",
         "js/calculator-config.js": "9078e52d96eab707",
@@ -760,7 +760,7 @@
         "js/home-cards.js": "07b82a95ad08ba72",
         "js/i18n-dom.js": "6e9d8700a6b5db94",
         "js/keyboard-done.js": "571c769004340cf9",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
         "js/pages/order.js": "dfd3c09352bc180f",
@@ -780,8 +780,8 @@
       }
     },
     "dist/orders.js": {
-      "sha": "ae91a07b55288a97",
-      "mapSha": "c238b75e68207ffc",
+      "sha": "3ddfb4841517c105",
+      "mapSha": "2e9c5416cf46bc60",
       "inputs": {
         "js/allergen-match.js": "db54e694c42039c0",
         "js/allergen-model.js": "50434c6cea85b7de",
@@ -821,7 +821,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
         "js/order-cost.js": "1b018baac8be8a9a",
@@ -938,8 +938,8 @@
       }
     },
     "dist/pastries.js": {
-      "sha": "7a0310583b5960f2",
-      "mapSha": "172af0e08f18b408",
+      "sha": "d966287afebebad0",
+      "mapSha": "2998b79286bd0fb5",
       "inputs": {
         "js/allergen-model.js": "50434c6cea85b7de",
         "js/app-version.js": "41d275905d191c60",
@@ -972,7 +972,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
         "js/order-unit.js": "e3ee9a62a60959f7",
@@ -1045,8 +1045,8 @@
       }
     },
     "dist/suppliers.js": {
-      "sha": "424242afcfd7a34a",
-      "mapSha": "e9d1a75a93def4f9",
+      "sha": "ecf6eabc500d1f9e",
+      "mapSha": "aa89eaf8515e74a0",
       "inputs": {
         "js/allergen-match.js": "db54e694c42039c0",
         "js/allergen-model.js": "50434c6cea85b7de",
@@ -1085,7 +1085,7 @@
         "js/kiosk-model.js": "684c3445ac304c1f",
         "js/kiosk-orders.js": "c891b77650fb9f03",
         "js/kiosk.js": "78264000f6232c82",
-        "js/local-data.js": "c6dfd9f3ee09711a",
+        "js/local-data.js": "022b2994d0b0c537",
         "js/location.js": "0bf3beb2a2fe7a6f",
         "js/market.js": "296703359daa115b",
         "js/order-cost.js": "1b018baac8be8a9a",

@@ -5631,6 +5631,7 @@ async function bookingSettings() {
     bakery: 'main', askPhone: false, whatsappReminder: false, modes: 'pickup',
     slotFirst: '08:00', slotLast: '13:00', slotMinutes: 60, slotLimit: 12,
     perPieceSlips: true, extras: ['Cipolla', 'Acciughe'],
+    summaryKg: true, summaryTakings: true, summaryChanges: false,
   };
   const readAs = who => () => fetch(`${FS}/${C}`, { headers: asAccount(who) });
 
@@ -5667,6 +5668,11 @@ async function bookingSettings() {
   await expectDenied('a limit of 1000', () => mergeWrite(C, { bakery: 'main', slotLimit: 1000 }, asAccount(ALICE)));
   await expectDenied('a limit with decimals', () => mergeWrite(C, { bakery: 'main', slotLimit: 2.5 }, asAccount(ALICE)));
   await expectDenied('perPieceSlips as text', () => mergeWrite(C, { bakery: 'main', perPieceSlips: 'yes' }, asAccount(ALICE)));
+  for (const key of ['summaryKg', 'summaryTakings', 'summaryChanges']) {
+    await expectAllowed(`${key} alone`, () => mergeWrite(C, { bakery: 'main', [key]: true }, asAccount(ALICE)));
+    await expectDenied(`${key} as text`, () => mergeWrite(C, { bakery: 'main', [key]: 'yes' }, asAccount(ALICE)));
+    await expectDenied(`${key} from an employee`, () => mergeWrite(C, { bakery: 'main', [key]: true }, asAccount(SAM)));
+  }
   await expectDenied('extras that are not a list', () => mergeWrite(C, { bakery: 'main', extras: 'Cipolla' }, asAccount(ALICE)));
   await expectAllowed('forty extras', () => mergeWrite(C, { bakery: 'main', extras: Array.from({ length: 40 }, (_, i) => `x${i}`) }, asAccount(ALICE)));
   await expectDenied('forty-one extras', () => mergeWrite(C, { bakery: 'main', extras: Array.from({ length: 41 }, (_, i) => `x${i}`) }, asAccount(ALICE)));

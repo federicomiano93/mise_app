@@ -81,6 +81,21 @@
   list-style: none;
 }
 
+/* One category of the recipe book: its word over its cards. */
+.category {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.categoryTitle {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

@@ -14,7 +14,7 @@ describe('priceItemOf', () => {
   it('takes only the name, the price and what it is for', () => {
     expect(priceItemOf(product())).toEqual({
       productId: 'p1', name: 'Focaccia', price: 12, per: 'kg', packSize: null, packUnit: null,
-      favourite: false, perPiece: false, weights: [], removable: null,
+      favourite: false, perPiece: false, weights: [], removable: null, category: null, makes: null,
     });
     expect(priceItemOf(product({ sellingMode: 'piece', sellingPrice: 2.505 }))).toMatchObject({ per: 'piece', price: 2.51 });
     expect(priceItemOf(product({ sellingMode: 'pack', packSize: 250, packUnit: 'g' }))).toMatchObject({ per: 'pack', packSize: 250, packUnit: 'g' });
@@ -28,7 +28,7 @@ describe('priceItemOf', () => {
 
   it('⚠️ never copies a cost, a margin or a VAT rate', () => {
     const item = priceItemOf({ ...product(), vatRate: 10, foodCostTarget: 30, components: [{ qty: 1 }] } as never);
-    expect(Object.keys(item ?? {}).sort()).toEqual(['favourite', 'name', 'packSize', 'packUnit', 'per', 'perPiece', 'price', 'productId', 'removable', 'weights']);
+    expect(Object.keys(item ?? {}).sort()).toEqual(['category', 'favourite', 'makes', 'name', 'packSize', 'packUnit', 'per', 'perPiece', 'price', 'productId', 'removable', 'weights']);
   });
 
   it('refuses a product that cannot be priced', () => {
@@ -67,7 +67,7 @@ describe('readPriceList', () => {
     ] });
     expect(list.items).toEqual([{
       productId: 'c', name: 'C', price: 2, per: 'piece', packSize: null, packUnit: null,
-      favourite: false, perPiece: false, weights: [], removable: null,
+      favourite: false, perPiece: false, weights: [], removable: null, category: null, makes: null,
     }]);
   });
 
@@ -140,12 +140,12 @@ describe('the settings\' choices on an item', () => {
 
   it('an item without them (published before) reads as nothing chosen, removable never chosen', () => {
     const [item] = readPriceList({ items: [base] }).items;
-    expect(item).toMatchObject({ favourite: false, perPiece: false, weights: [], removable: null });
+    expect(item).toMatchObject({ favourite: false, perPiece: false, weights: [], removable: null, category: null, makes: null });
   });
 
   it('⚠️ a wrong choice is as if unset, never the end of the product', () => {
     const [item] = readPriceList({ items: [{ ...base, favourite: 'yes', perPiece: 1, weights: 'heavy', removable: 'Cipolla' }] }).items;
-    expect(item).toMatchObject({ productId: 'p1', favourite: false, perPiece: false, weights: [], removable: null });
+    expect(item).toMatchObject({ productId: 'p1', favourite: false, perPiece: false, weights: [], removable: null, category: null, makes: null });
   });
 
   it('weights: in (0, 50] kg, to the gram, each once, smallest first, at most twelve', () => {

@@ -1,0 +1,4 @@
+/* The page of «Stampa fascia» (28 Dec 2026): A4 upright, no margin — slot-sheet.css places everything in millimetres.
+
+   ⚠️⚠️ SWITCHED ON ONLY WHILE THOSE SHEETS PRINT, exactly as booking-slip-page.css (slipHost.tsx). */
+@page { size: A4 portrait; margin: 0; }

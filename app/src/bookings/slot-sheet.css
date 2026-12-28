@@ -1,0 +1,137 @@
+/*
+  slot-sheet.css — «Stampa fascia»: A4 sheets of slips to cut out (28 Dec 2026). A plain global stylesheet, black on white, like
+  booking-slip.css (which hides the app while a slip prints and draws the highlight). The page itself is booking-slip-sheet-page.css.
+
+  ⚠️ EVERY POSITION AND SIZE IN MILLIMETRES AND BY CLASS: the rectangles are 65 x 35 mm, 3 a row, 7 rows a page. Each is drawn
+  0.2 mm larger than its cell, so two neighbours share one cut line. ⚠️ NO overflow: hidden ANYWHERE: a note is never cut
+  (slotSheet.ts gives a long one more rectangles). The line heights and gaps are the ones slotSheet.ts counts with.
+*/
+
+.bk-sheet-page {
+  position: relative;
+  width: 210mm;
+  height: 290mm;
+  background: #fff;
+  color: #000;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+.bk-sheet-page + .bk-sheet-page {
+  break-before: page;
+  page-break-before: always;
+}
+
+.bk-sheet-head {
+  position: absolute;
+  top: 10mm;
+  left: 7.5mm;
+  display: flex;
+  justify-content: space-between;
+  gap: 4mm;
+  width: 195mm;
+  font-size: 12pt;
+}
+
+.bk-sheet-when {
+  font-weight: 700;
+}
+
+.bk-sheet-slip {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 1.5mm 2mm;
+  border: 0.2mm dashed #000;
+}
+
+.bk-sheet-slip p {
+  margin: 0;
+}
+
+.bk-sheet-slip p + p,
+.bk-sheet-top + p {
+  margin-top: 0.8mm;
+}
+
+.bk-sheet-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 2mm;
+}
+
+.bk-sheet-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+/* The pieces of the whole booking: never wrapped, never cut. */
+.bk-sheet-count {
+  flex: none;
+  padding: 0 1.5mm;
+  border: 0.5mm solid #000;
+  font-size: 18pt;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.bk-sheet-product,
+.bk-sheet-weight {
+  line-height: 1.2;
+}
+
+.bk-sheet-changes {
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.bk-sheet-changes .bk-slip-hl {
+  padding: 0 1mm;
+}
+
+/* The cells. */
+.bk-sheet-col0 { left: 7.5mm; }
+.bk-sheet-col1 { left: 72.5mm; }
+.bk-sheet-col2 { left: 137.5mm; }
+.bk-sheet-row0 { top: 22mm; }
+.bk-sheet-row1 { top: 57mm; }
+.bk-sheet-row2 { top: 92mm; }
+.bk-sheet-row3 { top: 127mm; }
+.bk-sheet-row4 { top: 162mm; }
+.bk-sheet-row5 { top: 197mm; }
+.bk-sheet-row6 { top: 232mm; }
+.bk-sheet-w1 { width: 65.2mm; }
+.bk-sheet-w2 { width: 130.2mm; }
+.bk-sheet-w3 { width: 195.2mm; }
+.bk-sheet-h1 { height: 35.2mm; }
+.bk-sheet-h2 { height: 70.2mm; }
+.bk-sheet-h3 { height: 105.2mm; }
+.bk-sheet-h4 { height: 140.2mm; }
+.bk-sheet-h5 { height: 175.2mm; }
+.bk-sheet-h6 { height: 210.2mm; }
+.bk-sheet-h7 { height: 245.2mm; }
+
+/* slotSheet.ts SIZES. */
+.bk-sheet-size0 .bk-sheet-name { font-size: 13pt; }
+.bk-sheet-size0 .bk-sheet-product,
+.bk-sheet-size0 .bk-sheet-weight { font-size: 11pt; }
+.bk-sheet-size0 .bk-sheet-changes { font-size: 11pt; }
+.bk-sheet-size1 .bk-sheet-name { font-size: 12pt; }
+.bk-sheet-size1 .bk-sheet-product,
+.bk-sheet-size1 .bk-sheet-weight { font-size: 10pt; }
+.bk-sheet-size1 .bk-sheet-changes { font-size: 10pt; }
+.bk-sheet-size2 .bk-sheet-name { font-size: 11pt; }
+.bk-sheet-size2 .bk-sheet-product,
+.bk-sheet-size2 .bk-sheet-weight { font-size: 9.5pt; }
+.bk-sheet-size2 .bk-sheet-changes { font-size: 9.5pt; }
+.bk-sheet-size3 .bk-sheet-name { font-size: 10pt; }
+.bk-sheet-size3 .bk-sheet-product,
+.bk-sheet-size3 .bk-sheet-weight { font-size: 9pt; }
+.bk-sheet-size3 .bk-sheet-changes { font-size: 9pt; }
+.bk-sheet-size4 .bk-sheet-name { font-size: 9pt; }
+.bk-sheet-size4 .bk-sheet-product,
+.bk-sheet-size4 .bk-sheet-weight { font-size: 8pt; }
+.bk-sheet-size4 .bk-sheet-changes { font-size: 8pt; }

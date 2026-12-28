@@ -4,6 +4,7 @@ import {
   NO_CHOICE, changesSincePublish, choiceOf, choicesFrom, itemsToPublish, productRows, publishDiffers, removableOf, sameChoices,
   tickChoice,
 } from './settingsProducts';
+import type { ProductDoc, ProductFacts } from './settingsProducts';
 
 // The «Prodotti» group of the bookings settings: Food cost's products → the working copy → the published list.
 
@@ -88,5 +89,28 @@ describe('the working copy and what is published', () => {
       { productId: 'gone', name: 'Vecchio', price: 2, per: 'piece' },
     ] });
     expect(changesSincePublish(rows, old)).toEqual({ stale: true, gone: 1 });
+  });
+});
+
+describe('the facts copied from Food cost', () => {
+  const published = readPriceList({ items: [
+    { productId: 'p1', name: 'Pizza di cipolla', price: 16, per: 'kg', category: 'Pizze', makes: [{ recipeId: 'r1', grams: 1280 }] },
+  ] });
+  const itemOf = (product: ProductDoc, makesOf: ProductFacts['makesOf']) => (
+    productRows([product], lookup, 'it', { published, categoryOf: null, makesOf }).rows[0]?.item
+  );
+
+  it('not read: what is published stays', () => {
+    for (const reader of [null, () => undefined]) {
+      expect(itemOf(products[0]!, reader)).toMatchObject({ category: 'Pizze', makes: [{ recipeId: 'r1', grams: 1280 }] });
+    }
+  });
+
+  it('⚠️ …unless it is sold in another unit now: grams a kilo are not grams a piece', () => {
+    expect(itemOf({ ...products[0]!, sellingMode: 'piece' }, null)).toMatchObject({ per: 'piece', category: 'Pizze', makes: null });
+  });
+
+  it('read and not known: nothing is kept', () => {
+    expect(itemOf(products[0]!, () => null)?.makes).toBeNull();
   });
 });

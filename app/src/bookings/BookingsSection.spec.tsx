@@ -184,7 +184,7 @@ describe('a booking', () => {
 });
 
 describe('the two slips', () => {
-  it('⚠️ the lab slip (bookings rebuild step 4): the name with [N], the products and their notes — NO date, time, number, price, phone or address', async () => {
+  it('⚠️ the lab slip (bookings rebuild step 4): the name, the boxed number of pieces, the products and their notes — NO date, time, number, price, phone or address', async () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const { user } = show('/bookings/A2', undefined, { session: { location: { country: 'IT' }, name: 'Panificio Prova' } });
     const card = await screen.findByRole('region', { name: 'Anna Finta' }, LOAD);
@@ -197,7 +197,8 @@ describe('the two slips', () => {
     expect(document.documentElement).toHaveClass(SLIP_PRINTING_CLASS);
     expect(host.querySelectorAll('.bk-slip')).toHaveLength(1);
     // Three lines, none per piece: [3].
-    expect(host.querySelector('.bk-slip-who')).toHaveTextContent('Anna Finta [3]');
+    expect(host.querySelector('.bk-slip-who')).toHaveTextContent(/^Anna Finta$/);
+    expect(host.querySelector('.bk-slip-count')).toHaveTextContent(/^3$/);
     // The quantity follows the venue's COUNTRY: «1,5 kg» in Italy, whatever the interface language; a piece is «2 ×».
     expect(host).toHaveTextContent('1,5 kg Focaccia');
     expect(host).toHaveTextContent('2 × Panettone');

@@ -1,8 +1,10 @@
 import { useId, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Pencil, Star, X } from 'lucide-react';
 import { MAX_REMOVABLE, MAX_REMOVABLE_NAME, MAX_WEIGHTS, cleanRemovable, cleanWeights, formatWeight, parseWeight } from '@mise/shared/price-list';
 import type { PriceItem, PriceList } from '@mise/shared/price-list';
 import { formatMoney } from '@mise/shared/price-model';
+import { categoryKey } from '@mise/shared/recipe-shelf';
 import { useT } from '../i18n/useT';
 import { useMoney } from '../session/useMoney';
 import { Button } from '../ui/Button';
@@ -10,6 +12,7 @@ import { Dialog } from '../ui/Dialog';
 import { SettingSwitch } from '../ui/SettingSwitch';
 import { MAX_EXTRA_LENGTH, addExtra } from './bookingSettings';
 import { useHelp } from './SettingHelp';
+import { categoryGroups } from './productCategories';
 import { choiceOf, removableOf, tickChoice } from './settingsProducts';
 import type { ProductChoice, ProductDoc, ProductRow } from './settingsProducts';
 import styles from './SettingsProductsGroup.module.css';
@@ -91,25 +94,25 @@ export function ProductsGroup({ data, rows, unpriced, choices, onChoices, perPie
           {stale ? <p className={styles.warn}>{t('bookings.settings.pricesChanged')}</p> : null}
           {gone > 0 ? <p className={styles.warn}>{t('bookings.settings.gone', { n: gone })}</p> : null}
           {rows.length === 0 ? <p className={styles.note}>{t('bookings.settings.noProducts')}</p> : (
-            <ul className={styles.cards} aria-label={productsName}>
-              {rows.map(row => (
-                <li key={row.item.productId}>
-                  <ProductCard
-                    row={row}
-                    choice={choiceOf(choices, row.item.productId)}
-                    perPieceShown={perPieceShown}
-                    onChange={patch => { change(row.item.productId, patch); }}
-                    onTick={ticked => {
-                      const next = new Map(choices);
-                      next.set(row.item.productId, tickChoice(choiceOf(choices, row.item.productId), row, ticked));
-                      onChoices(next);
-                    }}
-                    onWeights={() => { setDialog({ kind: 'weights', row }); }}
-                    onRemovable={() => { setDialog({ kind: 'removable', row }); }}
-                  />
-                </li>
-              ))}
-            </ul>
+            <CardList
+              items={rows}
+              itemOf={row => row.item}
+              render={row => (
+                <ProductCard
+                  row={row}
+                  choice={choiceOf(choices, row.item.productId)}
+                  perPieceShown={perPieceShown}
+                  onChange={patch => { change(row.item.productId, patch); }}
+                  onTick={ticked => {
+                    const next = new Map(choices);
+                    next.set(row.item.productId, tickChoice(choiceOf(choices, row.item.productId), row, ticked));
+                    onChoices(next);
+                  }}
+                  onWeights={() => { setDialog({ kind: 'weights', row }); }}
+                  onRemovable={() => { setDialog({ kind: 'removable', row }); }}
+                />
+              )}
+            />
           )}
           {unpriced.map(name => <p key={name} className={styles.note}>{t('bookings.settings.unpriced', { name })}</p>)}
         </>
@@ -136,6 +139,25 @@ export function ProductsGroup({ data, rows, unpriced, choices, onChoices, perPie
       ) : null}
     </>
   );
+}
+
+// The product cards under the recipe book's categories; one flat list while no product has one.
+function CardList<T>({ items, itemOf, render }: {
+  items: readonly T[]; itemOf: (entry: T) => PriceItem; render: (entry: T) => ReactNode;
+}) {
+  const { t, locale } = useT();
+  const ids = useId();
+  const groups = categoryGroups(items, entry => itemOf(entry).category, locale);
+  const cards = (list: readonly T[]) => list.map(entry => <li key={itemOf(entry).productId}>{render(entry)}</li>);
+  if (!groups.some(group => group.category !== null)) {
+    return <ul className={styles.cards} aria-label={t('bookings.settings.products')}>{cards(items)}</ul>;
+  }
+  return groups.map((group, index) => (
+    <div key={categoryKey(group.category)} className={styles.category}>
+      <h4 id={`${ids}-${String(index)}`} className={styles.categoryTitle}>{group.category ?? t('bookings.category.other')}</h4>
+      <ul className={styles.cards} aria-labelledby={`${ids}-${String(index)}`}>{cards(group.items)}</ul>
+    </div>
+  ));
 }
 
 // «16,00 € al kg», «1,50 € al pezzo», «3,50 € a confezione»: the counter's own words for a price.
@@ -235,30 +257,30 @@ function ReadOnlyProducts({ published }: { published: PriceList | null }) {
     <>
       <p className={styles.note}>{t('bookings.settings.productsReadOnly')}</p>
       {published !== null && published.items.length > 0 ? (
-        <ul className={styles.cards} aria-label={t('bookings.settings.products')}>
-          {published.items.map(item => (
-            <li key={item.productId}>
-              <div className={styles.card} data-checked="true">
-                <span className={styles.tick}>
-                  <span className={styles.productName}>{item.name}</span>
-                </span>
-                <div className={styles.side}>
-                  {item.favourite ? (
-                    <span className={styles.starStatic} role="img" aria-label={t('bookings.settings.favourite', { name: item.name })}>
-                      <Star aria-hidden="true" fill="currentColor" />
-                    </span>
-                  ) : null}
-                </div>
-                <div className={styles.details}>
-                  <span className={styles.price}>{priceWords(item)}</span>
-                  {item.weights.length > 0
-                    ? <span className={styles.price}>{t('bookings.settings.weightsLine', { list: item.weights.map(kg => formatWeight(kg, locale)).join(' · ') })}</span>
-                    : null}
-                </div>
+        <CardList
+          items={published.items}
+          itemOf={item => item}
+          render={item => (
+            <div className={styles.card} data-checked="true">
+              <span className={styles.tick}>
+                <span className={styles.productName}>{item.name}</span>
+              </span>
+              <div className={styles.side}>
+                {item.favourite ? (
+                  <span className={styles.starStatic} role="img" aria-label={t('bookings.settings.favourite', { name: item.name })}>
+                    <Star aria-hidden="true" fill="currentColor" />
+                  </span>
+                ) : null}
               </div>
-            </li>
-          ))}
-        </ul>
+              <div className={styles.details}>
+                <span className={styles.price}>{priceWords(item)}</span>
+                {item.weights.length > 0
+                  ? <span className={styles.price}>{t('bookings.settings.weightsLine', { list: item.weights.map(kg => formatWeight(kg, locale)).join(' · ') })}</span>
+                  : null}
+              </div>
+            </div>
+          )}
+        />
       ) : null}
     </>
   );

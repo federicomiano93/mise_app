@@ -2,7 +2,7 @@
 // rebuild step 4, 19 Nov 2026).
 //
 // ⚠️ THE SAME CONTENT AS THE SLIPS PRINTED THROUGH THE BROWSER (BookingSlips.tsx), line for line: the LAB slip is the name with
-// [N], a dashed line, the products and their notes — no date, no time, no number, no price, no phone, no address; the CUSTOMER
+// the booking's pieces big on the right, a dashed line, the products (the weight on its own line) and their notes — no date, no time, no number, no price, no phone, no address; the CUSTOMER
 // slip has the venue, «Prenotazione N. 12», the name, the day and the slot, the numbered lines with what each priced one comes to,
 // the money and the privacy line. The words are handed in already chosen (the interface's t(), the venue's country for units,
 // numbers and dates, the venue's money), so this file only lays them out on a paper COLUMNS wide.
@@ -49,17 +49,20 @@ const productText = (parts: SlipLineParts): string => [parts.qty, parts.name, pa
 
 // ── The lab ──
 
-// ONE lab slip: «Anna Finta [3]» double size, a dashed line, each product in bold (the quantity only when more than one) and
-// under it each piece of its note double size, then the booking's general note, each piece double size, at the foot of EVERY slip
+// ONE lab slip: the name double size with the booking's pieces against the right edge (on the same line when both fit, else on a
+// line of its own after the name), a dashed line, each product in bold (the quantity only when more than one), its weight under it,
+// then each piece of its note double size, then the booking's general note, each piece double size, at the foot of EVERY slip
 // (the owner's decision, 19 Nov 2026). ⚠️ NOTHING ELSE: no date, no time, no number, no price, no phone, no address.
 export function labSlipLines(input: Paper & {
-  readonly who: string; readonly lines: readonly BookingLine[]; readonly generalNote?: string;
+  readonly name: string; readonly count: number; readonly lines: readonly BookingLine[]; readonly generalNote?: string;
 }): SlipLine[] {
-  const { who, lines, locale, units, generalNote = '' } = input;
+  const { name, count, lines, locale, units, generalNote = '' } = input;
   const p = lettersOf(input.plain);
-  const out: SlipLine[] = [line(p(who), 'big'), line(RULE)];
+  const out: SlipLine[] = [...twoColumns(p(name), String(count), 'big', BIG_COLUMNS), line(RULE)];
   for (const item of lines) {
-    out.push(line(p(productText(slipLineParts(item, locale, units, 'many'))), 'bold'));
+    const parts = slipLineParts(item, locale, units, 'many');
+    out.push(line(p(productText({ ...parts, size: '' })), 'bold'));
+    if (parts.size !== '') out.push(line(p(parts.size), 'bold'));
     for (const note of noteParts(item.note)) out.push(line(p(note), 'big'));
   }
   for (const note of noteParts(generalNote)) out.push(line(p(note), 'big'));
@@ -67,7 +70,7 @@ export function labSlipLines(input: Paper & {
 }
 
 // Every lab slip of one print, each its own document: the printer cuts after each, so «Uno per pezzo» comes out as separate slips.
-export function labSlipDocuments(input: Paper & { readonly who: string; readonly slips: readonly (readonly BookingLine[])[]; readonly generalNote?: string }): SlipLine[][] {
+export function labSlipDocuments(input: Paper & { readonly name: string; readonly count: number; readonly slips: readonly (readonly BookingLine[])[]; readonly generalNote?: string }): SlipLine[][] {
   const { slips, ...rest } = input;
   return slips.map(lines => labSlipLines({ ...rest, lines }));
 }

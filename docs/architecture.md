@@ -52,6 +52,8 @@ both, and the switch keeps the address) and it has consequences that every chang
   `bookings-printer-host` and `bookings-printer-plain` (Mise 2 only, `app/src/bookings/printerHost.ts`, bookings step 3: the
   receipt printer's address on the shop's network and «plain letters only», a setting of THIS device) are NOT kept either: the
   printer belongs to a venue's network, so sign-out and a venue switch forget it and the device asks again.
+  `bookings-slot-sheet-weight` (Mise 2 only, `app/src/bookings/SlotSheetDialog.tsx`: «Show the weight» on the A4 slot sheet) IS kept,
+  under its own prefix `bookings-slot-sheet-`: how this device prints, nothing of a venue or a person.
   `orders-draft-refused` (Mise 2 only, `app/src/orders/refusedNote.ts`: a draft write the server refused after the person had left
   Orders, said at the next opening; stamped with the venue and the person) is NOT kept either, for the same reason
   (`shared/src/local-data.spec.ts` pins it through both files' `keysToClear`).
@@ -288,7 +290,7 @@ Aria does not support Preact. The numbers are below.
   materials, `semiCardCost` is the same figure for the list, the chooser and the editor, `semiReachable` / `wouldLoop` grey out what would make a loop
   (a loop or a chain deeper than `MAX_SEMI_DEPTH` = 4 reads `'card-loop'`, never a cost of 0), `costPerKg` opens a semi line into the card's own rows
   (the reusable opening the cakes' shopping list will read), `CostTables.products` carries every card by id (the store builds it). In `app/src/foodcost/`:
-  `categoriesModel.ts` (reading the `foodcost-categories` documents, `cardCategories`: the groups are the Ricettario's WORDS (`config/labels.recipeCategories`, the source's
+  `categoriesModel.ts` (the reading of the `foodcost-categories` documents and `cardCategories` live in `shared/src/card-categories.ts` since 28 Dec 2026, Bookings needs them too: the groups are the Ricettario's WORDS (`config/labels.recipeCategories`, the source's
   `watchRecipeCategories`, read only; the hook `useCardCategories`) and a recipe's card follows its recipe, any other card the word its document's name matches (`categoryKey`) —
   falling back to the documents' own names when the words cannot be read; which groups are open), NO categories dialog (it moved to `recipes/`: Food cost makes no category;
   the card editor creates a document through `foodcostStore.saveCategory` when it picks a word that has none), the list in groups (`ui/CollapsibleGroup`, all closed to begin with),

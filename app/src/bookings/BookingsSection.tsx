@@ -14,6 +14,9 @@ import { BookingEditor } from './BookingEditor';
 import { PrinterScreen } from './PrinterScreen';
 import { BookingSettingsScreen } from './BookingSettingsScreen';
 import { BookingsList } from './BookingsList';
+import { SlotSheetButton, useSheetBookings } from './SlotSheetButton';
+import { SlotSheetDialog } from './SlotSheetDialog';
+import { BookingsSummary } from './BookingsSummary';
 import { monthOf } from './bookingModel';
 import { BookingsProvider, FormDayContext, useBookings, useBookingsStore } from './BookingsContext';
 import { useDataServices } from '../data/DataContext';
@@ -60,7 +63,7 @@ function StoreMessages() {
 
 function BookingsScreen() {
   const { t } = useT();
-  const { pathname, state } = useLocation();
+  const { pathname, state, key } = useLocation();
   const navigate = useNavigate();
   const view = parseBookingsPath(useParams()['*']);
   const today = useTodayKey();
@@ -70,9 +73,13 @@ function BookingsScreen() {
   const [day, setDay] = useState<string>(() => dayOfState(state) ?? today);
   // After a save the list opens on the booking's day (the editor hands it over in the navigation's state).
   const saved = savedDateOf(state);
+  // Once per entry of the history: Back to it, from the summary or the form, keeps the day picked since.
+  const savedApplied = useRef<string | null>(null);
   useEffect(() => {
-    if (saved !== null) setDay(saved);
-  }, [saved]);
+    if (saved === null || savedApplied.current === key) return;
+    savedApplied.current = key;
+    setDay(saved);
+  }, [saved, key]);
   // ⚠️ A TABLET LEFT OPEN ACROSS MIDNIGHT: a list that was showing today moves to the new today; a day picked on purpose stays.
   const todayBefore = useRef(today);
   useEffect(() => {
@@ -83,11 +90,11 @@ function BookingsScreen() {
   }, [today]);
 
   // ⚠️ THE ONE LISTENER READS ONE MONTH (bookingsSource.ts): the picked day's — or, while a form is open, its own day's, so the
-  // free places of a slot and the next short number are counted on the month the booking is for.
+  // free places of a slot and the next short number are counted on the month the booking is for. The summary reports its range alike.
   const store = useBookingsStore();
   const [formDays, setFormDays] = useState<readonly string[]>([]);
   const reportFormDays = useCallback((value: readonly string[]) => { setFormDays(value); }, []);
-  const formOpenNow = view.kind === 'new' || view.kind === 'edit';
+  const formOpenNow = view.kind === 'new' || view.kind === 'edit' || view.kind === 'summary';
   const months = (formOpenNow && formDays.length > 0 ? formDays : [day]).map(monthOf).sort();
   const first = months[0] ?? monthOf(day);
   const last = months[months.length - 1] ?? first;
@@ -143,7 +150,7 @@ function BookingsScreen() {
   const scrollArea = useOwnScrollArea();
   const listTop = useRef(0);
   const kind = view.kind;
-  // The booking form (bookings rebuild step 2), the printer and the settings take the WHOLE width, on the split too: the list is
+  // The booking form (bookings rebuild step 2), the printer, the settings and the summary take the WHOLE width, on the split too: the list is
   // hidden while they are open, and Back brings it back where it was. A booking does NOT: on the split it opens in the list.
   const formOpen = fullScreenOnSplit(kind);
   // Where the list is on screen: alone on a phone; on the split behind everything but a full-width screen.
@@ -220,6 +227,12 @@ function BookingsScreen() {
     setDay(openBooking.date);
   });
 
+  // «Stampa fascia»: its dialog, open for one day only (a new day, or the day's last booking handed over, closes it).
+  const forSheet = useSheetBookings(day);
+  const [sheetDay, setSheetDay] = useState<string | null>(null);
+  // ⚠️ CLOSED, not only hidden: left set, it came back by itself with the day's next booking, over a form being filled in.
+  if (sheetDay !== null && (sheetDay !== day || forSheet.length === 0)) setSheetDay(null);
+
   if (view.kind === 'unknown') return <Navigate to={BOOKINGS_PATH} replace state={KEEP_FOCUS} />;
   const selectedId = view.kind === 'booking' || view.kind === 'edit' ? view.id : null;
 
@@ -231,10 +244,19 @@ function BookingsScreen() {
     <Page
       title={t('section.bookings')}
       ownHeading={view.kind === 'booking' && !split}
-      gear={canManage && (view.kind === 'list' || view.kind === 'booking')
-        ? <SettingsGear ref={gearRef} onPress={openSettings} />
-        : null}
+      gear={view.kind === 'list' || view.kind === 'booking' ? (
+        <>
+          {canManage ? <SettingsGear ref={gearRef} onPress={openSettings} /> : null}
+          {/* For everybody at the counter, and only on a day with something still to hand over. */}
+          {forSheet.length > 0 ? <SlotSheetButton onPress={() => { setSheetDay(day); }} /> : null}
+        </>
+      ) : null}
     >
+      {sheetDay !== null ? (
+        <PartBoundary>
+          <SlotSheetDialog day={day} today={today} bookings={forSheet} onClose={() => { setSheetDay(null); }} />
+        </PartBoundary>
+      ) : null}
       <FormDayContext.Provider value={reportFormDays}>
         <div className={formOpen ? `${styles.layout} ${styles.fullForm}` : styles.layout} data-view={view.kind}>
           <div className={styles.list}>
@@ -261,7 +283,7 @@ function BookingsScreen() {
 
 // The screens that take the whole width on the split, the list hidden behind them.
 function fullScreenOnSplit(kind: string): boolean {
-  return kind === 'new' || kind === 'edit' || kind === 'printer' || kind === 'settings';
+  return kind === 'new' || kind === 'edit' || kind === 'printer' || kind === 'settings' || kind === 'summary';
 }
 
 function Detail({ view, lookingUp, split }: { view: Exclude<BookingsView, { kind: 'unknown' }>; lookingUp: boolean; split: boolean }) {
@@ -281,5 +303,7 @@ function Detail({ view, lookingUp, split }: { view: Exclude<BookingsView, { kind
       return <PrinterScreen />;
     case 'settings':
       return <BookingSettingsScreen />;
+    case 'summary':
+      return <BookingsSummary />;
   }
 }
