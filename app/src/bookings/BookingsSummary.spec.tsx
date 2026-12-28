@@ -185,25 +185,18 @@ describe('the five parts', () => {
     expect(notices()).not.toContain(NO_RECIPES);
   });
 
-  it('⚠️ the button opens who ordered the product, cancelled bookings out, and closes it; the paper has the weights and no name', async () => {
-    vi.spyOn(window, 'print').mockImplementation(() => undefined);
-    const { user } = await open({ seed: [...SEED(), booking('E', '2027-03-21', { customerName: 'Elena Finta', lines: [line({ name: 'scacciata tuma', qty: 2, weightKg: 3, note: 'senza Tuma' })] })] });
-    const button = await screen.findByRole('button', { name: 'Chi ha ordinato: Scacciata tuma' });
-    const orders = () => within(part('Prodotti ordinati')).getAllByRole('list')[1];
-    const said = () => within(orders() as HTMLElement).getAllByRole('listitem').map(li => [...li.children].map(c => c.textContent));
+  it('the button opens how many of each weight and closes it; a product with no weight has none', async () => {
+    const { user } = await open({ seed: [...SEED(), booking('E', DAY, { lines: [{ ...SCACCIATA, qty: 2, weightKg: 0.75 }] })] });
+    const button = await screen.findByRole('button', { name: 'Pesi: Scacciata tuma' });
+    expect(products()).toEqual(['Cannolo12', 'Scacciata tuma12']);
+    expect(screen.queryByRole('button', { name: 'Pesi: Cannolo' })).toBeNull();
     expect(button).toHaveAttribute('aria-expanded', 'false');
     await user.click(button);
     expect(button).toHaveAttribute('aria-expanded', 'true');
-    expect(said().map(row => row.slice(1))).toEqual([['Anna Finta', '6 da 1,5 kg'], ['Cliente B', '4 da 1,5 kg']]);
-    fireEvent.change(to(), { target: { value: '2027-03-21' } });
-    // Typed by hand with the product's own name: it is that product. Over two days each order says its day.
-    await waitFor(() => { expect(said()).toHaveLength(3); });
-    expect(said()[2]).toEqual([expect.stringMatching(/^21\/03\/2027 /), 'Elena Finta', '2 da 3 kg', 'senza Tuma']);
-    await user.click(screen.getByRole('button', { name: 'Stampa' }));
-    expect(host()).toHaveTextContent('10 da 1,5 kg · 2 da 3 kg');
-    for (const secret of ['Anna', 'Elena', 'senza Tuma']) expect(host()).not.toHaveTextContent(secret);
+    const lines = within(part('Prodotti ordinati')).getAllByRole('list')[1] as HTMLElement;
+    expect(within(lines).getAllByRole('listitem').map(li => li.textContent)).toEqual(['2 da 750 g', '10 da 1,5 kg']);
     await user.click(button);
-    expect(orders()).toBeUndefined();
+    expect(within(part('Prodotti ordinati')).getAllByRole('list')).toHaveLength(1);
   });
 
   it('says why something is not worked out', async () => {

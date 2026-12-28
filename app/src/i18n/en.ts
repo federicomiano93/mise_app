@@ -4130,7 +4130,7 @@ export const en = {
   'bookings.summary.noPrice': { one: '{n} with no price, not counted in the takings.', other: '{n} with no price, not counted in the takings.' },
   'bookings.summary.changes': { one: '{n} booking has changes: the weights are still the recipe’s.', other: '{n} bookings have changes: the weights are still the recipe’s.' },
   'bookings.summary.products': 'Products ordered',
-  'bookings.summary.detail': 'Who ordered: {name}',
+  'bookings.summary.detail': 'Weights: {name}',
   'bookings.summary.preparations': 'Preparations to make',
   'bookings.summary.ingredients': 'Base ingredients',
   'bookings.summary.none': 'Nothing to weigh.',

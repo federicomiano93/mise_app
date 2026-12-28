@@ -3878,7 +3878,7 @@ export const it: Messages = {
   'bookings.summary.noPrice': { one: '{n} senza prezzo, non contata nell’incasso.', other: '{n} senza prezzo, non contate nell’incasso.' },
   'bookings.summary.changes': { one: 'In {n} ordinazione ci sono modifiche: i pesi restano quelli della ricetta.', other: 'In {n} ordinazioni ci sono modifiche: i pesi restano quelli della ricetta.' },
   'bookings.summary.products': 'Prodotti ordinati',
-  'bookings.summary.detail': 'Chi ha ordinato: {name}',
+  'bookings.summary.detail': 'Pesi: {name}',
   'bookings.summary.preparations': 'Preparazioni da fare',
   'bookings.summary.ingredients': 'Ingredienti di base',
   'bookings.summary.none': 'Niente da pesare.',

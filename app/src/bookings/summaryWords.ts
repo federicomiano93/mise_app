@@ -1,17 +1,14 @@
 // summaryWords.ts — the text of the bookings summary (28 Dec 2026): the screen and the paper draw the same pieces, each in its own
 // language rules, so the words are handed in. Pure: no React, no dictionary of its own.
 
-import { countedBookings, productOfLine, variantOf } from '@mise/shared/booking-needs';
 import type { BookingNeeds, NeedProduct, NeedVariant, NeedWeight, Quantities, Uncounted, UncountedReason } from '@mise/shared/booking-needs';
 import type { Money } from '@mise/shared/currency';
 import { addDays, parseISODate, toISODate } from '@mise/shared/day';
 import { formatMoney } from '@mise/shared/price-model';
 import { formatWeight } from '@mise/shared/price-list';
-import type { PriceItem } from '@mise/shared/price-list';
 import type { MessageKey } from '../i18n/en';
 import type { MessageParams } from '../i18n/i18n';
-import type { Booking } from './bookingModel';
-import { lineQtyText, shortDate } from './bookingWords';
+import { lineQtyText } from './bookingWords';
 import type { UnitWords } from './bookingWords';
 import type { BookingSettings } from './bookingSettings';
 import { categoryGroups } from './productCategories';
@@ -69,10 +66,9 @@ export type SummaryProduct = {
   readonly count: string;
   // How many of each weight (paper, where nothing can be tapped): «3 da 1,5 kg».
   readonly variants: string;
+  // The same, one weight a line, behind the button beside the number; empty when no piece has a weight.
+  readonly weights: readonly string[];
 };
-
-// One line of a booking, under its product: who ordered it, for when, how much and the changes asked for.
-export type SummaryOrder = { readonly key: string; readonly when: string; readonly customer: string; readonly figure: string; readonly note: string };
 export type SummaryRow = { readonly key: string; readonly name: string; readonly weight: string };
 
 export type SummaryContent = {
@@ -89,29 +85,6 @@ function quantityTexts({ pieces, packs, kg }: Quantities, { t, locale, units, sh
   if (pieces > 0) out.push(t('bookings.summary.pieces', { n: pieces }));
   if (packs > 0) out.push(`${numberIn(locale, packs)} ${units.packs(packs)}`);
   if (show.summaryKg && kg > 0) out.push(`${numberIn(locale, kg)} ${units.unit('kg')}`);
-  return out;
-}
-
-// Who ordered each product, by the product's key, in the order they are due. ⚠️ SCREEN ONLY: the paper never carries a customer's name.
-export function summaryOrders(
-  bookings: readonly Booking[], items: readonly PriceItem[], options: SummaryOptions, withDay: boolean,
-): ReadonlyMap<string, readonly SummaryOrder[]> {
-  const out = new Map<string, SummaryOrder[]>();
-  const due = countedBookings(bookings).sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`) || a.number - b.number);
-  for (const booking of due) {
-    booking.lines.forEach((line, n) => {
-      const { key } = productOfLine(line, items);
-      const held = out.get(key) ?? [];
-      held.push({
-        key: `${booking.id}-${n}`,
-        when: withDay ? `${shortDate(booking.date, options.locale)} ${booking.time}` : booking.time,
-        customer: booking.customerName,
-        figure: variantText(variantOf(line), options),
-        note: line.note,
-      });
-      out.set(key, held);
-    });
-  }
   return out;
 }
 
@@ -138,6 +111,9 @@ const rank = (v: NeedVariant): number => (v.unit === 'pcs' ? (v.weightKg !== nul
 const byVariant = (a: NeedVariant, b: NeedVariant): number =>
   rank(a) - rank(b) || (a.weightKg ?? 0) - (b.weightKg ?? 0) || (a.packSize ?? 0) - (b.packSize ?? 0);
 
+const variantTexts = (product: NeedProduct, options: SummaryOptions): string[] =>
+  [...product.variants].sort(byVariant).map(v => variantText(v, options));
+
 // One flat list (the owner's ask, 28 Dec 2026): the products of a category stay side by side, no heading and no sum between them.
 const productsOf = (products: readonly NeedProduct[], options: SummaryOptions): SummaryProduct[] =>
   categoryGroups(products, p => p.category, options.locale).flatMap(({ items }) =>
@@ -145,7 +121,8 @@ const productsOf = (products: readonly NeedProduct[], options: SummaryOptions): 
       key: p.key,
       name: p.name,
       count: countText(p, options),
-      variants: [...p.variants].sort(byVariant).map(v => variantText(v, options)).join(' · '),
+      variants: variantTexts(p, options).join(' · '),
+      weights: p.variants.some(v => v.weightKg !== null) ? variantTexts(p, options) : [],
     })));
 
 // One sentence per reason; a second one where the reason can name the recipe it is in (never two halves glued).
