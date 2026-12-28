@@ -1,5 +1,13 @@
 /* «Stampa fascia»: the slots as rows (as SlipChoice.module.css), the switch, the warnings and the printing tip. */
 
+.day {
+  font-weight: 600;
+}
+
+.day::first-letter {
+  text-transform: uppercase;
+}
+
 .choices {
   display: flex;
   flex-direction: column;
@@ -22,13 +30,13 @@
   border-top: 0;
 }
 
-/* The chosen row is told by its tint as well as by the radio. */
+/* The chosen row is told by its tint as well as by the checkbox. */
 .choice[data-checked="true"] {
   background: var(--accent-tint);
 }
 
-/* The native radio, at a size a finger can see; the label around it is the touch target. */
-.radio {
+/* The native checkbox, at a size a finger can see; the label around it is the touch target. */
+.box {
   flex: none;
   width: 20px;
   height: 20px;

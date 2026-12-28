@@ -59,6 +59,18 @@ export function defaultGroup(groups: readonly SlotGroup[], isToday: boolean, now
   return (isToday ? groups.find(group => group.end > now) : undefined) ?? groups[0] ?? null;
 }
 
+// What is ticked in the dialog: the whole day (a slot that appears later is in it), or these slots by key.
+export type SlotChoice = 'all' | readonly string[];
+
+export const chosenGroups = (groups: readonly SlotGroup[], choice: SlotChoice): readonly SlotGroup[] =>
+  choice === 'all' ? groups : groups.filter(group => choice.includes(group.key));
+
+// One slot ticked or unticked. Out of the whole day, the others of the day stay.
+export function toggleSlot(groups: readonly SlotGroup[], choice: SlotChoice, key: string): SlotChoice {
+  const keys = chosenGroups(groups, choice).map(group => group.key);
+  return keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key];
+}
+
 // The pieces of a group, counted without building the slips: the sum of the numbers its bookings' slips carry.
 export const groupPieces = (group: SlotGroup, perPiece: ReadonlySet<string>): number =>
   group.bookings.reduce((sum, booking) => sum + pieceCount(booking, perPiece), 0);
@@ -67,6 +79,9 @@ export const groupPieces = (group: SlotGroup, perPiece: ReadonlySet<string>): nu
 export const SHEET_REFUSE_ABOVE = 1000;
 export const sheetRefused = (group: SlotGroup, perPiece: ReadonlySet<string>): boolean =>
   groupPieces(group, perPiece) > SHEET_REFUSE_ABOVE || group.bookings.some(booking => pieceCount(booking, perPiece) > SLIPS_REFUSE_ABOVE);
+// Several honest slots together past the same limit: fewer at a time, nobody mistyped anything.
+export const tooManyTogether = (groups: readonly SlotGroup[], perPiece: ReadonlySet<string>): boolean =>
+  groups.reduce((sum, group) => sum + groupPieces(group, perPiece), 0) > SHEET_REFUSE_ABOVE;
 
 // The customers with the same product in two different weights in one booking: without the weight their slips look the same.
 export function sameProductTwoWeights(bookings: readonly Booking[]): string[] {

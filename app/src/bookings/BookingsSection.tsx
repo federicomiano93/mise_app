@@ -14,6 +14,8 @@ import { BookingEditor } from './BookingEditor';
 import { PrinterScreen } from './PrinterScreen';
 import { BookingSettingsScreen } from './BookingSettingsScreen';
 import { BookingsList } from './BookingsList';
+import { SlotSheetButton, useSheetBookings } from './SlotSheetButton';
+import { SlotSheetDialog } from './SlotSheetDialog';
 import { BookingsSummary } from './BookingsSummary';
 import { monthOf } from './bookingModel';
 import { BookingsProvider, FormDayContext, useBookings, useBookingsStore } from './BookingsContext';
@@ -225,6 +227,10 @@ function BookingsScreen() {
     setDay(openBooking.date);
   });
 
+  // «Stampa fascia»: its dialog, open for one day only (a new day, or the day's last booking handed over, closes it).
+  const forSheet = useSheetBookings(day);
+  const [sheetDay, setSheetDay] = useState<string | null>(null);
+
   if (view.kind === 'unknown') return <Navigate to={BOOKINGS_PATH} replace state={KEEP_FOCUS} />;
   const selectedId = view.kind === 'booking' || view.kind === 'edit' ? view.id : null;
 
@@ -236,10 +242,19 @@ function BookingsScreen() {
     <Page
       title={t('section.bookings')}
       ownHeading={view.kind === 'booking' && !split}
-      gear={canManage && (view.kind === 'list' || view.kind === 'booking')
-        ? <SettingsGear ref={gearRef} onPress={openSettings} />
-        : null}
+      gear={view.kind === 'list' || view.kind === 'booking' ? (
+        <>
+          {canManage ? <SettingsGear ref={gearRef} onPress={openSettings} /> : null}
+          {/* For everybody at the counter, and only on a day with something still to hand over. */}
+          {forSheet.length > 0 ? <SlotSheetButton onPress={() => { setSheetDay(day); }} /> : null}
+        </>
+      ) : null}
     >
+      {sheetDay === day && forSheet.length > 0 ? (
+        <PartBoundary>
+          <SlotSheetDialog day={day} today={today} bookings={forSheet} onClose={() => { setSheetDay(null); }} />
+        </PartBoundary>
+      ) : null}
       <FormDayContext.Provider value={reportFormDays}>
         <div className={formOpen ? `${styles.layout} ${styles.fullForm}` : styles.layout} data-view={view.kind}>
           <div className={styles.list}>

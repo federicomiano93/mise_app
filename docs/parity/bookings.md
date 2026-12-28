@@ -682,9 +682,12 @@ Step 0 of the plan of 28 Dec 2026 (0 this, 1 categories, 2 the summary). No rule
   it was «Anna Finta [3]»); the weight has its own line under the product. `BookingSlips.tsx` + `booking-slip.css`, and the text twin
   `slipText.ts`: the number double size against the right edge, on the name's line when both fit 21 columns, else on its own line right
   after. The number never wraps and is never cut.
-- **«Stampa fascia» / «Print slot»**, beside the picked day's title when the day has a booking still to hand over (to do or ready).
-  `SlotSheetDialog.tsx`: the slots with bookings as radios with their counts, the only one (today the first not ended, else the first)
-  chosen; «Mostra il peso»; the tip to print at 100%. Weight off and one booking with the same product in two weights → a warning. One
+- **«Stampa fascia» / «Print slot»**: a printer icon beside the settings gear (`SlotSheetButton.tsx`; the owner's choice on the tablet, it was a
+  wide button beside the day's title), for every member, when the picked day has a booking still to hand over (to do or ready); the dialog
+  says the day.
+  `SlotSheetDialog.tsx`: the slots with bookings as checkboxes with their counts, the only one (today the first not ended, else the first)
+  ticked, and «Tutto il giorno» above them when there are several (the owner's ask on the tablet). ⚠️ Every slot starts on a sheet of its
+  own: a slip does not say its time. Slots past 1000 together → «scegli meno fasce»; «Mostra il peso»; the tip to print at 100%. Weight off and one booking with the same product in two weights → a warning. One
   booking above 300 pieces (a mistyped quantity) or a slot above 1000 prints nothing. The default slot is taken once, and a slot
   emptied by another device leaves none chosen: a booking arriving never changes what Print prints.
 - ⚠️ **Incomplete data is said, never a block:** offline, not yet confirmed by the server, a broken reading or a cut month → «Le ordinazioni

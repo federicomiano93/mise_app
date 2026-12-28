@@ -49,8 +49,18 @@ async function open(seed = SEED()) {
   const view = show(seed);
   await view.user.click(await screen.findByRole('button', { name: 'Stampa fascia' }, LOAD));
   const dialog = await screen.findByRole('dialog', { name: 'Stampa fascia' });
-  await within(dialog).findAllByRole('radio');
+  await within(dialog).findAllByRole('checkbox');
   return { ...view, dialog };
+}
+
+// The rows ticked, by what they say.
+const ticked = (dialog: HTMLElement) => within(dialog).getAllByRole<HTMLInputElement>('checkbox').filter(box => box.checked).map(box => box.closest('label')?.textContent);
+// ⚠️ Which slot is ticked first depends on the clock: a spec leaves ticked only the one it means.
+async function only(dialog: HTMLElement, user: { click: (e: Element) => Promise<void> }, name: RegExp) {
+  for (const box of within(dialog).getAllByRole<HTMLInputElement>('checkbox')) {
+    const wanted = name.test(box.closest('label')?.textContent ?? '');
+    if (box.closest('label')?.textContent?.startsWith('Tutto') !== true && box.checked !== wanted) await user.click(box);
+  }
 }
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => undefined); });
@@ -68,6 +78,14 @@ describe('the button', () => {
     expect(screen.queryByRole('button', { name: 'Stampa fascia' })).toBeNull();
   });
 
+  it('sits beside the settings gear as an icon alone, and the dialog says the day', async () => {
+    const { dialog } = await open();
+    const button = screen.getByRole('button', { name: 'Stampa fascia', hidden: true });
+    expect(button).toHaveTextContent(/^$/);
+    expect(button.previousElementSibling).toBe(screen.getByRole('button', { name: 'Impostazioni', hidden: true }));
+    expect(within(dialog).getByText(spellDate(TODAY, 'it-IT'))).toBeInTheDocument();
+  });
+
   it('in English: «Print slot», «Show the weight», the printing tip', async () => {
     const { user } = show(SEED(), 'en');
     await user.click(await screen.findByRole('button', { name: 'Print slot' }, LOAD));
@@ -80,9 +98,9 @@ describe('the button', () => {
 describe('the dialog', () => {
   it('lists the slots with something to print, with their orders and pieces', async () => {
     const { dialog, user } = await open();
-    const radios = within(dialog).getAllByRole('radio');
-    expect(radios.map(r => r.closest('label')?.textContent)).toEqual([
-      '00:00–01:00 · 2 ordinazioni, 4 pezzi', '23:00–23:30 · 1 ordinazione, 1 pezzo',
+    const boxes = within(dialog).getAllByRole('checkbox');
+    expect(boxes.map(r => r.closest('label')?.textContent)).toEqual([
+      'Tutto il giorno · 3 ordinazioni, 5 pezzi', '00:00–01:00 · 2 ordinazioni, 4 pezzi', '23:00–23:30 · 1 ordinazione, 1 pezzo',
     ]);
     expect(dialog).toHaveTextContent('Stampa in A4 al 100%, senza “Adatta alla pagina”.');
     await user.click(within(dialog).getByRole('button', { name: 'Annulla' }));
@@ -94,7 +112,7 @@ describe('the dialog', () => {
     let dialogWhilePrinting = true;
     const print = vi.spyOn(window, 'print').mockImplementation(() => { dialogWhilePrinting = screen.queryByRole('dialog') !== null; });
     const { dialog, user } = await open();
-    await user.click(within(dialog).getByRole('radio', { name: '00:00–01:00 · 2 ordinazioni, 4 pezzi' }));
+    await only(dialog, user, /^00:00/);
     await user.click(within(dialog).getByRole('button', { name: 'Stampa' }));
     expect(print).toHaveBeenCalledTimes(1);
     expect(dialogWhilePrinting).toBe(false);
@@ -126,7 +144,7 @@ describe('the dialog', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Annulla' }));
     await user.click(screen.getByRole('button', { name: 'Stampa fascia' }));
     expect(weight()).not.toBeChecked();
-    await user.click(within(screen.getByRole('dialog')).getByRole('radio', { name: /^00:00/ }));
+    await only(screen.getByRole('dialog'), user, /^00:00/);
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Stampa' }));
     expect(sheetSlips()).toHaveLength(4);
     expect(host().querySelector('.bk-sheet-weight')).toBeNull();
@@ -176,13 +194,57 @@ describe('the dialog', () => {
 
   it('⚠️ the chosen slot never moves by itself: a new booking leaves it, an emptied slot leaves nothing to print', async () => {
     const { dialog, source, user } = await open();
-    await user.click(within(dialog).getByRole('radio', { name: /^23:00/ }));
+    await only(dialog, user, /^23:00/);
     source.items.set('N1', at('N1', '22:00'));
     act(() => { source.push(); });
-    expect(within(dialog).getByRole('radio', { name: /^23:00/ })).toBeChecked();
+    expect(ticked(dialog)).toEqual(['23:00–23:30 · 1 ordinazione, 1 pezzo']);
     source.items.delete('L1');
     act(() => { source.push(); });
-    for (const radio of within(dialog).getAllByRole('radio')) expect(radio).not.toBeChecked();
+    expect(ticked(dialog)).toEqual([]);
     expect(within(dialog).getByRole('button', { name: 'Stampa' })).toBeDisabled();
+  });
+
+  it('⚠️ the whole day prints every slot, each on a sheet of its own with its own hours and counts', async () => {
+    const print = vi.spyOn(window, 'print').mockImplementation(() => undefined);
+    const { dialog, user } = await open();
+    await only(dialog, user, /^23:00/);
+    expect(within(dialog).getByRole<HTMLInputElement>('checkbox', { name: /^Tutto il giorno/ }).indeterminate).toBe(true);
+    await user.click(within(dialog).getByRole('checkbox', { name: /^Tutto il giorno/ }));
+    expect(ticked(dialog)).toHaveLength(3);
+    await user.click(within(dialog).getByRole('button', { name: 'Stampa' }));
+    expect(print).toHaveBeenCalledTimes(1);
+    const day = spellDate(TODAY, 'it-IT');
+    expect([...host().querySelectorAll('.bk-sheet-page')].map(page => [page.querySelector('.bk-sheet-head')?.textContent, page.querySelectorAll('.bk-sheet-slip').length])).toEqual([
+      [`${day}, 00:00–01:002 ordinazioni, 4 pezzi`, 4], [`${day}, 23:00–23:301 ordinazione, 1 pezzo`, 1],
+    ]);
+  });
+
+  it('the whole day takes in a slot that appears later; unticking one slot leaves the others; unticking all prints nothing', async () => {
+    const { dialog, source, user } = await open();
+    const whole = () => within(dialog).getByRole('checkbox', { name: /^Tutto il giorno/ });
+    if (!(whole() as HTMLInputElement).checked) await user.click(whole());
+    source.items.set('N1', at('N1', '22:00'));
+    act(() => { source.push(); });
+    expect(ticked(dialog)).toHaveLength(4);
+    await user.click(within(dialog).getByRole('checkbox', { name: /^22:00/ }));
+    expect(ticked(dialog)).toEqual(['00:00–01:00 · 2 ordinazioni, 4 pezzi', '23:00–23:30 · 1 ordinazione, 1 pezzo']);
+    await user.click(whole());
+    await user.click(whole());
+    expect(ticked(dialog)).toEqual([]);
+    expect(within(dialog).getByRole('button', { name: 'Stampa' })).toBeDisabled();
+  });
+
+  it('honest slots past the limit together: says to choose fewer', async () => {
+    const many = (hour: string) => Array.from({ length: 200 }, (_, n) => at(`${hour}x${n}`, `${hour}:00`, { lines: [SCACCIATA] }));
+    const { dialog, user } = await open([...many('10'), ...many('11')]);
+    await user.click(within(dialog).getByRole('checkbox', { name: /^Tutto il giorno/ }));
+    expect(dialog).toHaveTextContent('Troppi biglietti insieme (1200): scegli meno fasce.');
+    expect(within(dialog).getByRole('button', { name: 'Stampa' })).toBeDisabled();
+  });
+
+  it('a day with one slot has no «whole day»', async () => {
+    const { dialog } = await open([at('S1', '10:00')]);
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(1);
+    expect(ticked(dialog)).toHaveLength(1);
   });
 });
