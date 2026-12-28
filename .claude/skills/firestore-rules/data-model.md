@@ -256,6 +256,9 @@ Scheduler's free tier is 3 jobs), a collection-group query on `bookings` by `dat
 firestore:indexes`); the override keeps the collection-scope ascending/descending indexes the app's own query uses. A customer's
 «delete my data» is the bin on the booking (any member). The emulator runs no schedule: nothing is deleted locally.
 
+⚠️ **Every write of a booking is also copied to Cloud Storage** (`functions/bookings-backup.js`, 29 Dec 2026; the bucket, the restore
+and the 30-day rule: `docs/bookings-backup.md`). Not Firestore: no rule and no client reaches it.
+
 **The bookings price list (Mise 2 only, bookings step 2, 18 Nov 2026):** `price-list/bookings` (the one id) — `{ bakery, items
 (list ≤300 of { productId, name ≤200, price (gross, VAT included, > 0), per 'piece'|'kg'|'pack', packSize?, packUnit?, and since the
 bookings settings favourite? (true), perPiece? (true), weights? (kg, ≤12, each in (0, 50]), removable? (ingredient names ≤30; absent =

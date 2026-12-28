@@ -571,3 +571,6 @@ export const deleteOldBookings = onSchedule(
 // ⚠️ It deletes ONE kind, the costs register (`expenses`, older than 24 months). Every other kind is off
 // in functions/retention-model.js ENABLED: for those it only logs what it would delete until he switches them on.
 export { retention } from './retention.js';
+
+// The second copy of every booking, in Cloud Storage (29 Dec 2026): bookings-backup.js.
+export { backupBooking } from './bookings-backup.js';
