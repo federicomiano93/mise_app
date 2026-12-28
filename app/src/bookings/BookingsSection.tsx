@@ -14,6 +14,7 @@ import { BookingEditor } from './BookingEditor';
 import { PrinterScreen } from './PrinterScreen';
 import { BookingSettingsScreen } from './BookingSettingsScreen';
 import { BookingsList } from './BookingsList';
+import { BookingsSummary } from './BookingsSummary';
 import { monthOf } from './bookingModel';
 import { BookingsProvider, FormDayContext, useBookings, useBookingsStore } from './BookingsContext';
 import { useDataServices } from '../data/DataContext';
@@ -83,11 +84,11 @@ function BookingsScreen() {
   }, [today]);
 
   // ⚠️ THE ONE LISTENER READS ONE MONTH (bookingsSource.ts): the picked day's — or, while a form is open, its own day's, so the
-  // free places of a slot and the next short number are counted on the month the booking is for.
+  // free places of a slot and the next short number are counted on the month the booking is for. The summary reports its range alike.
   const store = useBookingsStore();
   const [formDays, setFormDays] = useState<readonly string[]>([]);
   const reportFormDays = useCallback((value: readonly string[]) => { setFormDays(value); }, []);
-  const formOpenNow = view.kind === 'new' || view.kind === 'edit';
+  const formOpenNow = view.kind === 'new' || view.kind === 'edit' || view.kind === 'summary';
   const months = (formOpenNow && formDays.length > 0 ? formDays : [day]).map(monthOf).sort();
   const first = months[0] ?? monthOf(day);
   const last = months[months.length - 1] ?? first;
@@ -143,7 +144,7 @@ function BookingsScreen() {
   const scrollArea = useOwnScrollArea();
   const listTop = useRef(0);
   const kind = view.kind;
-  // The booking form (bookings rebuild step 2), the printer and the settings take the WHOLE width, on the split too: the list is
+  // The booking form (bookings rebuild step 2), the printer, the settings and the summary take the WHOLE width, on the split too: the list is
   // hidden while they are open, and Back brings it back where it was. A booking does NOT: on the split it opens in the list.
   const formOpen = fullScreenOnSplit(kind);
   // Where the list is on screen: alone on a phone; on the split behind everything but a full-width screen.
@@ -261,7 +262,7 @@ function BookingsScreen() {
 
 // The screens that take the whole width on the split, the list hidden behind them.
 function fullScreenOnSplit(kind: string): boolean {
-  return kind === 'new' || kind === 'edit' || kind === 'printer' || kind === 'settings';
+  return kind === 'new' || kind === 'edit' || kind === 'printer' || kind === 'settings' || kind === 'summary';
 }
 
 function Detail({ view, lookingUp, split }: { view: Exclude<BookingsView, { kind: 'unknown' }>; lookingUp: boolean; split: boolean }) {
@@ -281,5 +282,7 @@ function Detail({ view, lookingUp, split }: { view: Exclude<BookingsView, { kind
       return <PrinterScreen />;
     case 'settings':
       return <BookingSettingsScreen />;
+    case 'summary':
+      return <BookingsSummary />;
   }
 }

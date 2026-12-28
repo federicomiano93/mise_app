@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Check, Plus, Printer, Search, Undo2 } from 'lucide-react';
+import { Check, ClipboardList, Plus, Printer, Search, Undo2 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useT } from '../i18n/useT';
 import type { MessageKey } from '../i18n/en';
@@ -17,8 +17,8 @@ import { useTapLockout } from './tapLockout';
 import { spellDate } from './bookingWords';
 import type { UnitWords } from './bookingWords';
 import { useBookings, useBookingsStore } from './BookingsContext';
-import { FROM_LIST, RESTORE_REFUSED, newFromList, openedFromList, savedIdOf } from './bookingsNav';
-import { bookingPath, editBookingPath, newBookingPath, printerPath } from './bookingsPath';
+import { FROM_LIST, RESTORE_REFUSED, newFromList, openedFromList, savedIdOf, summaryFromList } from './bookingsNav';
+import { bookingPath, editBookingPath, newBookingPath, printerPath, summaryPath } from './bookingsPath';
 import styles from './BookingsList.module.css';
 
 // What a person reads for a status (bookings rebuild step 3, the owner's choice): a booking is open, Collected or Cancelled. ⚠️ The
@@ -142,6 +142,10 @@ export function BookingsList({ day, onDay, today, selectedId, shown, open = null
   // day on a phone, so the reading and Tab order is the visual one on both.
   const doors = (
     <>
+      <Button variant="secondary" className={styles.printer} onPress={() => { void navigate(summaryPath(), { state: summaryFromList(day) }); }}>
+        <ClipboardList aria-hidden="true" />
+        <span>{t('bookings.summary.door')}</span>
+      </Button>
       {/* This device's receipt printer (bookings step 3): out of the way of the day's work. */}
       <Button variant="secondary" className={styles.printer} onPress={() => { void navigate(printerPath(), { state: FROM_LIST }); }}>
         <Printer aria-hidden="true" />
