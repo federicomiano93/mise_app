@@ -5,7 +5,8 @@
 
 /* The label as the printer will draw it, at its real size when the screen is wide enough: 80 × 60 mm. The frame is a
    box-shadow, not a border, so the picture is exactly 80 mm wide and the measurement in the screen is exact. Every dot
-   stays a square (`pixelated`): a smoothed preview would show grey the printer does not print. */
+   is smoothed, never
+   `pixelated`: on a screen with fewer dots than the label that drops some, and a date reads 20 where 28 is printed. */
 .preview {
   display: block;
   align-self: center;
@@ -14,7 +15,6 @@
   height: auto;
   aspect-ratio: 4 / 3;
   box-shadow: 0 0 0 1px var(--line-2);
-  image-rendering: pixelated;
 }
 
 .previewNote {
