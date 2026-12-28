@@ -1914,6 +1914,19 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      // ── The ready labels: finished pictures, printed as they are (28 Dec 2026) ──
+      // The owner's ask: the labels he already made in his own label program, kept in
+      // Mise and printable from any device. One document per label, its dots compressed.
+      //
+      // ⚠️⚠️ NO CLIENT WRITES HERE. The words on these labels are PIXELS: no rule and no
+      // screen can tell an allergen list from a wrong one, so an app that could save
+      // here could put any label on food. They are loaded by the owner's own request,
+      // from the files his program already checked.
+      match /ready-labels/{id} {
+        allow read: if canUse(lid, 'catalogue');
+        allow write: if false;
+      }
+
       match /print-jobs/{id} {
         allow read: if canUse(lid, 'catalogue');
 
@@ -1956,7 +1969,7 @@ service cloud.firestore {
           && stampedFor(lid)
           && request.resource.data.keys().hasOnly([
                'bakery', 'status', 'payload', 'copies', 'createdAt', 'createdBy',
-               'claimedBy', 'claimedAt', 'error'
+               'claimedBy', 'claimedAt', 'error', 'confirmed'
              ])
           // What the job SAYS is fixed the moment it is created. An update that
           // could rewrite the payload would let one device change what another
@@ -1977,7 +1990,10 @@ service cloud.firestore {
                   && request.resource.data.claimedAt.size() <= 40))
           && (!('error' in request.resource.data)
               || (request.resource.data.error is string
-                  && request.resource.data.error.size() <= 500));
+                  && request.resource.data.error.size() <= 500))
+          // The printer itself counted the label out (28 Dec 2026), not only «sent».
+          && (!('confirmed' in request.resource.data)
+              || request.resource.data.confirmed is bool);
 
         // ⚠️ ANY MEMBER MAY DELETE, and that is deliberate: the agent has to clear
         // what it printed, and it signs in as an ordinary employee. The worst a

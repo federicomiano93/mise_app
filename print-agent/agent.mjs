@@ -15,7 +15,7 @@
 // ⚠️ WHAT THAT COSTS, STATED AS A NUMBER (P14): with no SDK there is no live
 // listener, so the queue is POLLED. Idle it asks every 15 seconds — about 5 800
 // reads a day against a free allowance of 50 000 — and speeds up to every 3 seconds
-// for a minute after it sees work, so printing feels immediate when somebody is
+// for ten minutes after it sees work, so printing feels immediate when somebody is
 // actually printing. POLL_IDLE_MS below is the dial if that ever needs turning down.
 //
 // ⚠️ IT SIGNS IN AS AN ORDINARY EMPLOYEE, never with a service account. A service
@@ -29,14 +29,16 @@
 // Run it:   node print-agent/agent.mjs
 // Set it up: see print-agent/README.md
 
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync, statSync, mkdirSync, writeFileSync } from 'node:fs';
 import { writeFile, unlink, mkdtemp } from 'node:fs/promises';
 import { tmpdir, hostname, homedir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import net from 'node:net';
 
+import { printChecked } from './zebra-status.mjs';
 import {
   canMove, nextJob, expiredJobs, isSingleLabel, HEARTBEAT_MS,
 } from '../js/print-queue-model.js';
@@ -46,10 +48,17 @@ const REPO = join(HERE, '..');
 
 // 1.0.1: labels sent as UTF-8 (14 Oct 2026). 1.1.0: the image label (^GF Z64) and the darkness setting (26 Oct
 // 2026) — Mise 2 offers the queue for an image label only to an agent at 1.1.0 or later (shared/src/image-label-print.ts).
-const VERSION = '1.1.0';
+// 1.2.0: a network printer is asked how it is (zebra-status.mjs), and a label nobody took for ten minutes is dropped.
+const VERSION = '1.2.0';
 const POLL_IDLE_MS = 15000;
 const POLL_BUSY_MS = 3000;
-const BUSY_FOR_MS = 60000;      // stay quick for a minute after seeing work
+// Quick for ten minutes after seeing work: labels are printed in bursts, and the second one should not wait 15 seconds.
+const BUSY_FOR_MS = 10 * 60 * 1000;
+
+// ⚠️⚠️ A LABEL NOBODY PRINTED IS THROWN AWAY, NOT KEPT FOR TOMORROW (28 Dec 2026). The queue's own limit is 24 hours: a
+// label asked for in the evening with this computer off came out by itself in the morning. The app withdraws its own
+// job after a minute (app/src/labels/usePrintJob.ts); this is for the phone that was closed before it could.
+const JOB_TTL_MS = 10 * 60 * 1000;
 const CLEANUP_EVERY_MS = 30 * 60 * 1000;
 
 // ── Where the credentials live ───────────────────────────────────────────────
@@ -103,6 +112,7 @@ function loadConfig() {
   }
   if (mode === 'share' && !cfg.printer.target) die('printer.target is missing — e.g. "\\\\\\\\THIS-PC\\\\ZEBRA".');
   if (mode === 'tcp' && !cfg.printer.host) die('printer.host is missing — the printer\'s address on the network.');
+  if (![undefined, true, false].includes(cfg.printer.checkStatus)) die('printer.checkStatus must be true or false, or left out.');
   if (darknessOf(cfg.printer) === undefined) die('printer.darkness must be a whole number from 0 to 30, or left out.');
   return cfg;
 }
@@ -248,11 +258,14 @@ async function listJobs(app, cfg, session) {
   const url = `${api(app)}/locations/${cfg.locationId}/print-jobs?pageSize=50`;
   const { ok, body, status } = await call(url, session);
   if (!ok) throw new Error(`could not read the queue (${status}): ${body && body.error && body.error.message}`);
-  return (body.documents || []).map(d => ({
-    _name: d.name,
-    _updateTime: d.updateTime,
-    ...fromDoc(d),
-  }));
+  return (body.documents || []).map(jobFromDoc);
+}
+
+// ⚠️ A JOB'S AGE IS THE SERVER'S, not the phone's: `createdAt` is written by the device that asked, and with a limit of ten
+// minutes a tablet whose clock is slow would have every label thrown away before it printed.
+function jobFromDoc(d) {
+  const job = { _name: d.name, _updateTime: d.updateTime, ...fromDoc(d) };
+  return d.createTime ? { ...job, createdAt: d.createTime } : job;
 }
 
 // ⚠️⚠️ THE CLAIM IS CONDITIONAL, AND THIS IS WHAT STOPS A LABEL PRINTING TWICE.
@@ -305,13 +318,15 @@ async function claim(app, session, job, uid) {
   return true;
 }
 
-async function finish(app, session, job, ok, error) {
+// `confirmed`: the printer itself counted the label out (a network printer, zebra-status.mjs). Never set for a share,
+// where «done» only means the bytes were handed over.
+async function finish(app, session, job, ok, error, confirmed = false) {
+  const fields = ok
+    ? { status: 'done', ...(confirmed ? { confirmed: true } : {}) }
+    : { status: 'failed', error: String(error).slice(0, 500) };
   await commitWrite(app, session, {
-    update: {
-      name: job._name,
-      fields: toDoc(ok ? { status: 'done' } : { status: 'failed', error: String(error).slice(0, 500) }),
-    },
-    updateMask: { fieldPaths: ok ? ['status'] : ['status', 'error'] },
+    update: { name: job._name, fields: toDoc(fields) },
+    updateMask: { fieldPaths: Object.keys(fields) },
     currentDocument: { exists: true },
   });
   // ⚠️ A PRINTED JOB IS CLEARED AWAY. An unbounded queue is unbounded reads, on
@@ -320,7 +335,7 @@ async function finish(app, session, job, ok, error) {
 }
 
 async function sweep(app, cfg, session, jobs) {
-  for (const job of expiredJobs(jobs, Date.now())) {
+  for (const job of expiredJobs(jobs, Date.now(), JOB_TTL_MS)) {
     await commitWrite(app, session, { delete: job._name });
   }
 }
@@ -428,10 +443,68 @@ function printToTcp(host, port, text) {
   });
 }
 
+// Resolves true when the printer confirmed the label is out, false when it could only be sent.
+// `checkStatus: false` is for a network label printer that does not answer ~HS.
 async function printJob(cfg, payload) {
   const text = jobText(cfg.printer, payload);
-  if (cfg.printer.mode === 'tcp') return printToTcp(cfg.printer.host, cfg.printer.port, text);
-  return printToShare(cfg.printer.target, text);
+  if (cfg.printer.mode === 'tcp' && cfg.printer.checkStatus !== false) {
+    await printChecked(cfg.printer.host, cfg.printer.port || 9100, labelBytes(text));
+    return true;
+  }
+  if (cfg.printer.mode === 'tcp') await printToTcp(cfg.printer.host, cfg.printer.port, text);
+  else await printToShare(cfg.printer.target, text);
+  return false;
+}
+
+// ── Setting it up: `node print-agent/agent.mjs --setup` ──────────────────────
+//
+// Asks the few things a network printer needs and writes the settings file. ⚠️ THE PASSWORD IS TYPED HERE BY WHOEVER OWNS
+// THE ACCOUNT, is not shown while typed, and is tried once before anything is saved: a wrong one is found out now, not by a
+// window nobody reads. Settings already there and not asked about (darkness…) are kept.
+function ask(question, { hidden = false } = {}) {
+  return new Promise((resolve) => {
+    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    rl.question(question, (answer) => {
+      rl.close();
+      if (hidden) process.stdout.write('\n');
+      resolve(hidden ? answer : answer.trim());
+    });
+    // Set after the question itself is on screen: from here on nothing typed is echoed.
+    if (hidden) rl._writeToOutput = () => {};
+  });
+}
+
+// What is saved: the answers over what was there. Leaving a question empty keeps the value shown in brackets.
+function setupConfig(held, answers) {
+  const pick = (key) => answers[key] || held[key] || '';
+  const heldPrinter = held.printer && held.printer.mode === 'tcp' ? held.printer : {};
+  return {
+    email: pick('email'),
+    password: answers.password,
+    locationId: pick('locationId'),
+    printer: { port: 9100, darkness: 28, ...heldPrinter, mode: 'tcp', host: answers.host || heldPrinter.host || '' },
+  };
+}
+
+async function setup() {
+  if (!process.stdin.isTTY) die('Run --setup in a window you can type in.');
+  const path = configPath();
+  let held = {};
+  try { held = JSON.parse(readFileSync(path, 'utf8')); } catch { /* the first time there is none */ }
+  const heldHost = held.printer && held.printer.mode === 'tcp' ? held.printer.host : '';
+  const shown = (v) => (v ? ` [${v}]` : '');
+  const answers = {
+    email: await ask(`Email of the printer's account${shown(held.email)}: `),
+    password: await ask('Password (not shown): ', { hidden: true }),
+    locationId: await ask(`Venue id${shown(held.locationId)}: `),
+    host: await ask(`Printer address${shown(heldHost)}: `),
+  };
+  const cfg = setupConfig(held, answers);
+  if (!cfg.email || !cfg.password || !cfg.locationId || !cfg.printer.host) die('Something was left empty: nothing saved.');
+  await signIn(readAppConfig(), cfg);   // stops here, saying why, when the account is refused
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(cfg, null, 2), { mode: 0o600 });
+  console.log(`\n  Signed in and saved: ${path}\n  Now start it:  node print-agent/agent.mjs\n`);
 }
 
 // ── The loop ─────────────────────────────────────────────────────────────────
@@ -485,7 +558,7 @@ async function main() {
         lastSweep = Date.now();
       }
 
-      const job = nextJob(jobs, Date.now());
+      const job = nextJob(jobs, Date.now(), JOB_TTL_MS);
       if (job) {
         busyUntil = Date.now() + BUSY_FOR_MS;
         if (await claim(app, session, job, session.uid)) {
@@ -499,8 +572,8 @@ async function main() {
             console.error(`${when}  REFUSED a job that is not a single label`);
           } else {
             try {
-              await printJob(cfg, job.payload);
-              await finish(app, session, job, true);
+              const confirmed = await printJob(cfg, job.payload);
+              await finish(app, session, job, true, '', confirmed);
               console.log(`${when}  printed 1 label`);
             } catch (err) {
               await finish(app, session, job, false, err.message);
@@ -518,8 +591,8 @@ async function main() {
 }
 
 // Exported for the tests; nothing else imports this file.
-export { encode, decode, toDoc, fromDoc, readAppConfig, printerName, labelBytes, printToTcp, darknessOf, jobText, VERSION };
+export { encode, decode, toDoc, fromDoc, readAppConfig, printerName, labelBytes, printToTcp, darknessOf, jobText, jobFromDoc, setupConfig, JOB_TTL_MS, VERSION };
 
 if (process.argv[1] && process.argv[1].endsWith('agent.mjs')) {
-  main().catch((err) => die(err.stack || err.message));
+  (process.argv.includes('--setup') ? setup() : main()).catch((err) => die(err.stack || err.message));
 }

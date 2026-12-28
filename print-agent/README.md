@@ -38,7 +38,24 @@ or newer.
 
 ---
 
-## Setting it up
+## Setting it up — a printer on the network
+
+Reserve the printer's address in the modem first, so it never changes. Then, in a
+terminal in this folder:
+
+```
+node print-agent/agent.mjs --setup
+```
+
+It asks for the printer's own account, the venue id and the printer's address, tries the
+sign-in and saves the settings file. Type the password yourself: it is not shown.
+
+From version **1.2.0** a network Zebra is asked how it is before each label and until the
+label is out, so the app can say «Printed», or «the roll has run out». A label nobody took
+within ten minutes is thrown away: it never comes out the next morning. A network printer
+that does not answer Zebra's `~HS` needs `"checkStatus": false` in its settings.
+
+## Setting it up by hand
 
 1. Copy `print-agent.example.json` to:
 
@@ -100,7 +117,7 @@ Open a label in the app on your phone. Above the Print button it says either
 **«printer ready»** or **«the shop computer is not answering»** — the agent writes a
 heartbeat every four minutes and the app reads it, so you know *before* you tap.
 
-⚠️ **The app can only ever say «sent», never «printed».** Raw bytes to a printer come
+⚠️ **With a shared (USB) printer the app can only ever say «sent», never «printed».** Raw bytes to a printer come
 back with nothing at all, so nothing in the app knows whether the paper came out. If
 the app says it was sent and no label appeared, the problem is between this program
 and the printer — check this window, which logs every job and every failure.
@@ -126,7 +143,7 @@ and the printer — check this window, which logs every job and every failure.
 ## What it costs
 
 There is no live listener without the Firebase SDK, so the queue is **polled**: every
-15 seconds when idle, every 3 seconds for a minute after it sees work. That is about
+15 seconds when idle, every 3 seconds for ten minutes after it sees work. That is about
 **5 800 reads a day** against a free allowance of 50 000. `POLL_IDLE_MS` at the top of
 `agent.mjs` is the dial if that ever needs turning down.
 
