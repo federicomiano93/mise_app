@@ -684,8 +684,11 @@ Step 0 of the plan of 28 Dec 2026 (0 this, 1 categories, 2 the summary). No rule
   after. The number never wraps and is never cut.
 - **«Stampa fascia» / «Print slot»**, beside the picked day's title when the day has a booking still to hand over (to do or ready).
   `SlotSheetDialog.tsx`: the slots with bookings as radios with their counts, the only one (today the first not ended, else the first)
-  chosen; «Mostra il peso»; the tip to print at 100%. Weight off and one booking with the same product in two weights → a warning. Above
-  300 slips nothing prints, as for the lab slips.
+  chosen; «Mostra il peso»; the tip to print at 100%. Weight off and one booking with the same product in two weights → a warning. One
+  booking above 300 pieces (a mistyped quantity) or a slot above 1000 prints nothing. The default slot is taken once, and a slot
+  emptied by another device leaves none chosen: a booking arriving never changes what Print prints.
+- ⚠️ **Incomplete data is said, never a block:** offline, not yet confirmed by the server, a broken reading or a cut month → «Le ordinazioni
+  potrebbero non essere tutte»; «per piece» on with no readable price list → those products would get a single slip.
 - **The switch is this DEVICE's:** `bookings-slot-sheet-weight`, under the new kept prefix `bookings-slot-sheet-` in both
   `js/local-data.js` and `shared/src/local-data.ts`. The printer's keys stay out of the keep-list.
 - **Pure half `slotSheet.ts`:** a booking belongs to the slot with start <= time < end; one outside every slot, or in a venue without

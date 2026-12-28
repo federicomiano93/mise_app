@@ -3785,6 +3785,8 @@ export const it: Messages = {
   'bookings.sheet.weight': 'Mostra il peso',
   'bookings.sheet.sameWeight': '{name} ha lo stesso prodotto con pesi diversi: senza peso i bigliettini saranno uguali.',
   'bookings.sheet.tip': 'Stampa in A4 al 100%, senza “Adatta alla pagina”.',
+  'bookings.sheet.incomplete': 'Le ordinazioni potrebbero non essere tutte: controlla la connessione.',
+  'bookings.sheet.noList': 'Il listino non si legge: i prodotti “per pezzo” avranno un solo biglietto.',
   'bookings.sheet.refused': 'Troppi biglietti ({n}): controlla le quantità di queste prenotazioni.',
   'bookings.slipChoice.title': 'Biglietti per il laboratorio',
   'bookings.slipChoice.perPiece': 'Uno per pezzo',

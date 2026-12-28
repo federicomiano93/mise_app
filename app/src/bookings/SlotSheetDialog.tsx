@@ -5,14 +5,16 @@ import { useSession } from '../session/SessionContext';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { SettingSwitch } from '../ui/SettingSwitch';
+import { monthMayBeCut } from './bookingModel';
 import type { Booking } from './bookingModel';
 import { slotsOf } from './bookingSettings';
-import { useBookingSettings } from './BookingsContext';
+import { useBookingSettings, useBookings } from './BookingsContext';
+import { READ_LIMIT } from './bookingsSource';
 import { slipLocale, slipUnitWords, spellDate } from './bookingWords';
-import { SLIPS_REFUSE_ABOVE, perPieceProducts } from './labSlips';
+import { perPieceProducts } from './labSlips';
 import { printSlip } from './slipHost';
 import { SlotSheetPages } from './SlotSheetPages';
-import { defaultGroup, groupPieces, sameProductTwoWeights, sheetPages, sheetSlips, slotGroups } from './slotSheet';
+import { defaultGroup, groupPieces, sameProductTwoWeights, sheetPages, sheetRefused, sheetSlips, slotGroups } from './slotSheet';
 import type { SlotGroup } from './slotSheet';
 import { usePriceList } from './usePriceList';
 import styles from './SlotSheetDialog.module.css';
@@ -49,7 +51,10 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
   const { t, locale } = useT();
   const { location } = useSession();
   const { settings, status } = useBookingSettings();
-  const { list, loaded } = usePriceList();
+  const { list, loaded, unavailable } = usePriceList();
+  // ⚠️ A SHEET THAT LOOKS COMPLETE AND IS NOT loses a customer: said in the dialog, never a block (printing offline is useful).
+  const stored = useBookings();
+  const incomplete = !navigator.onLine || !stored.confirmed || stored.status === 'error' || monthMayBeCut(stored.items.length, READ_LIMIT);
   // As the booking page's «Lab»: before the list and the settings have answered, the pieces cannot be counted.
   const ready = loaded && status === 'ready';
   const ids = useId();
@@ -59,9 +64,14 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
 
   const perPiece = perPieceProducts(list.items, settings.perPieceSlips);
   const groups = ready ? slotGroups(bookings, slotsOf(settings)) : [];
-  const group = groups.find(g => g.key === picked) ?? defaultGroup(groups, day === today, now);
+  // ⚠️ THE SLOT NEVER MOVES BY ITSELF: the default is taken once, and a slot emptied by another device leaves nothing chosen — a
+  // booking saved just before the tap must not send another slot to the printer.
+  if (picked === null && groups.length > 0) setPicked(defaultGroup(groups, day === today, now)?.key ?? null);
+  const group = groups.find(g => g.key === picked) ?? null;
   const pieces = group === null ? 0 : groupPieces(group, perPiece);
-  const tooMany = pieces > SLIPS_REFUSE_ABOVE;
+  const tooMany = group !== null && sheetRefused(group, perPiece);
+  // Without the list every line is one slip, whatever its pieces (an empty one may be a list this device never read).
+  const uncounted = ready && settings.perPieceSlips && (unavailable || list.items.length === 0);
   const alike = group === null || showWeight ? [] : sameProductTwoWeights(group.bookings);
 
   const summaryOf = (g: SlotGroup): string => t('bookings.sheet.summary', {
@@ -123,6 +133,8 @@ export function SlotSheetDialog({ day, today, bookings, onClose }: Props) {
       </SettingSwitch>
       <div role="alert">
         {alike.map(name => <p key={name} className={styles.warn}>{t('bookings.sheet.sameWeight', { name })}</p>)}
+        {ready && incomplete ? <p className={styles.warn}>{t('bookings.sheet.incomplete')}</p> : null}
+        {uncounted ? <p className={styles.warn}>{t('bookings.sheet.noList')}</p> : null}
         {tooMany ? <p className={styles.warn}>{t('bookings.sheet.refused', { n: pieces })}</p> : null}
       </div>
       <p className={styles.tip}>{t('bookings.sheet.tip')}</p>

@@ -4037,6 +4037,8 @@ export const en = {
   'bookings.sheet.weight': 'Show the weight',
   'bookings.sheet.sameWeight': '{name} has the same product in different weights: without the weight, the slips will look the same.',
   'bookings.sheet.tip': 'Print on A4 at 100%, without “Fit to page”.',
+  'bookings.sheet.incomplete': 'Some bookings may be missing: check the connection.',
+  'bookings.sheet.noList': 'The price list can’t be read: “per piece” products will get a single slip.',
   'bookings.sheet.refused': 'Too many slips ({n}): check the quantities of these bookings.',
   'bookings.slipChoice.title': 'Slips for the lab',
   'bookings.slipChoice.perPiece': 'One per piece',

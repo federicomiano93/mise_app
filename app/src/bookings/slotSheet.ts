@@ -13,7 +13,7 @@ import type { Booking } from './bookingModel';
 import type { Slot } from './bookingSettings';
 import { slipLineParts } from './bookingWords';
 import type { UnitWords } from './bookingWords';
-import { labSlips, noteParts, pieceCount } from './labSlips';
+import { SLIPS_REFUSE_ABOVE, labSlips, noteParts, pieceCount } from './labSlips';
 
 // ── Which bookings, in which slot ──
 
@@ -63,6 +63,11 @@ export function defaultGroup(groups: readonly SlotGroup[], isToday: boolean, now
 export const groupPieces = (group: SlotGroup, perPiece: ReadonlySet<string>): number =>
   group.bookings.reduce((sum, booking) => sum + pieceCount(booking, perPiece), 0);
 
+// ⚠️ A mistyped quantity is ONE booking past the lab slips' own limit; a busy slot is many honest ones, so its sum has a far higher one.
+export const SHEET_REFUSE_ABOVE = 1000;
+export const sheetRefused = (group: SlotGroup, perPiece: ReadonlySet<string>): boolean =>
+  groupPieces(group, perPiece) > SHEET_REFUSE_ABOVE || group.bookings.some(booking => pieceCount(booking, perPiece) > SLIPS_REFUSE_ABOVE);
+
 // The customers with the same product in two different weights in one booking: without the weight their slips look the same.
 export function sameProductTwoWeights(bookings: readonly Booking[]): string[] {
   const names = bookings.filter(booking => {
@@ -94,19 +99,22 @@ export type SheetSlip = {
   readonly general: readonly string[];
 };
 
+// ⚠️ A no-break space (a note pasted from a chat) would not wrap on paper where the estimate below wraps it.
+const plainSpaces = (text: string): string => text.replace(/[\u00a0\u2007\u202f]/g, ' ');
+
 export function sheetSlips(
   bookings: readonly Booking[],
   perPiece: ReadonlySet<string>,
   { locale, unitWord, showWeight }: { locale: string; unitWord: UnitWords; showWeight: boolean },
 ): SheetSlip[] {
   return bookings.flatMap(booking => {
-    const base = { name: booking.customerName, count: pieceCount(booking, perPiece), general: noteParts(booking.notes) };
+    const base = { name: plainSpaces(booking.customerName), count: pieceCount(booking, perPiece), general: noteParts(plainSpaces(booking.notes)) };
     const slips = labSlips(booking, perPiece, 'perPiece');
     // A booking with no readable line still gets its slip: none is lost.
     if (slips.length === 0) return [{ ...base, qty: '', product: '', weight: '', notes: [] }];
     return slips.flatMap(lines => lines.map(line => {
       const parts = slipLineParts(line, locale, unitWord, 'many');
-      return { ...base, qty: parts.qty, product: parts.name, weight: showWeight ? parts.size : '', notes: noteParts(line.note) };
+      return { ...base, qty: parts.qty, product: plainSpaces(parts.name), weight: showWeight ? parts.size : '', notes: noteParts(plainSpaces(line.note)) };
     }));
   });
 }

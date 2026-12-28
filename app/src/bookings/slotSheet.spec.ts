@@ -179,3 +179,11 @@ describe('the pages', () => {
     expect(tall[1]).toEqual([[0, 0, 3, rows], [rows, 0, 1, 1]]);
   });
 });
+
+describe('no-break spaces', () => {
+  it('are plain spaces on the slip, so the text wraps where the estimate wraps it', () => {
+    const [first] = slipsOf([booking('N1', { customerName: 'Anna\u00a0Finta', notes: 'ben\u202fcotta' })]);
+    expect(first?.name).toBe('Anna Finta');
+    expect(first?.general).toEqual(['ben cotta']);
+  });
+});

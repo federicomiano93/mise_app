@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
 import { todayISO } from '@mise/shared/day';
 import { bookingFixture, fakeBookingsSource, priceListOf } from '../testing/fakeBookingsSource';
 import { renderApp } from '../testing/renderApp';
@@ -39,7 +39,7 @@ const SETTINGS = { ...DEFAULT_SETTINGS, slotFirst: '00:00', slotLast: '23:30', s
 
 function show(seed = SEED(), lang: 'en' | 'it' = 'it') {
   const source = fakeBookingsSource(seed, PRICES, SETTINGS);
-  return renderApp('/bookings', { lang, session: { location: { country: 'IT' }, name: 'Panificio Prova' }, data: { bookings: () => source } });
+  return { ...renderApp('/bookings', { lang, session: { location: { country: 'IT' }, name: 'Panificio Prova' }, data: { bookings: () => source } }), source };
 }
 
 const host = () => document.getElementById(SLIP_HOST_ID) as HTMLElement;
@@ -150,6 +150,39 @@ describe('the dialog', () => {
   it('⚠️ above the limit says so and prints nothing', async () => {
     const { dialog } = await open([at('S1', '10:00', { lines: [{ ...SCACCIATA, qty: 100_000 }] })]);
     expect(dialog).toHaveTextContent('Troppi biglietti (100.000)');
+    expect(within(dialog).getByRole('button', { name: 'Stampa' })).toBeDisabled();
+  });
+
+  it('many honest bookings past 300 pieces print; the limit is on one booking', async () => {
+    const { dialog } = await open(Array.from({ length: 110 }, (_, n) => at(`S${n}`, '10:00', { lines: [SCACCIATA] })));
+    expect(dialog).toHaveTextContent('110 ordinazioni, 330 pezzi');
+    expect(within(dialog).getByRole('button', { name: 'Stampa' })).toBeEnabled();
+    expect(dialog).not.toHaveTextContent('Le ordinazioni potrebbero');
+    expect(dialog).not.toHaveTextContent('Il listino non si legge');
+  });
+
+  it('⚠️ says the bookings may not all be there when the reading breaks, and still prints', async () => {
+    const { dialog, source } = await open();
+    act(() => { source.breakStreams(); });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Le ordinazioni potrebbero non essere tutte: controlla la connessione.');
+    expect(within(dialog).getByRole('button', { name: 'Stampa' })).toBeEnabled();
+  });
+
+  it('⚠️ says that without the price list the pieces get a single slip', async () => {
+    const { dialog, source } = await open();
+    act(() => { source.priceList = priceListOf([]); });
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Il listino non si legge');
+  });
+
+  it('⚠️ the chosen slot never moves by itself: a new booking leaves it, an emptied slot leaves nothing to print', async () => {
+    const { dialog, source, user } = await open();
+    await user.click(within(dialog).getByRole('radio', { name: /^23:00/ }));
+    source.items.set('N1', at('N1', '22:00'));
+    act(() => { source.push(); });
+    expect(within(dialog).getByRole('radio', { name: /^23:00/ })).toBeChecked();
+    source.items.delete('L1');
+    act(() => { source.push(); });
+    for (const radio of within(dialog).getAllByRole('radio')) expect(radio).not.toBeChecked();
     expect(within(dialog).getByRole('button', { name: 'Stampa' })).toBeDisabled();
   });
 });
