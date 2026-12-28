@@ -86,6 +86,35 @@
   gap: var(--s3);
 }
 
+/* The recipe book's categories, above the tiles: as wide as their word, wrapping. */
+.categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.category {
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: var(--s1) var(--s4);
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.category[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-ink);
+}
+
 .hint {
   margin: 0;
   color: var(--ink-2);
@@ -146,6 +175,7 @@
   font-variant-numeric: tabular-nums;
 }
 
+.category[data-focus-visible],
 .tile[data-focus-visible],
 .extra[data-focus-visible],
 .round[data-focus-visible],
@@ -382,6 +412,7 @@
 }
 
 @media (hover: hover) {
+  .category[data-hovered],
   .tile[data-hovered],
   .extra[data-hovered] {
     border-color: var(--accent);

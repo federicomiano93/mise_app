@@ -4,12 +4,14 @@ import { Dialog as AriaDialog, Heading, Modal, ModalOverlay } from 'react-aria-c
 import { formatMoney } from '@mise/shared/price-model';
 import { foldName, formatWeight, parseWeight } from '@mise/shared/price-list';
 import type { PriceItem } from '@mise/shared/price-list';
+import { categoryKey } from '@mise/shared/recipe-shelf';
 import { useT } from '../i18n/useT';
 import { useSession } from '../session/SessionContext';
 import { useMoney } from '../session/useMoney';
 import { Button } from '../ui/Button';
 import { LIMITS, weightPrice } from './bookingModel';
 import { changeWords } from './bookingWords';
+import { categoryGroups } from './productCategories';
 import {
   NO_CHANGES, asksChanges, asksWeight, changesNote, favouritesOf, freeNameOf, removableOf, searchItems, stepsFor, toggleExtra, toggleMark,
 } from './productPickerModel';
@@ -39,8 +41,9 @@ type Props = {
 type Step = PickerStep;
 
 // The product window of the booking form (bookings rebuild step 2, 19 Nov 2026; the owner's design, approved on the tablet):
-// ONE product per opening. 1 «Scegli il prodotto» — the favourites as tiles, «Cerca tra tutti i prodotti» for the whole list or
-// a name typed freely; 2 «Scegli il peso» — a kilo product's weights, each with its price, or «Altro peso…»; 3 «Modifiche» —
+// ONE product per opening. 1 «Scegli il prodotto» — the recipe book's categories as buttons (one opens its products), the
+// favourites as tiles, «Cerca tra tutti i prodotti» for the whole list or a name typed freely; 2 «Scegli il peso» — a kilo
+// product's weights, each with its price, or «Altro peso…»; 3 «Modifiche» —
 // what to leave out («−») or have more of («+») from the recipe, and the venue's extras (only «+»; free of charge). A step with
 // nothing to ask is skipped. «Aggiungi» closes it and the form adds one card. Mounted only while open: every opening starts
 // afresh.
@@ -52,11 +55,18 @@ export function ProductPicker({ items, extras, unavailable, loaded, onClose, onA
   const { location } = useSession();
   const ids = useId();
   const favourites = favouritesOf(items);
+  const groups = categoryGroups(items, item => item.category, locale);
+  const hasCategories = groups.some(group => group.category !== null);
+  // Something to offer besides the search.
+  const canBrowse = favourites.length > 0 || hasCategories;
   const [step, setStep] = useState<Step>('product');
-  // Step 1 shows the search at once when there is no favourite to offer.
-  const [searching, setSearching] = useState(favourites.length === 0);
+  // Step 1 shows the search at once when there is neither a favourite nor a category to offer.
+  const [searching, setSearching] = useState(!canBrowse);
   const [query, setQuery] = useState('');
-  // The person has typed or moved on their own: favourites that arrive late no longer take the window from them.
+  // The category tapped, by the book's key ('' is «Altro»); null: none.
+  const [openKey, setOpenKey] = useState<string | null>(null);
+  const opened = hasCategories ? groups.find(group => categoryKey(group.category) === openKey) : undefined;
+  // The person has typed or moved on their own: a list that arrives late no longer takes the window from them.
   const touched = useRef(false);
   const [chosen, setChosen] = useState<{ item: PriceItem | null; name: string } | null>(null);
   const [weightKg, setWeightKg] = useState<number | null>(null);
@@ -78,12 +88,15 @@ export function ProductPicker({ items, extras, unavailable, loaded, onClose, onA
     // At the opening the dialog takes the focus itself (its name is said); afterwards each step's title takes it.
     else if (!first) headingRef.current?.focus();
   }, [step, searching]);
-  // The favourites can arrive after the window opened (the list loads): start on their tiles then, unless the person has typed or
-  // navigated already.
-  const hasFavourites = favourites.length > 0;
+  // The list can arrive after the window opened (it loads): start on the favourites and categories then, unless the person has
+  // typed or navigated already.
   useEffect(() => {
-    if (hasFavourites && !touched.current && query === '' && step === 'product') setSearching(false);
-  }, [hasFavourites, query, step]);
+    if (canBrowse && !touched.current && query === '' && step === 'product') setSearching(false);
+  }, [canBrowse, query, step]);
+  // A category that leaves a live list is forgotten, so it does not open by itself if it comes back.
+  useEffect(() => {
+    if (openKey !== null && opened === undefined) setOpenKey(null);
+  }, [openKey, opened]);
   useEffect(() => { if (otherOpen) weightRef.current?.focus(); }, [otherOpen]);
 
   const priceText = (item: PriceItem): string => {
@@ -142,9 +155,14 @@ export function ProductPicker({ items, extras, unavailable, loaded, onClose, onA
   const back = () => {
     if (step === 'changes') setStep(askedWeight ? 'weight' : 'product');
     else if (step === 'weight') setStep('product');
-    else if (searching && favourites.length > 0) setSearching(false);
+    else if (searching && canBrowse) setSearching(false);
+    else if (opened !== undefined) {
+      // The arrow goes away with the category: the title takes the focus, as at every step.
+      headingRef.current?.focus();
+      setOpenKey(null);
+    }
   };
-  const canGoBack = step !== 'product' || (searching && favourites.length > 0);
+  const canGoBack = step !== 'product' || (searching ? canBrowse : opened !== undefined);
 
   const removable = removableOf(chosen?.item ?? null);
   // ⚠️ THE NOTE IS PRINTED ON THE SLIPS: its words follow the venue's COUNTRY (changeWords), never the interface (review).
@@ -187,14 +205,26 @@ export function ProductPicker({ items, extras, unavailable, loaded, onClose, onA
                 : loaded && items.length === 0 ? <p className={styles.hint}>{t('bookings.picker.noList')}</p> : null}
               {!searching ? (
                 <>
-                  <div className={styles.tiles}>
-                    {favourites.map(item => (
-                      <Button key={item.productId} variant="bare" className={styles.tile} onPress={() => { pick(item, item.name); }}>
-                        <span className={styles.tileName}>{item.name}</span>{' '}
-                        <span className={styles.tilePrice}>{priceText(item)}</span>
-                      </Button>
-                    ))}
-                  </div>
+                  {hasCategories ? (
+                    <div role="group" aria-label={t('bookings.picker.categories')} className={styles.categories}>
+                      {groups.map(group => {
+                        const key = categoryKey(group.category);
+                        const on = opened !== undefined && key === openKey;
+                        return (
+                          <Button
+                            key={key}
+                            variant="bare"
+                            className={styles.category}
+                            aria-pressed={on}
+                            onPress={() => { touched.current = true; setOpenKey(on ? null : key); }}
+                          >
+                            {group.category ?? t('bookings.category.other')}
+                          </Button>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  <Tiles items={opened?.items ?? favourites} priceText={priceText} onPick={item => { pick(item, item.name); }} />
                   <Button variant="secondary" className={styles.wide} onPress={() => { touched.current = true; setSearching(true); }}>
                     <Search aria-hidden="true" />
                     <span>{t('bookings.picker.searchAll')}</span>
@@ -226,14 +256,7 @@ export function ProductPicker({ items, extras, unavailable, loaded, onClose, onA
                     />
                   </div>
                   {results.length > 0 ? (
-                    <div className={styles.tiles}>
-                      {results.map(item => (
-                        <Button key={item.productId} variant="bare" className={styles.tile} onPress={() => { pick(item, item.name); }}>
-                          <span className={styles.tileName}>{item.name}</span>{' '}
-                          <span className={styles.tilePrice}>{priceText(item)}</span>
-                        </Button>
-                      ))}
-                    </div>
+                    <Tiles items={results} priceText={priceText} onPick={item => { pick(item, item.name); }} />
                   ) : items.length > 0 && query.trim() !== '' ? <p className={styles.hint}>{t('bookings.picker.noMatch')}</p> : null}
                   {freeName !== null ? (
                     <Button variant="secondary" className={styles.wide} onPress={() => { pick(null, freeName); }}>
@@ -357,6 +380,23 @@ export function ProductPicker({ items, extras, unavailable, loaded, onClose, onA
         </AriaDialog>
       </Modal>
     </ModalOverlay>
+  );
+}
+
+// Products as tiles, each with its price: the favourites, a category's, the search's.
+function Tiles({ items, priceText, onPick }: {
+  items: readonly PriceItem[]; priceText: (item: PriceItem) => string; onPick: (item: PriceItem) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <div className={styles.tiles}>
+      {items.map(item => (
+        <Button key={item.productId} variant="bare" className={styles.tile} onPress={() => { onPick(item); }}>
+          <span className={styles.tileName}>{item.name}</span>{' '}
+          <span className={styles.tilePrice}>{priceText(item)}</span>
+        </Button>
+      ))}
+    </div>
   );
 }
 
