@@ -749,3 +749,18 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   customer name, phone or note. Its words, numbers and dates are the screen's: it stays in the kitchen.
 - **Driven** by `algprobe/mise-drive/drive-mise2-bookings-summary.mjs` (IT and EN at 1024, 360, 296, axe), its A4 measured from the PDF by
   `measure-summary-pdf.py`. **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).
+
+## Customers' changes weighed in the summary — as built (29 Dec 2026)
+
+- **What is read** (`shared/src/booking-changes.ts`): a booking line's note split at its commas (a decimal comma does not split; the lab
+  slips use the same `noteParts`). «senza X» / «without X» / «no X» takes away, «+ X» adds; any other words are not about an ingredient.
+  A name means the one written the same, else the ONE with the same first word that says more or less («olive» = «Olive nere»); two that
+  fit are nobody.
+- **The sums** (`shared/src/booking-needs.ts`): «senza X» takes away what that line's product holds of X, row by row of its recipes and of
+  the ingredients it takes as they are. «+ X» adds the grams the settings give for a piece of `EXTRA_PIECE_KG` (1.5 kg), in proportion to
+  the line's kilos, joining the ingredient of the same name. An extra with no grams, a change that names no ingredient, or a line whose
+  kilos are unknown is listed with what could not be worked out, never guessed.
+- **The settings:** «Da aggiungere» is one row an extra (name, grams box, «g», remove) under «Per 1,5 kg»; the chips are gone. Only digits
+  are kept as typed; empty is no grams; 1–5000, else Save stops on that box. Removing an extra drops its grams. Saved as
+  `extraGrams: [{ name, grams }]`, a list so that a merge write cannot keep a removed extra's figure.
+- ⚠️ **Rules first at the release:** `extraGrams` is a new key of `config/bookings`.

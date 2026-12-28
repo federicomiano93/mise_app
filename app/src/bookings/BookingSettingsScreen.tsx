@@ -18,7 +18,7 @@ import { SettingSwitch } from '../ui/SettingSwitch';
 import { useStatusMessage } from '../ui/StatusMessage';
 import { useConfirm } from '../ui/useConfirm';
 import {
-  HALF_HOURS, MAX_SLOT_LIMIT, SLOT_MINUTES, addExtra, generateSlots, sameSettings,
+  HALF_HOURS, MAX_SLOT_LIMIT, SLOT_MINUTES, addExtra, generateSlots, parseExtraGrams, sameSettings,
 } from './bookingSettings';
 import type { BookingModes, BookingSettings, SlotMinutes } from './bookingSettings';
 import { cameFromList } from './bookingsNav';
@@ -181,7 +181,11 @@ function SettingsForm({ initial, data, sources }: { initial: BookingSettings; da
   // The working copy (P20).
   const [draft, setDraft] = useState<BookingSettings>(initial);
   const [limitText, setLimitText] = useState(initial.slotLimit === null ? '' : String(initial.slotLimit));
-  const [problem, setProblem] = useState<'slotOrder' | 'slotLimit' | null>(null);
+  const [problem, setProblem] = useState<'slotOrder' | 'slotLimit' | 'extraGrams' | null>(null);
+  // The grams as typed beside each extra, by its name (P20).
+  const [gramsText, setGramsText] = useState<ReadonlyMap<string, string>>(
+    () => new Map(initial.extraGrams.map(one => [one.name, String(one.grams)])),
+  );
   // Text typed in the «Da aggiungere» box and not added: an unsaved change, and Save adds it (or says why it cannot).
   const [extraText, setExtraText] = useState('');
   const [extraError, setExtraError] = useState<string | null>(null);
@@ -203,8 +207,14 @@ function SettingsForm({ initial, data, sources }: { initial: BookingSettings; da
   const since = data.kind === 'editable' ? changesSincePublish(rows, data.published) : { stale: false, gone: 0 };
 
   const limit = parseLimit(limitText);
-  const effective: BookingSettings = { ...draft, slotLimit: typeof limit === 'number' ? limit : null };
-  const dirty = !sameSettings(initial, effective) || extraText.trim() !== '' || (typeof limit !== 'number' && limit !== null) || !sameChoices(startChoices, choices);
+  const typedGrams = draft.extras.map(name => ({ name, grams: parseExtraGrams(gramsText.get(name) ?? '') }));
+  const wrongGrams = typedGrams.findIndex(one => one.grams === 'invalid');
+  const effective: BookingSettings = {
+    ...draft,
+    slotLimit: typeof limit === 'number' ? limit : null,
+    extraGrams: typedGrams.flatMap(({ name, grams }) => (typeof grams === 'number' ? [{ name, grams }] : [])),
+  };
+  const dirty = !sameSettings(initial, effective) || extraText.trim() !== '' || (typeof limit !== 'number' && limit !== null) || wrongGrams >= 0 || !sameChoices(startChoices, choices);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   const leaving = useRef(false);
@@ -270,6 +280,11 @@ function SettingsForm({ initial, data, sources }: { initial: BookingSettings; da
     if (limit === 'invalid') {
       setProblem('slotLimit');
       document.getElementById(`${ids}-slotLimit`)?.focus();
+      return;
+    }
+    if (wrongGrams >= 0) {
+      setProblem('extraGrams');
+      document.getElementById(`${ids}-extra-grams-${String(wrongGrams)}`)?.focus();
       return;
     }
     setProblem(null);
@@ -500,6 +515,9 @@ function SettingsForm({ initial, data, sources }: { initial: BookingSettings; da
             extraError={extraError}
             onExtraError={setExtraError}
             extraInputId={`${ids}-extra`}
+            gramsText={gramsText}
+            onGramsText={setGramsText}
+            gramsChecked={problem === 'extraGrams'}
           />
         </Group>
       </div>

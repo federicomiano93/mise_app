@@ -101,6 +101,13 @@ export function cleanExtraGrams(raw: unknown, extras: readonly string[]): ExtraG
   });
 }
 
+// A grams box as typed: '' is none, a whole number 1–MAX_EXTRA_GRAMS the grams, anything else is said on Save.
+export function parseExtraGrams(text: string): number | null | 'invalid' {
+  if (text === '') return null;
+  const grams = /^[0-9]+$/.test(text) ? Number(text) : NaN;
+  return validGrams(grams) ? grams : 'invalid';
+}
+
 // The list with one extra's grams set, or taken away (null).
 export const withExtraGrams = (list: readonly ExtraGrams[], extras: readonly string[], name: string, grams: number | null): ExtraGrams[] =>
   cleanExtraGrams([...(grams === null ? [] : [{ name, grams }]), ...list.filter(one => fold(one.name) !== fold(name))], extras);
