@@ -142,6 +142,15 @@ describe('the save question', () => {
     expect(await screen.findByRole('alertdialog', { name: 'Lombardo is already booked' })).toBeInTheDocument();
   });
 
+  it('⚠️ moved to a day where a namesake is booked: asked, though the name is the same', async () => {
+    const { user } = show('/bookings/A2/edit', [{ ...there('A1', 'Lombardo'), date: LATER }, there('A2', 'Lombardo', '19:00')]);
+    await screen.findByRole('region', { name: /^Edit booking/ }, LOAD);
+    expect(notice()).toBeNull();
+    setDay(LATER);
+    await user.click(save());
+    expect(await screen.findByRole('alertdialog', { name: 'Lombardo is already booked' })).toBeInTheDocument();
+  });
+
   it('in Italian', async () => {
     const { user } = show('/bookings/A2/edit', [there('A1', 'Lombardo'), there('A2', 'Prova', '19:00')], 'it');
     await screen.findByRole('region', { name: /^Modifica/ }, LOAD);

@@ -9,8 +9,9 @@ export type NameMatchKind = 'same' | 'similar';
 export type NameMatch = { readonly booking: Booking; readonly kind: NameMatchKind };
 
 // Words that belong to the one after them, so «Di Gregorio», «di gregorio» and «DiGregorio» are one surname and «D Agata» is D'Agata.
+// ⚠️ Not «santa»: it is a first name too, and «Santa Russo» must still be a Russo.
 const PARTICLES: ReadonlySet<string> = new Set([
-  'di', 'de', 'del', 'della', 'dello', 'dei', 'da', 'la', 'lo', 'li', 'd', 'san', 'santa', 'mac', 'mc', 'van', 'von', 'el', 'al',
+  'di', 'de', 'del', 'della', 'dello', 'dei', 'da', 'la', 'lo', 'li', 'd', 'san', 'mac', 'mc', 'van', 'von', 'el', 'al',
 ]);
 
 // The first names a great many people share: two customers with only one of these in common are not alike.

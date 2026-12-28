@@ -302,8 +302,8 @@ function EditorForm({ id, booking, refused, settings }: FormProps) {
         : t('bookings.save.bodySlot', {
           name: draft.customerName.trim(), date: spellDate(draft.date, locale), time: draft.time, end: draft.slotEnd,
         })) + (unchecked ? ` ${t('bookings.save.unchecked')}` : '');
-      // The SAME name that day makes the one question say so. An edit that left the name alone was accepted already.
-      const renamed = booking === null || draft.customerName.trim() !== initial.customerName.trim();
+      // The SAME name that day makes the one question say so. An edit that left name and day alone was accepted already.
+      const renamed = booking === null || draft.customerName.trim() !== initial.customerName.trim() || draft.date !== booking.date;
       const namesakes = renamed ? nameMatches(held.items).filter(match => match.kind === 'same') : [];
       const there = namesakes[0]?.booking;
       let question = { title: t('bookings.save.title'), message: [usual], okLabel: t('ui.save'), cancelLabel: t('common.cancel') };

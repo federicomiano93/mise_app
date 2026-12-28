@@ -29,6 +29,7 @@ describe('the same name', () => {
 
 describe('a similar name', () => {
   it.each([
+    ['Santa Russo', 'Mario Russo'],
     ['Lombardo', 'Lombardo tappezziere'],
     ['Mario Rossi', 'Anna Rossi'],
     ['Mario Di Gregorio', 'DiGregorio'],
