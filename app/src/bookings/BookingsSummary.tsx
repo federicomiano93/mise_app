@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { bookingNeeds } from '@mise/shared/booking-needs';
+import type { UncountedReason } from '@mise/shared/booking-needs';
 import { useT } from '../i18n/useT';
 import { useMoney } from '../session/useMoney';
 import { useOnline } from '../shell/useOnline';
@@ -22,6 +23,7 @@ import { summaryContent } from './summaryWords';
 import type { SummaryRange } from './summaryWords';
 import { usePriceList } from './usePriceList';
 import { useSummaryRecipes } from './useSummaryRecipes';
+import { venueExtras } from './bookingSettings';
 import styles from './BookingsSummary.module.css';
 
 // «Riepilogo ordinazioni» (28 Dec 2026): what was booked over some days and what the kitchen must weigh for it
@@ -47,8 +49,8 @@ export function BookingsSummary() {
   useReportFormDay(range.from, range.to);
 
   const { status, month, through, confirmed, items } = useBookings();
-  // Not read yet: the defaults, so only bookings and pieces.
-  const { settings } = useBookingSettings();
+  // Not read yet: the defaults, so only bookings and pieces, and no word about the grams of an extra.
+  const { settings, status: settingsStatus } = useBookingSettings();
   const { list, loaded: listLoaded, unavailable } = usePriceList();
   const recipes = useSummaryRecipes();
   const covered = month !== null && through !== null && month <= monthOf(range.from) && monthOf(range.to) <= through;
@@ -62,9 +64,10 @@ export function BookingsSummary() {
   if (ready && unavailable) notices.push(t('bookings.summary.noList'));
   if (ready && (recipes.failed || !recipes.confirmed)) notices.push(t('bookings.summary.noRecipes'));
 
-  const worked = ready ? bookingNeeds(items.filter(b => b.date >= range.from && b.date <= range.to), list.items, recipes.byId) : null;
+  const worked = ready ? bookingNeeds(items.filter(b => b.date >= range.from && b.date <= range.to), list.items, recipes.byId, venueExtras(settings)) : null;
   // With the list not read, «no longer among the products» would be false of every one of them: the notice says it once.
-  const needs = worked !== null && unavailable ? { ...worked, uncounted: worked.uncounted.filter(one => one.reason !== 'not-listed') } : worked;
+  const said = (reason: UncountedReason): boolean => !(reason === 'not-listed' && unavailable) && !(reason === 'extra-no-grams' && settingsStatus !== 'ready');
+  const needs = worked === null ? null : { ...worked, uncounted: worked.uncounted.filter(one => said(one.reason)) };
   const some = needs !== null && needs.bookings > 0;
   const units: UnitWords = {
     unit: unit => t(unit === 'kg' ? 'bookings.unit.kg' : 'bookings.unit.pcs'),

@@ -5675,6 +5675,9 @@ async function bookingSettings() {
   }
   await expectDenied('extras that are not a list', () => mergeWrite(C, { bakery: 'main', extras: 'Cipolla' }, asAccount(ALICE)));
   await expectAllowed('forty extras', () => mergeWrite(C, { bakery: 'main', extras: Array.from({ length: 40 }, (_, i) => `x${i}`) }, asAccount(ALICE)));
+  await expectAllowed('the grams of forty extras', () => mergeWrite(C, { bakery: 'main', extraGrams: Array.from({ length: 40 }, (_, i) => ({ name: `x${i}`, grams: 100 })) }, asAccount(ALICE)));
+  await expectDenied('the grams of forty-one extras', () => mergeWrite(C, { bakery: 'main', extraGrams: Array.from({ length: 41 }, (_, i) => ({ name: `x${i}`, grams: 100 })) }, asAccount(ALICE)));
+  await expectDenied('grams that are not a list', () => mergeWrite(C, { bakery: 'main', extraGrams: { Acciughe: 100 } }, asAccount(ALICE)));
   await expectDenied('forty-one extras', () => mergeWrite(C, { bakery: 'main', extras: Array.from({ length: 41 }, (_, i) => `x${i}`) }, asAccount(ALICE)));
   await expectDenied('nobody deletes it', () => deleteWrite(C, asAccount(ALICE)));
 

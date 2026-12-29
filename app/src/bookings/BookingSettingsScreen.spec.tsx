@@ -6,7 +6,7 @@ import type { FakeBookingsSource } from '../testing/fakeBookingsSource';
 import { fakeFoodcostSource } from '../testing/fakeFoodcostSource';
 import type { FakeFoodcostSource } from '../testing/fakeFoodcostSource';
 import { renderApp } from '../testing/renderApp';
-import { DEFAULT_SETTINGS } from './bookingSettings';
+import { DEFAULT_SETTINGS, settingsChanges } from './bookingSettings';
 import type { BookingSettings } from './bookingSettings';
 import { parseBookingsPath } from './bookingsPath';
 
@@ -264,7 +264,7 @@ describe('the products', () => {
     expect(foodcost.publishPriceList).not.toHaveBeenCalled();
   });
 
-  it('the «Da aggiungere» list: chips, add, remove, saved with the settings', async () => {
+  it('the «Da aggiungere» list: rows, add, remove, saved with the settings', async () => {
     const { user, bookings } = show();
     await opened();
     await user.type(screen.getByRole('textbox', { name: 'New extra' }), 'Candeline{Enter}');
@@ -277,6 +277,119 @@ describe('the products', () => {
     await user.click(within(await question('Save the settings?')).getByRole('button', { name: 'Save' }));
     await waitFor(() => { expect(bookings.saveSettings).toHaveBeenCalledTimes(1); });
     expect(vi.mocked(bookings.saveSettings).mock.calls[0]?.[0].extras).toEqual(['Scritta']);
+  });
+
+  describe('the grams of each extra', () => {
+    const stored: BookingSettings = {
+      ...DEFAULT_SETTINGS,
+      extras: ['Acciughe', 'Olive', 'Candeline'],
+      extraGrams: [{ name: 'Acciughe', grams: 80 }, { name: 'Olive', grams: 120 }],
+    };
+    const grams = (name: string) => screen.getByRole('textbox', { name: `Grams of ${name}` });
+    const save = async (user: ReturnType<typeof show>['user']) => {
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      await user.click(within(await question('Save the settings?')).getByRole('button', { name: 'Save' }));
+    };
+    // What the merge write sends: only what differs from what the screen opened on.
+    const written = async (bookings: FakeBookingsSource) => {
+      await waitFor(() => { expect(bookings.saveSettings).toHaveBeenCalledTimes(1); });
+      const [next, previous] = vi.mocked(bookings.saveSettings).mock.calls[0] as [BookingSettings, BookingSettings];
+      return settingsChanges(previous, next);
+    };
+
+    it('shows the stored grams under «Per 1.5 kg», an extra without them empty', async () => {
+      show({ settings: stored });
+      await opened();
+      expect(screen.getByText('Per 1.5 kg')).toBeInTheDocument();
+      expect(within(screen.getByRole('list', { name: 'To add' })).getAllByRole('listitem')).toHaveLength(3);
+      expect(grams('Acciughe')).toHaveValue('80');
+      expect(grams('Olive')).toHaveValue('120');
+      expect(grams('Candeline')).toHaveValue('');
+      expect(grams('Candeline')).toHaveAttribute('inputmode', 'numeric');
+      expect(screen.queryByText('Not saved')).toBeNull();
+    });
+
+    it('Save writes only the grams', async () => {
+      const { user, bookings } = show({ settings: stored });
+      await opened();
+      await user.type(grams('Candeline'), '15');
+      await save(user);
+      expect(await written(bookings)).toEqual({
+        fields: { extraGrams: [{ name: 'Acciughe', grams: 80 }, { name: 'Olive', grams: 120 }, { name: 'Candeline', grams: 15 }] },
+        cleared: [],
+      });
+    });
+
+    it('a cleared box writes the list without that extra', async () => {
+      const { user, bookings } = show({ settings: stored });
+      await opened();
+      await user.clear(grams('Acciughe'));
+      await save(user);
+      expect(await written(bookings)).toEqual({ fields: { extraGrams: [{ name: 'Olive', grams: 120 }] }, cleared: [] });
+    });
+
+    it.each(['1,5', '5001'])('%s blocks the Save: the error under the row and the focus in the box', async wrong => {
+      const { user, bookings } = show({ settings: stored });
+      await opened();
+      await user.clear(grams('Olive'));
+      await user.type(grams('Olive'), wrong);
+      expect(screen.getByText('Not saved')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+      expect(await screen.findByText('From 0 to 5000 g, no decimals')).toBeInTheDocument();
+      expect(grams('Olive')).toHaveFocus();
+      expect(grams('Olive')).toHaveAttribute('aria-invalid', 'true');
+      expect(grams('Olive')).toHaveAccessibleDescription('From 0 to 5000 g, no decimals');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(bookings.saveSettings).not.toHaveBeenCalled();
+      await user.clear(grams('Olive'));
+      await user.type(grams('Olive'), '5000');
+      expect(screen.queryByText('From 0 to 5000 g, no decimals')).toBeNull();
+    });
+
+    it('removing an extra removes its grams and keeps the others\', also when it is added again', async () => {
+      const { user, bookings } = show({ settings: stored });
+      await opened();
+      await user.click(screen.getByRole('button', { name: 'Remove Acciughe' }));
+      expect(grams('Olive')).toHaveValue('120');
+      await user.type(screen.getByRole('textbox', { name: 'New extra' }), 'Acciughe{Enter}');
+      expect(grams('Acciughe')).toHaveValue('');
+      expect(grams('Olive')).toHaveValue('120');
+      await save(user);
+      expect(await written(bookings)).toEqual({
+        fields: { extras: ['Olive', 'Candeline', 'Acciughe'], extraGrams: [{ name: 'Olive', grams: 120 }] },
+        cleared: [],
+      });
+    });
+
+    it('a new extra, then its grams', async () => {
+      const { user, bookings } = show();
+      await opened();
+      await user.type(screen.getByRole('textbox', { name: 'New extra' }), 'Provola{Enter}');
+      await user.type(grams('Provola'), '200');
+      await save(user);
+      expect(await written(bookings)).toEqual({
+        fields: { extras: ['Provola'], extraGrams: [{ name: 'Provola', grams: 200 }] },
+        cleared: [],
+      });
+    });
+
+    it('leaving with an unsaved figure asks', async () => {
+      const { user, router, bookings } = show({ settings: stored });
+      await opened();
+      await user.type(grams('Candeline'), '10');
+      await user.click(screen.getByRole('button', { name: 'Back' }));
+      await user.click(within(await question('Discard changes?')).getByRole('button', { name: 'Cancel' }));
+      expect(router.state.location.pathname).toBe('/bookings/settings');
+      expect(grams('Candeline')).toHaveValue('10');
+      expect(bookings.saveSettings).not.toHaveBeenCalled();
+    });
+
+    it('reads in Italian, the piece with a comma', async () => {
+      renderApp('/bookings/settings', { lang: 'it', data: { bookings: () => fakeBookingsSource([], undefined, stored), foodcost: () => fakeFoodcostSource({ products: products() }) } });
+      await screen.findByRole('heading', { level: 2, name: 'Impostazioni prenotazioni' }, LOAD);
+      expect(screen.getByText('Per 1,5 kg')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Grammi di Acciughe' })).toHaveValue('80');
+    });
   });
 
   it('reads in Italian', async () => {

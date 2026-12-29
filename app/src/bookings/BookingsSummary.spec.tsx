@@ -175,7 +175,8 @@ describe('the five parts', () => {
     expect(products()).toEqual(['Cannolo12', 'Scacciata tuma10']);
     expect(within(part('Prodotti ordinati')).queryByRole('heading', { level: 4 })).toBeNull();
     expect(listed('Ingredienti da preparare')).toEqual([
-      ['Panetto di semola', '20'], ['Sale', '3,50 kg'], ['Tuma', '3,20 kg'], ['Farina', '3,00 kg'], ['Olio', '2,50 kg'], ['Ricotta', '540 g'], ['Crema', '180 g'], ['Zucchero a velo', '60 g'],
+      ['Panetto di semola', '20'], ['Sale', '3,50 kg'], ['Tuma', '3,20 kg'], ['Farina', '3,00 kg'], ['Olio', '2,50 kg'], ['Ricotta', '540 g'], ['Crema', '180 g'],
+      // No sugar: the one booking of cannoli asks for none.
     ]);
     expect(screen.queryByRole('region', { name: 'Non calcolati' })).toBeNull();
     expect(notices()).not.toContain(INCOMPLETE);
@@ -224,7 +225,7 @@ describe('the five parts', () => {
     ['nothing on', {}, ['3 ordinazioni · 22 pezzi']],
     ['the kilos', { summaryKg: true }, ['3 ordinazioni · 22 pezzi · 15 kg']],
     ['the takings', { summaryTakings: true }, ['3 ordinazioni · 22 pezzi', 'Incasso previsto: 240,00 €', '1 senza prezzo, non contata nell’incasso.']],
-    ['the changes', { summaryChanges: true }, ['3 ordinazioni · 22 pezzi', 'In 1 ordinazione ci sono modifiche: i pesi restano quelli della ricetta.']],
+    ['the changes', { summaryChanges: true }, ['3 ordinazioni · 22 pezzi', 'In 1 ordinazione ci sono modifiche, contate nei pesi.']],
   ])('«Ordinazioni» with %s, on screen and on paper', async (_name, settings, lines) => {
     vi.spyOn(window, 'print').mockImplementation(() => undefined);
     const { user } = await open({ settings });
@@ -316,7 +317,7 @@ describe('print', () => {
     expect(host()).toHaveTextContent(spellDate(DAY, 'it-IT'));
     expect([...host().querySelectorAll('h2')].map(h => h.textContent))
       .toEqual(['Ordinazioni', 'Prodotti ordinati', 'Ingredienti da preparare', 'Non calcolati']);
-    expect(host().querySelectorAll('.bk-sum-tick')).toHaveLength(8);
+    expect(host().querySelectorAll('.bk-sum-tick')).toHaveLength(7);
     expect(host()).toHaveTextContent('20 · 20 da 350 g · Totale: 7,00 kg');
     for (const secret of ['Anna', 'Cliente', 'Carlo', '333', 'ben cotta', 'senza zucchero']) expect(host(), secret).not.toHaveTextContent(secret);
     closeSlipHost();

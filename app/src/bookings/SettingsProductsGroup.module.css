@@ -317,6 +317,61 @@
   padding-top: var(--s3);
 }
 
+/* One extra a row: name, grams box, «g», ×. The heading shares the columns, so it stands over the boxes. */
+.extraList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.extraRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--hit) + var(--s6)) var(--s4) var(--hit);
+  align-items: center;
+  gap: var(--s1) var(--s2);
+  padding-block: var(--s1);
+}
+
+.extraPiece {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-align: right;
+}
+
+.extraName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A narrow phone: the name has its own line, or a word would break in two. */
+@media (max-width: 420px) {
+  .extraName {
+    grid-column: 1 / -1;
+  }
+
+  .input.grams {
+    grid-column: 2;
+  }
+}
+
+/* With .input: the box fills its column and the digits line up on the right. */
+.input.grams {
+  width: 100%;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.unit {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.extraError {
+  grid-column: 1 / -1;
+}
+
 .addField {
   display: flex;
   flex-direction: column;
