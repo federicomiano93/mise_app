@@ -66,6 +66,9 @@ export interface BookingsStore {
   save(id: string | null, data: BookingData, draft: Draft, storedDate?: string | null): string | null;
   setStatus(id: string, status: BookingStatus): void;
   remove(id: string): void;
+  // Puts a deleted booking back (its row leaves the deleted ones at once; a refusal is a message), or deletes it for good.
+  restore(id: string): void;
+  erase(id: string): void;
   // The refused save, taken out of the store as the editor opens it again.
   takeRefused(): RefusedSave | null;
 }
@@ -243,6 +246,12 @@ export function createBookingsStore(source: BookingsSource, timers: Timers = bro
     },
     remove(id) {
       write(() => source.remove(id));
+    },
+    restore(id) {
+      write(() => source.restore(id));
+    },
+    erase(id) {
+      write(() => source.erase(id));
     },
     takeRefused() {
       const refused = snapshot.refused;

@@ -749,3 +749,15 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   customer name, phone or note. Its words, numbers and dates are the screen's: it stays in the kitchen.
 - **Driven** by `algprobe/mise-drive/drive-mise2-bookings-summary.mjs` (IT and EN at 1024, 360, 296, axe), its A4 measured from the PDF by
   `measure-summary-pdf.py`. **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).
+
+## Deleted bookings, put back — as built (29 Dec 2026)
+
+- ⚠️ **Release order:** FIRST `firestore:rules` and `firestore:indexes`, THEN the merge (before it, deleting from the new app is refused).
+  An app not yet updated still deletes for good. The 30-day function `deleteOldBookings` covers `deleted-bookings` too.
+- **Data:** the bin moves the booking to `deleted-bookings/{same id}` as stored, plus `deletedAt`, in one batch; «Put back» moves it back
+  (`createdAt` starts again); «Delete for good» removes it, the way a customer's «delete my data» is honoured.
+- **Screen** `/bookings/deleted` (usage name `bookings-deleted`), everybody who sees Bookings: the door «Eliminate» after the printer, full
+  width on the split (`DeletedBookings.tsx`). The last deleted first, 100 at most (`DELETED_LIMIT`), read only while the screen is open.
+- **Controls:** «Put back» acts at once; the bin asks first. One lockout for every card (the next one slides under the finger). From this
+  device's copy alone, an empty list is not called empty.
+- **Not done:** driven in a browser, the lab tablet.

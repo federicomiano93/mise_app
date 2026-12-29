@@ -1,0 +1,128 @@
+/* «Prenotazioni eliminate»: a card with the form bar (Back · title), one line, then one card per deleted booking.
+   ⚠️ NOTHING ON THE CARD MAY CLIP (no `overflow`): the form bar sticks to the top. */
+
+.screen {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  padding: var(--s4);
+  overflow-wrap: anywhere;
+}
+
+.line {
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.notices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.notices:empty {
+  margin-bottom: calc(-1 * var(--s3));
+}
+
+.broken {
+  padding: var(--s3) var(--s4);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+}
+
+.name {
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.when {
+  font-weight: 600;
+}
+
+.cancelled {
+  padding: 2px var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--danger-tint);
+  color: var(--danger-ink);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+}
+
+.gone {
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+}
+
+/* «Put back» on the left, the small bin at the right end. */
+.actions {
+  display: flex;
+  align-self: stretch;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.erase {
+  display: grid;
+  place-items: center;
+  width: var(--hit);
+  height: var(--hit);
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--danger-ink);
+  cursor: pointer;
+}
+
+.erase > svg {
+  width: 20px;
+  height: 20px;
+}
+
+.erase[data-focus-visible] {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .erase[data-hovered] {
+    background: var(--danger-tint);
+  }
+}

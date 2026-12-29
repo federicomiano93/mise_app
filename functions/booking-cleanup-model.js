@@ -43,10 +43,14 @@ export function cutoffDate(now, keepDays = KEEP_DAYS, timeZone = TIME_ZONE) {
   return day.toISOString().slice(0, 10);
 }
 
-// Only a booking of a venue is ever deleted: `locations/{lid}/bookings/{id}`. A collection-group query would also find a
+// The collections a booking lives in: its own, and `deleted-bookings` once somebody deleted it (29 Dec 2026, «Eliminate» in
+// the app). The retention is the same for both. One run each.
+export const COLLECTIONS = ['bookings', 'deleted-bookings'];
+
+// Only a booking of a venue is ever deleted: `locations/{lid}/bookings/{id}`, or the same under `deleted-bookings`. A collection-group query would also find a
 // `bookings` collection anywhere else in the database, should one ever be made; this keeps the function to its own.
 export function isVenueBooking(path) {
-  return typeof path === 'string' && /^locations\/[^/]+\/bookings\/[^/]+$/.test(path);
+  return typeof path === 'string' && /^locations\/[^/]+\/(deleted-)?bookings\/[^/]+$/.test(path);
 }
 
 // Deletes, page by page, every venue booking dated before the cut-off.

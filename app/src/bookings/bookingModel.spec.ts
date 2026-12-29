@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   LIMITS, blankLine, boxNumber, calendarWeeks, dayAfter, dayCounts, dayRows, dayToShow, draftFrom, emptyDraft, firstProblem, foldForSearch,
   isOpen, monthAfter, monthOf, monthRange, nextNumber, oldestKeptDay,
-  effectiveTotal, linePrice, listTotal, parseMoney, parseQty, readBooking, sameDraft, sortForDay, stillToHandOver, toBookingData, toPay,
+  effectiveTotal, linePrice, listTotal, parseMoney, parseQty, readBooking, readDeleted, sameDraft, sortForDay, stillToHandOver, toBookingData, toPay,
   NO_FORM_RULES, phoneStorable, bookingTimeLabel, pickedLine, weightPrice, weightStorable,
   monthMayBeCut,
 } from './bookingModel';
@@ -47,6 +47,21 @@ describe('readBooking', () => {
     expect(odd?.total).toBeNull();
     expect(odd?.status).toBe('todo');
     expect(odd?.lines).toEqual([]);
+  });
+});
+
+describe('readDeleted', () => {
+  const stored = { customerName: 'Mario Prova', date: '2026-12-24', time: '09:30' };
+
+  it('is a booking with when it was deleted', () => {
+    const at = new Date(2026, 11, 29, 10, 32);
+    expect(readDeleted('A', { ...stored, deletedAt: { toDate: () => at } })).toMatchObject({ id: 'A', customerName: 'Mario Prova', deletedAt: at });
+  });
+
+  it('an unreadable or missing time is null; what is not a booking is null', () => {
+    expect(readDeleted('A', stored)?.deletedAt).toBeNull();
+    expect(readDeleted('A', { ...stored, deletedAt: 'yesterday' })?.deletedAt).toBeNull();
+    expect(readDeleted('A', { deletedAt: { toDate: () => new Date() } })).toBeNull();
   });
 });
 

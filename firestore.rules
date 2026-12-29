@@ -3817,54 +3817,73 @@ service cloud.firestore {
       // booking is made. `createdAt` is the server's time of the first write and never
       // changes; `updatedAt` is the server's time of every write.
       // Two reads: usesBookings() above.
-      match /bookings/{id} {
-        function bookingShapeOk() {
-          let d = request.resource.data;
-          let keys = ['bakery', 'customerName', 'phone', 'mode', 'address', 'date', 'time', 'lines',
-                      'deposit', 'total', 'notes', 'status', 'number', 'createdAt', 'updatedAt'];
-          // `slotEnd` is the one key a booking may lack (bookings settings): only a booking taken
-          // in a time slot carries it.
-          return d.keys().hasOnly(keys.concat(['slotEnd'])) && d.keys().hasAll(keys)
-            && d.customerName is string && d.customerName.size() > 0 && d.customerName.size() <= 80
-            && d.phone is string && d.phone.size() <= 30
-            // '' when the venue does not ask for the phone (config/bookings askPhone); otherwise
-            // digits, spaces and «+» with at least one digit.
-            && (d.phone == '' || d.phone.matches('^[0-9 +]*[0-9][0-9 +]*$'))
-            && d.mode in ['pickup', 'delivery']
-            && d.address is string && d.address.size() <= 200
-            && (d.mode == 'pickup' || d.address.size() > 0)
-            && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-            && d.time is string && d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
-            // A booking in a time slot: `time` is the slot's start and `slotEnd` its end, later
-            // than the start ('HH:MM' compares as text in the order of the clock).
-            && (!('slotEnd' in d)
-                || (d.slotEnd is string && d.slotEnd.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
-                    && d.slotEnd > d.time))
-            && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 50
-            && (d.deposit == null || (d.deposit is number && d.deposit >= 0 && d.deposit <= 100000))
-            && (d.total == null || (d.total is number && d.total >= 0 && d.total <= 100000))
-            && d.notes is string && d.notes.size() <= 500
-            && d.status in ['todo', 'ready', 'collected', 'cancelled']
-            && d.number is int && d.number >= 1 && d.number <= 9999
-            && d.updatedAt == request.time;
-        }
+      // `extra`: the keys allowed beside a booking's own (a deleted one's `deletedAt`).
+      function bookingShapeOk(extra) {
+        let d = request.resource.data;
+        let keys = ['bakery', 'customerName', 'phone', 'mode', 'address', 'date', 'time', 'lines',
+                    'deposit', 'total', 'notes', 'status', 'number', 'createdAt', 'updatedAt'];
+        // `slotEnd` is the one key a booking may lack (bookings settings): only a booking taken
+        // in a time slot carries it.
+        return d.keys().hasOnly(keys.concat(['slotEnd']).concat(extra)) && d.keys().hasAll(keys)
+          && d.customerName is string && d.customerName.size() > 0 && d.customerName.size() <= 80
+          && d.phone is string && d.phone.size() <= 30
+          // '' when the venue does not ask for the phone (config/bookings askPhone); otherwise
+          // digits, spaces and «+» with at least one digit.
+          && (d.phone == '' || d.phone.matches('^[0-9 +]*[0-9][0-9 +]*$'))
+          && d.mode in ['pickup', 'delivery']
+          && d.address is string && d.address.size() <= 200
+          && (d.mode == 'pickup' || d.address.size() > 0)
+          && d.date is string && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && d.time is string && d.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+          // A booking in a time slot: `time` is the slot's start and `slotEnd` its end, later
+          // than the start ('HH:MM' compares as text in the order of the clock).
+          && (!('slotEnd' in d)
+              || (d.slotEnd is string && d.slotEnd.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+                  && d.slotEnd > d.time))
+          && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 50
+          && (d.deposit == null || (d.deposit is number && d.deposit >= 0 && d.deposit <= 100000))
+          && (d.total == null || (d.total is number && d.total >= 0 && d.total <= 100000))
+          && d.notes is string && d.notes.size() <= 500
+          && d.status in ['todo', 'ready', 'collected', 'cancelled']
+          && d.number is int && d.number >= 1 && d.number <= 9999
+          && d.updatedAt == request.time;
+      }
 
+      match /bookings/{id} {
         allow read: if usesBookings(lid);
 
         allow create: if usesBookings(lid)
           && stampedFor(lid)
-          && bookingShapeOk()
+          && bookingShapeOk([])
           && request.resource.data.createdAt == request.time;
 
         allow update: if usesBookings(lid)
           && stampedFor(lid)
-          && bookingShapeOk()
+          && bookingShapeOk([])
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.number == resource.data.number;
 
-        // The bin on a booking, and the way a customer's «delete my data» is honoured. The
-        // app asks first (P20).
+        // The bin on a booking. The app asks first (P20) and, in the same write, puts the booking
+        // in `deleted-bookings` below, from where it can come back.
         allow delete: if usesBookings(lid);
+      }
+
+      // ── The bookings somebody deleted (29 Dec 2026, the owner's yes) ────────────
+      //
+      // A deleted booking under its own id, whole, plus `deletedAt`: put back by anybody who takes
+      // bookings (a create in `bookings` and a delete here, in one write), or deleted for good —
+      // ⚠️ THE WAY A CUSTOMER'S «delete my data» IS HONOURED. Same personal data, same end: 30 days
+      // after the booking's day `deleteOldBookings` deletes it here too.
+      // Its own collection, not a fifth `status`: an app not yet updated would read a status it
+      // does not know as «to do» and show the deleted booking to the kitchen.
+      // `update` is two devices deleting the same booking. Two reads: usesBookings().
+      match /deleted-bookings/{id} {
+        allow read, delete: if usesBookings(lid);
+        allow create, update: if usesBookings(lid)
+          && stampedFor(lid)
+          && bookingShapeOk(['deletedAt'])
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.deletedAt == request.time;
       }
 
       // ── The bookings price list (Mise 2 only, bookings step 2, 18 Nov 2026) ─────

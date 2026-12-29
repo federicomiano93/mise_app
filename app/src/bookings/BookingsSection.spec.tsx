@@ -166,12 +166,12 @@ describe('a booking', () => {
     await waitFor(() => { expect(source.items.get('A1')?.status).toBe('cancelled'); });
   });
 
-  it('⚠️ the bin asks, then deletes it for good (also a customer\'s «delete my data») and goes back to the list', async () => {
+  it('⚠️ the bin asks, then moves it to the deleted ones and goes back to the list', async () => {
     const { user, source, router } = show('/bookings/A2');
     const card = await screen.findByRole('region', { name: 'Anna Finta' }, LOAD);
     await user.click(within(card).getByRole('button', { name: 'Delete booking' }));
     const ask = await dialog('Delete this booking?');
-    expect(ask).toHaveTextContent('Use this also when a customer asks for their data to be deleted.');
+    expect(ask).toHaveTextContent('moves to the deleted ones: you can put it back from there.');
     await user.click(within(ask).getByRole('button', { name: 'Delete' }));
     await waitFor(() => { expect(source.items.has('A2')).toBe(false); });
     expect(router.state.location.pathname).toBe('/bookings');

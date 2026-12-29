@@ -17,6 +17,7 @@ import { BookingsList } from './BookingsList';
 import { SlotSheetButton, useSheetBookings } from './SlotSheetButton';
 import { SlotSheetDialog } from './SlotSheetDialog';
 import { BookingsSummary } from './BookingsSummary';
+import { DeletedBookings } from './DeletedBookings';
 import { monthOf } from './bookingModel';
 import { BookingsProvider, FormDayContext, useBookings, useBookingsStore } from './BookingsContext';
 import { useDataServices } from '../data/DataContext';
@@ -150,7 +151,7 @@ function BookingsScreen() {
   const scrollArea = useOwnScrollArea();
   const listTop = useRef(0);
   const kind = view.kind;
-  // The booking form (bookings rebuild step 2), the printer, the settings and the summary take the WHOLE width, on the split too: the list is
+  // The booking form (bookings rebuild step 2), the printer, the settings, the summary and the deleted bookings take the WHOLE width, on the split too: the list is
   // hidden while they are open, and Back brings it back where it was. A booking does NOT: on the split it opens in the list.
   const formOpen = fullScreenOnSplit(kind);
   // Where the list is on screen: alone on a phone; on the split behind everything but a full-width screen.
@@ -283,7 +284,7 @@ function BookingsScreen() {
 
 // The screens that take the whole width on the split, the list hidden behind them.
 function fullScreenOnSplit(kind: string): boolean {
-  return kind === 'new' || kind === 'edit' || kind === 'printer' || kind === 'settings' || kind === 'summary';
+  return kind === 'new' || kind === 'edit' || kind === 'printer' || kind === 'settings' || kind === 'summary' || kind === 'deleted';
 }
 
 function Detail({ view, lookingUp, split }: { view: Exclude<BookingsView, { kind: 'unknown' }>; lookingUp: boolean; split: boolean }) {
@@ -305,5 +306,7 @@ function Detail({ view, lookingUp, split }: { view: Exclude<BookingsView, { kind
       return <BookingSettingsScreen />;
     case 'summary':
       return <BookingsSummary />;
+    case 'deleted':
+      return <DeletedBookings />;
   }
 }

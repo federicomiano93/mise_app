@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { readPriceList } from '@mise/shared/price-list';
 import type { PriceList } from '@mise/shared/price-list';
-import type { Booking, BookingData } from '../bookings/bookingModel';
+import type { Booking, BookingData, DeletedBooking } from '../bookings/bookingModel';
 import type { BookingsSource } from '../bookings/bookingsSource';
 import { DEFAULT_SETTINGS } from '../bookings/bookingSettings';
 import type { BookingSettings } from '../bookings/bookingSettings';
@@ -13,6 +13,8 @@ type Watcher = { from: string; until: string; onChange: (items: Booking[], fromC
 
 export type FakeBookingsSource = BookingsSource & {
   items: Map<string, Booking>;
+  // The deleted ones, the last deleted LAST (watchDeleted gives them the other way round).
+  deleted: Map<string, DeletedBooking>;
   // The published price list (an empty list: never published). Setting it tells every live watcher.
   priceList: PriceList;
   refuseWith: unknown;
@@ -69,6 +71,10 @@ export function fakeBookingsSource(
 ): FakeBookingsSource {
   const items = new Map(seed.map(item => [item.id, item] as const));
   const watchers = new Set<Watcher>();
+  const deleted = new Map<string, DeletedBooking>();
+  type DeletedWatcher = { onChange: (items: DeletedBooking[], fromCache: boolean) => void; onError: (err: unknown) => void };
+  const deletedWatchers = new Set<DeletedWatcher>();
+  const deletedList = () => [...deleted.values()].reverse();
   const listWatchers = new Set<(list: PriceList) => void>();
   type SettingsWatcher = (value: BookingSettings, meta: { readonly fromServer: boolean }) => void;
   const settingsWatchers = new Set<SettingsWatcher>();
@@ -80,6 +86,7 @@ export function fakeBookingsSource(
   const tellSettings = () => { for (const w of settingsWatchers) w(source.settings, { fromServer: true }); };
 
   function push(): void {
+    for (const w of deletedWatchers) w.onChange(deletedList(), false);
     for (const w of watchers) w.onChange(inRange(w.from, w.until), false);
   }
   const inRange = (from: string, until: string): Booking[] => [...items.values()].filter(b => b.date >= from && b.date < until);
@@ -87,6 +94,7 @@ export function fakeBookingsSource(
 
   return {
     items,
+    deleted,
     get priceList() { return source.priceList; },
     set priceList(value: PriceList) {
       source.priceList = value;
@@ -124,6 +132,8 @@ export function fakeBookingsSource(
     breakStreams() {
       for (const w of [...watchers]) w.onError(new Error('unavailable'));
       watchers.clear();
+      for (const w of [...deletedWatchers]) w.onError(new Error('unavailable'));
+      deletedWatchers.clear();
     },
     watching: () => watchers.size,
     priceListWatchers: () => listWatchers.size,
@@ -173,7 +183,32 @@ export function fakeBookingsSource(
     remove: vi.fn(async id => {
       const refused = refusal();
       if (refused) return refused;
+      const gone = items.get(id);
+      if (gone) deleted.set(id, { ...gone, deletedAt: new Date() });
       items.delete(id);
+      push();
+    }),
+    watchDeleted: vi.fn((onChange, onError) => {
+      const watcher: DeletedWatcher = { onChange, onError };
+      deletedWatchers.add(watcher);
+      queueMicrotask(() => { if (deletedWatchers.has(watcher)) onChange(deletedList(), false); });
+      return () => { deletedWatchers.delete(watcher); };
+    }),
+    restore: vi.fn(async (id: string) => {
+      const refused = refusal();
+      if (refused) return refused;
+      const back = deleted.get(id);
+      if (back) {
+        const { deletedAt: _at, ...booking } = back;
+        items.set(id, booking);
+      }
+      deleted.delete(id);
+      push();
+    }),
+    erase: vi.fn(async (id: string) => {
+      const refused = refusal();
+      if (refused) return refused;
+      deleted.delete(id);
       push();
     }),
   };
