@@ -749,3 +749,14 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   customer name, phone or note. Its words, numbers and dates are the screen's: it stays in the kitchen.
 - **Driven** by `algprobe/mise-drive/drive-mise2-bookings-summary.mjs` (IT and EN at 1024, 360, 296, axe), its A4 measured from the PDF by
   `measure-summary-pdf.py`. **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).
+
+## Order list on «Stampa fascia» — as built (28 Dec 2026)
+
+- **Choice** at the top of the dialog: «Bigliettini» (the default at every opening, unchanged) or «Elenco». With «Elenco» the slot
+  checkboxes stay; the weight switch, the 100% tip and the slip warnings and limits go; the «bookings may be missing» warning stays.
+- **Paper** (`OrderListSheet.tsx`, `order-list.css`, page kind `summary`, A4): one list of the chosen slots' bookings still to hand over,
+  by time then number, the slot in the title when one is chosen, a line with the slots when they are several but not all. Left: name, time and number, phone (an empty line when there is
+  none), a delivery's address. Right: quantity, product, size, the line's note, the general note. An order is not split across pages.
+- ⚠️ **The owner removed** prices, deposit, venue name and tick boxes: do not add them back.
+- **Driven** by `algprobe/mise-drive/drive-mise2-bookings-list.mjs` (IT and EN at 1024, 360, 296, axe; the A4 pages seen as PDF).
+  **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).
