@@ -254,7 +254,16 @@ to write one). **Deleted 30 days after the booking's day** by the scheduled func
 Scheduler's free tier is 3 jobs), a collection-group query on `bookings` by `date < cutoff` in pages of 400, logging counts only.
 ⚠️ It needs the collection-group field override on `bookings.date` in `firestore.indexes.json` (`firebase deploy --only
 firestore:indexes`); the override keeps the collection-scope ascending/descending indexes the app's own query uses. A customer's
-«delete my data» is the bin on the booking (any member). The emulator runs no schedule: nothing is deleted locally.
+«delete my data» is «Elimina per sempre» in the list of the deleted ones (any member). The emulator runs no schedule: nothing is deleted locally.
+
+**The deleted bookings (Mise 2 only, 29 Dec 2026):** `deleted-bookings/{the booking's id}` — a booking's every key as it was, plus
+`deletedAt` (the server's clock). The bin on a booking writes it here and deletes it from `bookings` in ONE batch; «Rimetti» does the
+opposite (`createdAt` starts again: the rules want the server's time on a create); «Elimina per sempre» deletes it. Same people as
+`bookings`, same personal data, same `deleteOldBookings` (30 days after the booking's DAY, with its own collection-group override in
+`firestore.indexes.json`). ⚠️ Never a fifth `status` instead: an app not updated reads an unknown status as `todo`.
+
+⚠️ **Every write of a booking is also copied to Cloud Storage** (`functions/bookings-backup.js`, 29 Dec 2026; the bucket, the restore
+and the 30-day rule: `docs/bookings-backup.md`). Not Firestore: no rule and no client reaches it.
 
 **The bookings price list (Mise 2 only, bookings step 2, 18 Nov 2026):** `price-list/bookings` (the one id) — `{ bakery, items
 (list ≤300 of { productId, name ≤200, price (gross, VAT included, > 0), per 'piece'|'kg'|'pack', packSize?, packUnit?, and since the
@@ -269,7 +278,7 @@ the quantity is then a number of packs) — inside the `lines` list, which the r
 
 **The bookings settings (Mise 2 only, 18 Nov 2026):** `config/bookings` — `{ bakery, askPhone?, whatsappReminder?, modes? ('both' |
 'pickup' | 'delivery'), slotFirst? / slotLast? (HH:MM, first < last), slotMinutes? (30 | 60 | 120), slotLimit? (int 1–999), perPieceSlips?,
-extras? (list ≤ 40), summaryKg?, summaryTakings?, summaryChanges? (28 Dec 2026: the summary's extra lines, missing = off) }`, its OWN block beside `config/labels` (and the general `config/{doc}` read excludes it, so the Calculator's readers
+extras? (list ≤ 40), extraGrams? (list ≤ 40 of { name, grams }: how much of an extra goes on a 1.5 kg piece, 29 Dec 2026), summaryKg?, summaryTakings?, summaryChanges? (28 Dec 2026: the summary's extra lines, missing = off) }`, its OWN block beside `config/labels` (and the general `config/{doc}` read excludes it, so the Calculator's readers
 do not see it). Read by `usesBookings(lid)`, written by `managesBookings(lid)` (= usesBookings + runsThePlace: owner, manager, sales
 owner; 2 reads), never deleted. EVERY field optional, a missing one = today's behaviour (`app/src/bookings/bookingSettings.ts`); written
 with merge, a cleared slot pair or limit as `deleteField()`. Once production carries a key, it stays listed.

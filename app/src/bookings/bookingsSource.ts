@@ -22,13 +22,15 @@ import type { Query } from 'firebase/firestore';
 import type { FirestoreKit } from '../session/firebaseBackend';
 import { PRICE_LIST_DOC, readPriceList } from '@mise/shared/price-list';
 import type { PriceList } from '@mise/shared/price-list';
-import { readBooking } from './bookingModel';
-import type { Booking, BookingData, BookingStatus } from './bookingModel';
+import { readBooking, readDeleted } from './bookingModel';
+import type { Booking, BookingData, BookingStatus, DeletedBooking } from './bookingModel';
 import { readSettings, settingsChanges } from './bookingSettings';
 import type { BookingSettings } from './bookingSettings';
 
 const BOOKINGS = 'bookings';
 const PRICE_LIST = 'price-list';
+// The bookings somebody deleted (29 Dec 2026), whole, under their own ids: gone 30 days after their day, like the others.
+const DELETED = 'deleted-bookings';
 // The section's own settings document (bookings settings, 18 Nov 2026): `config/bookings`.
 const CONFIG = 'config';
 const SETTINGS_DOC = 'bookings';
@@ -38,6 +40,8 @@ const SETTINGS_DOC = 'bookings';
 export const READ_LIMIT = 1500;
 // One day's bookings at most (the Home's card).
 export const DAY_LIMIT = 200;
+// The most deleted bookings «Eliminate» shows, the last deleted first.
+export const DELETED_LIMIT = 100;
 
 export interface BookingsSource {
   // Every booking with `from` <= date < `until` (YYYY-MM-DD: one calendar month, bookingModel.ts monthRange), live. Returns the
@@ -66,7 +70,14 @@ export interface BookingsSource {
   // Every key of an existing booking again (the editor's Save); `createdAt` is left as stored.
   update(id: string, data: BookingData): Promise<void>;
   setStatus(id: string, status: BookingStatus): Promise<void>;
+  // Moves the booking to the deleted ones, in one write: it can be put back until 30 days after its day.
   remove(id: string): Promise<void>;
+  // The deleted bookings, live, the last deleted first (DELETED_LIMIT at most). Read only while «Eliminate» is open.
+  watchDeleted(onChange: (items: DeletedBooking[], fromCache: boolean) => void, onError: (err: unknown) => void): () => void;
+  // Puts a deleted booking back as it was, under its own id: true once the server has done it, false when it is no longer there.
+  restore(id: string): Promise<boolean>;
+  // Deletes it for good: the way a customer's «delete my data» is honoured.
+  erase(id: string): Promise<void>;
 }
 
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
@@ -81,6 +92,7 @@ export function newBookingId(): string {
 export function createFirestoreBookingsSource(firestore: () => Promise<FirestoreKit>, locationId: string): BookingsSource {
   // Throws on a venue id that could point a write anywhere else (@mise/shared/location-id).
   const path = buildPath(locationId, BOOKINGS);
+  const deletedPath = buildPath(locationId, DELETED);
   const priceListPath = buildPath(locationId, PRICE_LIST);
   const configPath = buildPath(locationId, CONFIG);
 
@@ -101,7 +113,7 @@ export function createFirestoreBookingsSource(firestore: () => Promise<Firestore
       unsubscribe = kit.fs.onSnapshot(
         target(kit),
         { includeMetadataChanges: true },
-        snap => { onChange(read(snap.docs.map(d => ({ id: d.id, data: () => d.data() }))), snap.metadata.fromCache); },
+        snap => { onChange(read(snap.docs.map(d => ({ id: d.id, data: () => d.data({ serverTimestamps: 'estimate' }) }))), snap.metadata.fromCache); },
         err => {
           console.error('watch(bookings) failed:', err);
           onError(err);
@@ -237,9 +249,57 @@ export function createFirestoreBookingsSource(firestore: () => Promise<Firestore
       await fs.updateDoc(fs.doc(db, path, id), { bakery: locationId, status, updatedAt: fs.serverTimestamp() });
     },
 
+    // ⚠️ THE DOCUMENT AS STORED moves, never as the app reads it: nothing it holds is lost on the way. From this device's copy when it
+    // has it (the live query holds it), so it works with no signal.
+    // ⚠️ THE RULES REFUSE A COPY THAT IS NOT THE BOOKING AS IT IS NOW (changed elsewhere, or already deleted): then the server is asked,
+    // once — gone is done, and a changed one is moved as it is there.
     async remove(id) {
       const { fs, db } = await firestore();
-      await fs.deleteDoc(fs.doc(db, path, id));
+      const ref = fs.doc(db, path, id);
+      const move = async (stored: Record<string, unknown>): Promise<void> => {
+        const batch = fs.writeBatch(db);
+        batch.set(fs.doc(db, deletedPath, id), { ...stored, updatedAt: fs.serverTimestamp(), deletedAt: fs.serverTimestamp() });
+        batch.delete(ref);
+        await batch.commit();
+      };
+      const held = await fs.getDocFromCache(ref).catch(() => fs.getDoc(ref));
+      if (!held.exists()) return;
+      try {
+        await move(held.data({ serverTimestamps: 'estimate' }));
+      } catch (err) {
+        if ((err as { code?: unknown } | null)?.code !== 'permission-denied') throw err;
+        const now = await fs.getDocFromServer(ref);
+        if (now.exists()) await move(now.data());
+      }
+    },
+
+    watchDeleted(onChange, onError) {
+      return listen(
+        ({ fs, db }) => fs.query(fs.collection(db, deletedPath), fs.orderBy('deletedAt', 'desc'), fs.limit(DELETED_LIMIT)),
+        docs => docs.map(d => readDeleted(d.id, d.data())).filter((b): b is DeletedBooking => b !== null),
+        onChange,
+        onError,
+      );
+    },
+
+    // ⚠️ A TRANSACTION, so only with a connection: put back from this device's copy, a booking erased for good on another one would
+    // return with the customer's data. `createdAt` starts again: the rules want the server's time on a new document.
+    async restore(id) {
+      const { fs, db } = await firestore();
+      const ref = fs.doc(db, deletedPath, id);
+      return fs.runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return false;
+        const { deletedAt: _gone, ...stored } = snap.data();
+        tx.set(fs.doc(db, path, id), { ...stored, createdAt: fs.serverTimestamp(), updatedAt: fs.serverTimestamp() });
+        tx.delete(ref);
+        return true;
+      });
+    },
+
+    async erase(id) {
+      const { fs, db } = await firestore();
+      await fs.deleteDoc(fs.doc(db, deletedPath, id));
     },
   };
 }

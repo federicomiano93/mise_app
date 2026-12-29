@@ -28,12 +28,12 @@ export const SLIP_PAGE_ID = 'bookingSlipPage';
 export const SLIP_PIECE_PAGE_ID = 'bookingSlipPiecePage';
 // The A4 sheets of «Stampa fascia»: booking-slip-sheet-page.css.
 export const SLIP_SHEET_PAGE_ID = 'bookingSlipSheetPage';
-// The A4 pages of the bookings summary: booking-summary-page.css.
+// The A4 pages of the bookings summary and of the order list («Stampa fascia», «Elenco»): booking-summary-page.css.
 export const SLIP_SUMMARY_PAGE_ID = 'bookingSummaryPage';
 export const SLIP_PAGE_OFF = 'not all';
 export const SLIP_PAGE_ON = 'print';
 
-// Which paper a print is laid out on: the 297 mm page of every slip, the 100 mm page of the per-piece lab slips, A4 slips, or the A4 summary.
+// Which paper a print is laid out on: the 297 mm page of every slip, the 100 mm page of the per-piece lab slips, A4 slips, or the plain A4 pages (summary and order list).
 export type SlipPage = 'receipt' | 'piece' | 'sheet' | 'summary';
 
 // A static file, linked switched off as soon as this module loads (the browser downloads it anyway, so it is there when Print

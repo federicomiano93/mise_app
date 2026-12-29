@@ -749,3 +749,60 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   customer name, phone or note. Its words, numbers and dates are the screen's: it stays in the kitchen.
 - **Driven** by `algprobe/mise-drive/drive-mise2-bookings-summary.mjs` (IT and EN at 1024, 360, 296, axe), its A4 measured from the PDF by
   `measure-summary-pdf.py`. **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).
+
+## Order list on «Stampa fascia» — as built (28 Dec 2026)
+
+- **Choice** at the top of the dialog: «Bigliettini» (the default at every opening, unchanged) or «Elenco». With «Elenco» the slot
+  checkboxes stay; the weight switch, the 100% tip and the slip warnings and limits go; the «bookings may be missing» warning stays.
+- **Paper** (`OrderListSheet.tsx`, `order-list.css`, page kind `summary`, A4): one list of the chosen slots' bookings still to hand over,
+  by time then number, the slot in the title when one is chosen, a line with the slots when they are several but not all. Left: name, time and number, phone (an empty line when there is
+  none), a delivery's address. Right: quantity, product, size, the line's note, the general note. An order is not split across pages.
+- ⚠️ **The owner removed** prices, deposit, venue name and tick boxes: do not add them back.
+- **Driven** by `algprobe/mise-drive/drive-mise2-bookings-list.mjs` (IT and EN at 1024, 360, 296, axe; the A4 pages seen as PDF).
+  **Not done:** the lab tablet, a real sheet of paper (page breaks on Chrome 101 included).
+
+## Same name on the same day — as built (29 Dec 2026)
+
+- **What** (the owner's ask): while a booking is written, a quiet amber notice under «Nome cliente» says who is already booked that day with
+  that name. It warns, never blocks; nothing is stored and nothing more is read (the form's own bookings).
+- **Matching** (`sameName.ts`, pure): words folded (case, accents, apostrophes); a particle («Di», «La», «D», «San»…) joins the next word.
+  SAME = the same words in any order. SIMILAR = a shared word of 3+ letters that is not a common first name; outside Italy only the last
+  words are compared. Cancelled bookings, other days and the booking being edited are left out.
+- **Notice** (`SameNameNotice.tsx`): at most three rows (name, time, products cut to two lines), then «e altre N»; a live region always in
+  the page, under the box, so the window of names lies over it.
+- **Save:** a SAME name turns the one save question into «C'è già …» with «Salva lo stesso» / «Cambia nome» (back to the name box). A
+  similar name, or an edit that left both the name and the day as they were, asks the normal question.
+
+## Customers' changes weighed in the summary — as built (29 Dec 2026)
+
+- **What is read** (`shared/src/booking-changes.ts`): a booking line's note split at its commas (a decimal comma does not split; the lab
+  slips use the same `noteParts`). «senza X» / «without X» / «no X» takes away, «+ X» adds; any other words are not about an ingredient.
+  A name means the one written the same, else the ONE with the same first word that says more or less («olive» = «Olive nere»); two that
+  fit are nobody.
+- **The sums** (`shared/src/booking-needs.ts`): «senza X» takes away what that line's product holds of X, row by row of its recipes and of
+  the ingredients it takes as they are. «+ X» adds the grams the settings give for a piece of `EXTRA_PIECE_KG` (1.5 kg), in proportion to
+  the line's kilos, joining the ingredient of the same name. An extra with no grams, a change that names no ingredient, or a line whose
+  kilos are unknown is listed with what could not be worked out, never guessed.
+- **The settings:** «Da aggiungere» is one row an extra (name, grams box, «g», remove) under «Per 1,5 kg»; the chips are gone. Read
+  as typed («1,5» is refused, never 15); empty is no grams; 0 is «nothing to weigh» (a candle); 0–5000, else Save stops on that box. Removing an extra drops its grams. Saved as
+  `extraGrams: [{ name, grams }]`, a list so that a merge write cannot keep a removed extra's figure.
+- ⚠️ **Never a guess (review):** a change that says more than the ingredient («cipolla e olive», «acciughe 200 g»), one in other words («poca
+  cipolla»), an ingredient with no weight, are listed with how many pieces ask them; a note with no such word («ben cotta») is not shown.
+  An extra takes its own grams only, and joins only the same ingredient («Pomodoro secco» is not «Pomodoro»).
+- ⚠️ **Rules first at the release:** `extraGrams` is a new key of `config/bookings`.
+
+## Deleted bookings, put back — as built (29 Dec 2026)
+
+- ⚠️ **Release order:** FIRST `firestore:rules` and `firestore:indexes`, THEN the merge (before it, deleting from the new app is refused).
+  An app not yet updated still deletes for good. The 30-day function `deleteOldBookings` covers `deleted-bookings` too.
+- **Data:** the bin moves the booking to `deleted-bookings/{same id}` as stored, plus `deletedAt`, in one batch; «Put back» moves it back
+  in a transaction, so only with a connection (`createdAt` starts again); «Delete for good» removes it, the way a customer's «delete my data» is honoured.
+- **Screen** `/bookings/deleted` (usage name `bookings-deleted`), everybody who sees Bookings: the door «Eliminate» after the printer, full
+  width on the split (`DeletedBookings.tsx`). The last deleted first, 100 at most (`DELETED_LIMIT`), read only while the screen is open.
+- **Controls:** «Put back» acts at once; the bin asks first. One lockout for every card (the next one slides under the finger). From this
+  device's copy alone, an empty list is not called empty.
+- ⚠️ **Late devices (review):** the rules take only a copy equal to the booking as it is now, so a tablet back from hours offline neither
+  keeps an old order nor writes again a customer erased for good; the app then asks the server and moves what is there.
+- ⚠️ **If this is ever rolled back, keep the `functions/` half:** without it nothing would delete `deleted-bookings`.
+- **Known:** a booking put back keeps its number, which the next new one may have taken; its slot may meanwhile be full. Neither is said.
+- **Not done:** the lab tablet.

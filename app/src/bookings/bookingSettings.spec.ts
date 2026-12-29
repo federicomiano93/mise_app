@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_SETTINGS, HALF_HOURS, MAX_EXTRAS, cleanExtras, generateSlots, onlyMode, placesLeft, readSettings, reminderOn,
-  sameSettings, settingsChanges, settingsToStore, slotFromValue, slotValue, slotsOf,
+  DEFAULT_SETTINGS, HALF_HOURS, MAX_EXTRAS, cleanExtras, generateSlots, onlyMode, parseExtraGrams, placesLeft, readSettings, reminderOn,
+  sameSettings, settingsChanges, settingsToStore, slotFromValue, slotValue, slotsOf, venueExtras,
 } from './bookingSettings';
 import type { BookingSettings } from './bookingSettings';
 import { bookingFixture } from '../testing/fakeBookingsSource';
@@ -12,7 +12,7 @@ describe('readSettings: the defaults are today\'s form', () => {
   it('a venue with no document asks the phone, sends reminders, takes both modes and the exact time', () => {
     expect(readSettings(null)).toEqual({
       askPhone: true, whatsappReminder: true, modes: 'both', slotFirst: null, slotLast: null, slotMinutes: 60, slotLimit: null,
-      perPieceSlips: true, summaryKg: false, summaryTakings: false, summaryChanges: false, extras: [],
+      perPieceSlips: true, summaryKg: false, summaryTakings: false, summaryChanges: false, extras: [], extraGrams: [],
     });
     expect(readSettings({})).toEqual(DEFAULT_SETTINGS);
     expect(readSettings({ bakery: 'main' })).toEqual(DEFAULT_SETTINGS);
@@ -22,9 +22,12 @@ describe('readSettings: the defaults are today\'s form', () => {
     expect(readSettings({
       askPhone: false, whatsappReminder: false, modes: 'pickup', slotFirst: '08:00', slotLast: '13:00', slotMinutes: 30,
       slotLimit: 12, perPieceSlips: false, summaryKg: true, summaryTakings: true, summaryChanges: true, extras: ['Cipolla', 'Acciughe'],
+      extraGrams: [{ name: 'acciughe ', grams: 100 }, { name: 'Tolta', grams: 50 }, { name: 'Cipolla', grams: 1.5 }, 'x', null, { name: 'Acciughe', grams: 7 }],
     })).toEqual({
       askPhone: false, whatsappReminder: false, modes: 'pickup', slotFirst: '08:00', slotLast: '13:00', slotMinutes: 30,
       slotLimit: 12, perPieceSlips: false, summaryKg: true, summaryTakings: true, summaryChanges: true, extras: ['Cipolla', 'Acciughe'],
+      // ⚠️ Only of an extra still there, under its name, whole grams, each once.
+      extraGrams: [{ name: 'Acciughe', grams: 100 }],
     });
   });
 
@@ -52,13 +55,32 @@ describe('readSettings: the defaults are today\'s form', () => {
   });
 });
 
+describe('the grams of an extra', () => {
+  const has: BookingSettings = { ...DEFAULT_SETTINGS, extras: ['Cipolla', 'Acciughe'], extraGrams: [{ name: 'Cipolla', grams: 35 }] };
+
+  it('every extra with its grams, or null where nobody gave them', () => {
+    expect(venueExtras(has)).toEqual([{ name: 'Cipolla', grams: 35 }, { name: 'Acciughe', grams: null }]);
+  });
+
+  it('⚠️ a figure is read as typed: a decimal is refused, never another number; 0 is nothing to weigh', () => {
+    expect(['', ' 35 ', '0', '5000'].map(parseExtraGrams)).toEqual([null, 35, 0, 5000]);
+    expect(['1,5', '0.1', '-3', '5001', 'x'].map(parseExtraGrams)).toEqual(Array(5).fill('invalid'));
+  });
+
+  it('⚠️ an extra taken away takes its grams with it, and a Save that touched neither writes neither', () => {
+    expect(settingsChanges(has, { ...has, extras: ['Acciughe'] }).fields).toEqual({ extras: ['Acciughe'], extraGrams: [] });
+    expect(settingsChanges(has, { ...has, askPhone: false, whatsappReminder: false }).fields).not.toHaveProperty('extraGrams');
+    expect(sameSettings(has, { ...has, extraGrams: [] })).toBe(false);
+  });
+});
+
 describe('settingsToStore', () => {
   const full: BookingSettings = { ...DEFAULT_SETTINGS, slotFirst: '08:00', slotLast: '13:00', slotLimit: 5, extras: ['Cipolla'] };
 
   it('writes every field with a value, and deletes no slot and no limit', () => {
     expect(settingsToStore(full)).toEqual({
       fields: {
-        askPhone: true, whatsappReminder: true, modes: 'both', slotMinutes: 60, perPieceSlips: true, extras: ['Cipolla'],
+        askPhone: true, whatsappReminder: true, modes: 'both', slotMinutes: 60, perPieceSlips: true, extras: ['Cipolla'], extraGrams: [],
         summaryKg: false, summaryTakings: false, summaryChanges: false,
         slotFirst: '08:00', slotLast: '13:00', slotLimit: 5,
       },

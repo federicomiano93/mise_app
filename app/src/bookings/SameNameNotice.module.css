@@ -1,0 +1,52 @@
+/* The quiet warning under «Nome cliente» (see SameNameNotice.tsx), in the «to check» colour. */
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s2);
+  margin-top: var(--s1);
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  line-height: 1.45;
+}
+
+/* As tall as one line of the words, so the icon sits level with the first one however many there are. */
+.icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 1.45em;
+}
+
+.icon > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
+.rows > li {
+  display: flex;
+  flex-direction: column;
+}
+
+.products {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 400;
+}

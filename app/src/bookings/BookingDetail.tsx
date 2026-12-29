@@ -43,7 +43,7 @@ import styles from './BookingDetail.module.css';
 
 // One booking (18 Nov 2026): its status (a tap saves it), when, who, what, the money, the two slips and the bin.
 //
-// ⚠️ THE BIN IS ALSO HOW A CUSTOMER'S «DELETE MY DATA» IS HONOURED: the booking goes for good, with the name, phone and address.
+// The bin moves the booking to the deleted ones (bookingsSource.ts remove). A customer's «delete my data» is «Delete for good» there.
 // The loading line's title (one booking page at a time): the name takes the focus over from it.
 const WAITING_TITLE_ID = 'booking-waiting-title';
 // The address the title last took the focus for (module scope: a remounted card finds it again).

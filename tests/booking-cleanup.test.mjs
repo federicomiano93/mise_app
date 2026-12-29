@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  KEEP_DAYS, BATCH_SIZE, MAX_ROUNDS, cutoffDate, todayIn, isVenueBooking, deleteOldBookings,
+  COLLECTIONS, KEEP_DAYS, BATCH_SIZE, MAX_ROUNDS, cutoffDate, todayIn, isVenueBooking, deleteOldBookings,
 } from '../functions/booking-cleanup-model.js';
 
 const read = n => readFileSync(new URL(n, new URL('../', import.meta.url)), 'utf8');
@@ -141,6 +141,7 @@ test('nothing old: nothing deleted, no batch', async () => {
 
 test('only a venue\'s booking path counts', () => {
   assert.equal(isVenueBooking('locations/miano/bookings/abc'), true);
+  assert.equal(isVenueBooking('locations/miano/deleted-bookings/abc'), true);
   for (const path of ['bookings/abc', 'locations/miano/bookings', 'locations/miano/x/bookings/abc', '', null, 7]) {
     assert.equal(isVenueBooking(path), false, String(path));
   }
@@ -165,21 +166,25 @@ test('the scheduled function is exported, daily, in the one REGION, with the ven
   assert.match(shell, /region: REGION/);
   assert.match(shell, /schedule: '\d{1,2} \d{1,2} \* \* \*'/, 'once a day');
   assert.match(shell, /timeZone: BOOKINGS_TIME_ZONE/);
-  assert.match(shell, /collectionGroup\('bookings'\)\.where\('date', '<', cutoff\)\.limit\(limit\)/);
+  assert.match(shell, /collectionGroup\(collection\)\.where\('date', '<', cutoff\)\.limit\(limit\)/);
   assert.match(shell, /db\.batch\(\)/);
   // Counts only: the one log line is handed the model's result, nothing read from a document.
-  assert.match(shell, /logger\.info\('Old bookings deleted', result\)/);
+  assert.match(shell, /logger\.info\('Old bookings deleted', \{ collection, \.\.\.result \}\)/);
   assert.doesNotMatch(shell, /customerName|phone|address/);
   assert.equal((INDEX.match(/onSchedule\(/g) || []).length, 1, 'the project\'s one scheduled function (Cloud Scheduler: 3 jobs free)');
 });
 
 test('⚠️ the collection-group index the query needs is declared, and firebase.json points at it', () => {
   const indexes = JSON.parse(read('firestore.indexes.json'));
-  const override = indexes.fieldOverrides.find(o => o.collectionGroup === 'bookings' && o.fieldPath === 'date');
-  assert.ok(override, 'a field override for bookings.date');
-  assert.ok(override.indexes.some(i => i.queryScope === 'COLLECTION_GROUP' && i.order === 'ASCENDING'), 'collection group, ascending');
-  // ⚠️ An override REPLACES the automatic indexes of the field: the app's own query (date >=, ordered descending) needs both.
-  assert.ok(override.indexes.some(i => i.queryScope === 'COLLECTION' && i.order === 'ASCENDING'));
-  assert.ok(override.indexes.some(i => i.queryScope === 'COLLECTION' && i.order === 'DESCENDING'));
+  // Both collections a booking may be in (functions/booking-cleanup-model.js COLLECTIONS).
+  assert.deepEqual(COLLECTIONS, ['bookings', 'deleted-bookings']);
+  for (const name of COLLECTIONS) {
+    const override = indexes.fieldOverrides.find(o => o.collectionGroup === name && o.fieldPath === 'date');
+    assert.ok(override, 'a field override for bookings.date');
+    assert.ok(override.indexes.some(i => i.queryScope === 'COLLECTION_GROUP' && i.order === 'ASCENDING'), 'collection group, ascending');
+    // ⚠️ An override REPLACES the automatic indexes of the field: the app's own query (date >=, ordered descending) needs both.
+    assert.ok(override.indexes.some(i => i.queryScope === 'COLLECTION' && i.order === 'ASCENDING'));
+    assert.ok(override.indexes.some(i => i.queryScope === 'COLLECTION' && i.order === 'DESCENDING'));
+  }
   assert.equal(JSON.parse(read('firebase.json')).firestore.indexes, 'firestore.indexes.json');
 });

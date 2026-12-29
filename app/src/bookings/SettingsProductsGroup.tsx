@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import type { ReactNode } from 'react';
+import { EXTRA_PIECE_KG } from '@mise/shared/booking-needs';
 import { Pencil, Star, X } from 'lucide-react';
 import { MAX_REMOVABLE, MAX_REMOVABLE_NAME, MAX_WEIGHTS, cleanRemovable, cleanWeights, formatWeight, parseWeight } from '@mise/shared/price-list';
 import type { PriceItem, PriceList } from '@mise/shared/price-list';
@@ -10,7 +11,7 @@ import { useMoney } from '../session/useMoney';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
 import { SettingSwitch } from '../ui/SettingSwitch';
-import { MAX_EXTRA_LENGTH, addExtra } from './bookingSettings';
+import { MAX_EXTRA_GRAMS, MAX_EXTRA_LENGTH, addExtra, parseExtraGrams } from './bookingSettings';
 import { useHelp } from './SettingHelp';
 import { categoryGroups } from './productCategories';
 import { choiceOf, removableOf, tickChoice } from './settingsProducts';
@@ -47,9 +48,14 @@ type Props = {
   readonly extraError: string | null;
   readonly onExtraError: (error: string | null) => void;
   readonly extraInputId: string;
+  // The grams typed beside each extra, by its name; empty or missing is none. The boxes' ids are `${extraInputId}-grams-${index}`.
+  readonly gramsText: ReadonlyMap<string, string>;
+  readonly onGramsText: (grams: ReadonlyMap<string, string>) => void;
+  // True after a Save that found a wrong figure: each wrong box says so until it is right.
+  readonly gramsChecked: boolean;
 };
 
-export function ProductsGroup({ data, rows, unpriced, choices, onChoices, perPieceShown, stale, gone, extras, onExtras, extraText, onExtraText, extraError, onExtraError, extraInputId }: Props) {
+export function ProductsGroup({ data, rows, unpriced, choices, onChoices, perPieceShown, stale, gone, extras, onExtras, extraText, onExtraText, extraError, onExtraError, extraInputId, gramsText, onGramsText, gramsChecked }: Props) {
   const { t } = useT();
   const productsName = t('bookings.settings.products');
   const head = useHelp(productsName, t('bookings.settings.productsHelp'));
@@ -118,7 +124,8 @@ export function ProductsGroup({ data, rows, unpriced, choices, onChoices, perPie
         </>
       ) : null}
 
-      <ExtrasEditor extras={extras} onExtras={onExtras} text={extraText} onText={onExtraText} error={extraError} onError={onExtraError} inputId={extraInputId} />
+      <ExtrasEditor extras={extras} onExtras={onExtras} text={extraText} onText={onExtraText} error={extraError} onError={onExtraError} inputId={extraInputId}
+        gramsText={gramsText} onGramsText={onGramsText} gramsChecked={gramsChecked} />
 
       {dialog?.kind === 'weights' ? (
         <WeightsDialog
@@ -445,10 +452,11 @@ function RemovableDialog({ name, prefill, chosen, onDone, onCancel }: {
   );
 }
 
-// «Da aggiungere»: the extras as chips, and a field to add one.
-function ExtrasEditor({ extras, onExtras, text, onText, error, onError, inputId }: {
+// «Da aggiungere»: one row an extra, with the grams that go on a piece of EXTRA_PIECE_KG, and a field to add one.
+function ExtrasEditor({ extras, onExtras, text, onText, error, onError, inputId, gramsText, onGramsText, gramsChecked }: {
   extras: readonly string[]; onExtras: (extras: string[]) => void;
   text: string; onText: (text: string) => void; error: string | null; onError: (error: string | null) => void; inputId: string;
+  gramsText: ReadonlyMap<string, string>; onGramsText: (grams: ReadonlyMap<string, string>) => void; gramsChecked: boolean;
 }) {
   const { t } = useT();
   const ids = useId();
@@ -462,6 +470,14 @@ function ExtrasEditor({ extras, onExtras, text, onText, error, onError, inputId 
     onText('');
     onError(null);
   };
+  // ⚠️ The focus goes to the add field before the row goes, or it would fall to the page.
+  const remove = (word: string) => {
+    document.getElementById(inputId)?.focus();
+    const grams = new Map(gramsText);
+    grams.delete(word);
+    onGramsText(grams);
+    onExtras(extras.filter(e => e !== word));
+  };
   return (
     <div className={styles.extras}>
       <span className={styles.headName}>
@@ -470,11 +486,43 @@ function ExtrasEditor({ extras, onExtras, text, onText, error, onError, inputId 
       </span>
       {help.box}
       {extras.length > 0 ? (
-        <ul className={styles.chips} aria-labelledby={`${ids}-title`}>
-          {extras.map(word => (
-            <Chip key={word} text={word} removeLabel={t('bookings.settings.removeChip', { name: word })} onRemove={() => { document.getElementById(inputId)?.focus(); onExtras(extras.filter(e => e !== word)); }} />
-          ))}
-        </ul>
+        <div>
+          <div className={styles.extraRow}>
+            <span className={styles.extraPiece}>
+              {t('bookings.settings.extrasPiece', { kg: EXTRA_PIECE_KG })}
+            </span>
+          </div>
+          <ul className={styles.extraList} aria-labelledby={`${ids}-title`}>
+            {extras.map((word, index) => {
+              const id = `${inputId}-grams-${String(index)}`;
+              const typed = gramsText.get(word) ?? '';
+              const wrong = gramsChecked && parseExtraGrams(typed) === 'invalid';
+              return (
+                <li key={word} className={styles.extraRow}>
+                  <span className={styles.extraName}>{word}</span>
+                  <input
+                    id={id}
+                    className={`${styles.input} ${styles.grams}`}
+                    value={typed}
+                    inputMode="numeric"
+                    autoComplete="off"
+                    maxLength={5}
+                    placeholder="–"
+                    aria-label={t('bookings.settings.extraGrams', { name: word })}
+                    aria-invalid={wrong ? true : undefined}
+                    aria-describedby={wrong ? `${id}-error` : undefined}
+                    onChange={event => { onGramsText(new Map(gramsText).set(word, event.currentTarget.value)); }}
+                  />
+                  <span className={styles.unit} aria-hidden="true">g</span>
+                  <Button variant="bare" className={styles.chipRemove} aria-label={t('bookings.settings.removeChip', { name: word })} onPress={() => { remove(word); }}>
+                    <X aria-hidden="true" />
+                  </Button>
+                  {wrong ? <p id={`${id}-error`} className={`${styles.error} ${styles.extraError}`}>{t('bookings.settings.extraGramsBad', { max: String(MAX_EXTRA_GRAMS) })}</p> : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       ) : null}
       <AddField
         id={inputId}

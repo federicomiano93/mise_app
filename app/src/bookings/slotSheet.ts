@@ -54,6 +54,10 @@ export function slotGroups(bookings: readonly Booking[], slots: readonly Slot[] 
     .sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
 }
 
+// «Elenco»: the orders of the chosen slots as one list, by time then booking number (a slot outside the venue's own can overlap one).
+export const listBookings = (groups: readonly SlotGroup[]): Booking[] =>
+  groups.flatMap(group => group.bookings).sort((a, b) => a.time.localeCompare(b.time) || a.number - b.number);
+
 // The slot chosen when the dialog opens: on today, the first one not yet ended; otherwise the first.
 export function defaultGroup(groups: readonly SlotGroup[], isToday: boolean, now: string): SlotGroup | null {
   return (isToday ? groups.find(group => group.end > now) : undefined) ?? groups[0] ?? null;

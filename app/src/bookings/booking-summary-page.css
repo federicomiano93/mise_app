@@ -1,4 +1,4 @@
-/* The page of the bookings summary (28 Dec 2026): A4 upright.
+/* The page of the bookings summary and of the order list (28 Dec 2026): A4 upright.
 
    ⚠️⚠️ SWITCHED ON ONLY WHILE IT PRINTS, exactly as booking-slip-page.css (slipHost.tsx). */
 @page { size: A4 portrait; margin: 12mm; }
