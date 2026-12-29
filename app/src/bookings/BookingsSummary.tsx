@@ -23,6 +23,7 @@ import { summaryContent } from './summaryWords';
 import type { SummaryRange } from './summaryWords';
 import { usePriceList } from './usePriceList';
 import { useSummaryRecipes } from './useSummaryRecipes';
+import { venueExtras } from './bookingSettings';
 import styles from './BookingsSummary.module.css';
 
 // «Riepilogo ordinazioni» (28 Dec 2026): what was booked over some days and what the kitchen must weigh for it
@@ -63,7 +64,7 @@ export function BookingsSummary() {
   if (ready && unavailable) notices.push(t('bookings.summary.noList'));
   if (ready && (recipes.failed || !recipes.confirmed)) notices.push(t('bookings.summary.noRecipes'));
 
-  const worked = ready ? bookingNeeds(items.filter(b => b.date >= range.from && b.date <= range.to), list.items, recipes.byId, settings.extraGrams) : null;
+  const worked = ready ? bookingNeeds(items.filter(b => b.date >= range.from && b.date <= range.to), list.items, recipes.byId, venueExtras(settings)) : null;
   // With the list not read, «no longer among the products» would be false of every one of them: the notice says it once.
   const said = (reason: UncountedReason): boolean => !(reason === 'not-listed' && unavailable) && !(reason === 'extra-no-grams' && settingsStatus !== 'ready');
   const needs = worked === null ? null : { ...worked, uncounted: worked.uncounted.filter(one => said(one.reason)) };

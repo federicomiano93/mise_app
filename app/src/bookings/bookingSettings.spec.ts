@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_SETTINGS, HALF_HOURS, MAX_EXTRAS, cleanExtras, generateSlots, onlyMode, placesLeft, readSettings, reminderOn,
-  sameSettings, settingsChanges, settingsToStore, slotFromValue, slotValue, slotsOf, withExtraGrams,
+  DEFAULT_SETTINGS, HALF_HOURS, MAX_EXTRAS, cleanExtras, generateSlots, onlyMode, parseExtraGrams, placesLeft, readSettings, reminderOn,
+  sameSettings, settingsChanges, settingsToStore, slotFromValue, slotValue, slotsOf, venueExtras,
 } from './bookingSettings';
 import type { BookingSettings } from './bookingSettings';
 import { bookingFixture } from '../testing/fakeBookingsSource';
@@ -22,7 +22,7 @@ describe('readSettings: the defaults are today\'s form', () => {
     expect(readSettings({
       askPhone: false, whatsappReminder: false, modes: 'pickup', slotFirst: '08:00', slotLast: '13:00', slotMinutes: 30,
       slotLimit: 12, perPieceSlips: false, summaryKg: true, summaryTakings: true, summaryChanges: true, extras: ['Cipolla', 'Acciughe'],
-      extraGrams: [{ name: 'acciughe ', grams: 100 }, { name: 'Tolta', grams: 50 }, { name: 'Cipolla', grams: 0 }, 'x', null, { name: 'Acciughe', grams: 7 }],
+      extraGrams: [{ name: 'acciughe ', grams: 100 }, { name: 'Tolta', grams: 50 }, { name: 'Cipolla', grams: 1.5 }, 'x', null, { name: 'Acciughe', grams: 7 }],
     })).toEqual({
       askPhone: false, whatsappReminder: false, modes: 'pickup', slotFirst: '08:00', slotLast: '13:00', slotMinutes: 30,
       slotLimit: 12, perPieceSlips: false, summaryKg: true, summaryTakings: true, summaryChanges: true, extras: ['Cipolla', 'Acciughe'],
@@ -58,11 +58,13 @@ describe('readSettings: the defaults are today\'s form', () => {
 describe('the grams of an extra', () => {
   const has: BookingSettings = { ...DEFAULT_SETTINGS, extras: ['Cipolla', 'Acciughe'], extraGrams: [{ name: 'Cipolla', grams: 35 }] };
 
-  it('sets, changes and takes away one, the others kept', () => {
-    const both = withExtraGrams(has.extraGrams, has.extras, 'Acciughe', 100);
-    expect(both).toEqual([{ name: 'Cipolla', grams: 35 }, { name: 'Acciughe', grams: 100 }]);
-    expect(withExtraGrams(both, has.extras, 'Cipolla', 40)[0]).toEqual({ name: 'Cipolla', grams: 40 });
-    expect(withExtraGrams(both, has.extras, 'Cipolla', null)).toEqual([{ name: 'Acciughe', grams: 100 }]);
+  it('every extra with its grams, or null where nobody gave them', () => {
+    expect(venueExtras(has)).toEqual([{ name: 'Cipolla', grams: 35 }, { name: 'Acciughe', grams: null }]);
+  });
+
+  it('⚠️ a figure is read as typed: a decimal is refused, never another number; 0 is nothing to weigh', () => {
+    expect(['', ' 35 ', '0', '5000'].map(parseExtraGrams)).toEqual([null, 35, 0, 5000]);
+    expect(['1,5', '0.1', '-3', '5001', 'x'].map(parseExtraGrams)).toEqual(Array(5).fill('invalid'));
   });
 
   it('⚠️ an extra taken away takes its grams with it, and a Save that touched neither writes neither', () => {

@@ -345,6 +345,17 @@
   overflow-wrap: anywhere;
 }
 
+/* A narrow phone: the name has its own line, or a word would break in two. */
+@media (max-width: 420px) {
+  .extraName {
+    grid-column: 1 / -1;
+  }
+
+  .input.grams {
+    grid-column: 2;
+  }
+}
+
 /* With .input: the box fills its column and the digits line up on the right. */
 .input.grams {
   width: 100%;

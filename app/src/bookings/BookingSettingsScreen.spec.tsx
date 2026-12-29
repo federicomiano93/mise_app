@@ -309,11 +309,10 @@ describe('the products', () => {
       expect(screen.queryByText('Not saved')).toBeNull();
     });
 
-    it('typing keeps only digits, and Save writes only the grams', async () => {
+    it('Save writes only the grams', async () => {
       const { user, bookings } = show({ settings: stored });
       await opened();
-      await user.type(grams('Candeline'), '1,5 a');
-      expect(grams('Candeline')).toHaveValue('15');
+      await user.type(grams('Candeline'), '15');
       await save(user);
       expect(await written(bookings)).toEqual({
         fields: { extraGrams: [{ name: 'Acciughe', grams: 80 }, { name: 'Olive', grams: 120 }, { name: 'Candeline', grams: 15 }] },
@@ -329,22 +328,22 @@ describe('the products', () => {
       expect(await written(bookings)).toEqual({ fields: { extraGrams: [{ name: 'Olive', grams: 120 }] }, cleared: [] });
     });
 
-    it.each(['0', '5001'])('%s blocks the Save: the error under the row and the focus in the box', async wrong => {
+    it.each(['1,5', '5001'])('%s blocks the Save: the error under the row and the focus in the box', async wrong => {
       const { user, bookings } = show({ settings: stored });
       await opened();
       await user.clear(grams('Olive'));
       await user.type(grams('Olive'), wrong);
       expect(screen.getByText('Not saved')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Save' }));
-      expect(await screen.findByText('From 1 to 5000 g')).toBeInTheDocument();
+      expect(await screen.findByText('From 0 to 5000 g, no decimals')).toBeInTheDocument();
       expect(grams('Olive')).toHaveFocus();
       expect(grams('Olive')).toHaveAttribute('aria-invalid', 'true');
-      expect(grams('Olive')).toHaveAccessibleDescription('From 1 to 5000 g');
+      expect(grams('Olive')).toHaveAccessibleDescription('From 0 to 5000 g, no decimals');
       expect(screen.queryByRole('alertdialog')).toBeNull();
       expect(bookings.saveSettings).not.toHaveBeenCalled();
       await user.clear(grams('Olive'));
       await user.type(grams('Olive'), '5000');
-      expect(screen.queryByText('From 1 to 5000 g')).toBeNull();
+      expect(screen.queryByText('From 0 to 5000 g, no decimals')).toBeNull();
     });
 
     it('removing an extra removes its grams and keeps the others\', also when it is added again', async () => {

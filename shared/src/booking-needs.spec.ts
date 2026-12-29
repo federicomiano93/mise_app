@@ -46,7 +46,7 @@ describe('bookingNeeds', () => {
       .toEqual({ lossKnown: false, rows: [{ name: 'Latte', grams: 750 }], unweighed: ['Sale', 'Uova'] });
     const without = new Map([...recipes].filter(([id]) => id !== 'K'));
     expect(cream(without)?.raw).toBeNull();
-    expect(bookingNeeds([booking([line({ productId: 'pC', name: 'Cannolo', qty: 1 })])], items, without).uncounted).toEqual([{ reason: 'recipe-gone', name: 'Crema', within: null }]);
+    expect(bookingNeeds([booking([line({ productId: 'pC', name: 'Cannolo', qty: 1 })])], items, without).uncounted).toEqual([{ reason: 'recipe-gone', name: 'Crema', within: null, pieces: 0 }]);
   });
 
   it('⚠️ dough balls are counted, two rows are two balls, by size, and the ingredients of every product add up', () => {
@@ -156,15 +156,40 @@ describe('bookingNeeds', () => {
     const needs = bookingNeeds([booking([line({ productId: 'pP', name: 'P', weightKg: 1.5, note: 'senza panetto' }), line({ productId: 'pN', name: 'Rosticceria', weightKg: 3, note: '+ acciughe' })])], list, book, EXTRAS);
     expect(needs.balls[0]?.count).toBe(3);
     expect(grams(needs.ingredients)).toEqual({ Tuma: 450, Acciughe: 200 });
-    expect(needs.uncounted).toEqual([{ reason: 'change-unknown', name: 'panetto', within: 'P' }, { reason: 'no-recipe', name: 'Rosticceria', within: null }]);
+    expect(needs.uncounted).toEqual([{ reason: 'change-unknown', name: 'panetto', within: 'P', pieces: 1 }, { reason: 'no-recipe', name: 'Rosticceria', within: null, pieces: 0 }]);
   });
 
   it('⚠️ a change that cannot be weighed is said, once: no grams set, not in the recipe, a piece with no weight', () => {
     const lines = [NOTED('+ provola'), NOTED('senza cipolla'), line({ productId: 'pC', name: 'Cannolo', note: '+ acciughe' })];
     expect(bookingNeeds([booking(lines), booking(lines)], items, recipes, EXTRAS).uncounted).toEqual([
-      { reason: 'extra-no-grams', name: 'provola', within: null },
-      { reason: 'change-unknown', name: 'cipolla', within: 'Scacciata tuma' },
-      { reason: 'change-unknown', name: '+ acciughe', within: 'Cannolo' },
+      { reason: 'extra-no-grams', name: 'provola', within: null, pieces: 2 },
+      { reason: 'change-unknown', name: 'cipolla', within: 'Scacciata tuma', pieces: 2 },
+      { reason: 'change-unknown', name: '+ acciughe', within: 'Cannolo', pieces: 2 },
+    ]);
+  });
+
+  it('⚠️ (review) a row leaves a line once, and from every recipe that has it, singular or plural', () => {
+    const three = [NOTED('senza tuma, senza Tuma'), { ...SCACCIATA, qty: 2 }];
+    expect(grams(bookingNeeds([booking(three)], items, recipes).ingredients)).toEqual({ Farina: 3000, Acqua: 1800, Tuma: 640 });
+    const book = new Map<string, unknown>([['A', { name: 'A', ingredients: [g('Cipolla', 100), g('Sale', 100)] }], ['B', { name: 'B', ingredients: [g('Cipolle', 300)] }]]);
+    const list = readPriceList({ items: [{ productId: 'p', name: 'P', price: 1, per: 'piece', makes: [{ recipeId: 'A', grams: 200 }, { recipeId: 'B', grams: 300 }] }] }).items;
+    expect(grams(bookingNeeds([booking([line({ productId: 'p', name: 'P', note: 'senza cipolla' })])], list, book).ingredients)).toEqual({ Sale: 100 });
+  });
+
+  it('⚠️ (review) an extra never takes the grams of another, nor joins another ingredient; 0 grams is nothing to weigh', () => {
+    const extras = [{ name: 'Tuma', grams: 300 }, { name: 'Tuma affumicata', grams: null }, { name: 'Farina secca', grams: 50 }, { name: 'Candelina', grams: 0 }];
+    const needs = bookingNeeds([booking([NOTED('+ Tuma affumicata, + farina secca, + candelina')])], items, recipes, extras);
+    expect(grams(needs.ingredients)).toEqual({ Farina: 1000, Acqua: 600, Tuma: 320, 'Farina secca': 50 });
+    expect(needs.uncounted).toEqual([{ reason: 'extra-no-grams', name: 'Tuma affumicata', within: null, pieces: 1 }]);
+  });
+
+  it('⚠️ (review) a change in other words, or of something with no weight, is said', () => {
+    const book = new Map<string, unknown>([['A', { name: 'A', ingredients: [g('Farina', 100), { label: 'Uova', qty: 2, unit: 'pcs' }] }]]);
+    const list = readPriceList({ items: [{ productId: 'p', name: 'P', price: 1, per: 'piece', makes: [{ recipeId: 'A', grams: 100 }] }] }).items;
+    const needs = bookingNeeds([booking([line({ productId: 'p', name: 'P', qty: 3, note: 'senza uova, poca farina, ben cotta' })])], list, book);
+    expect(grams(needs.ingredients)).toEqual({ Farina: 300 });
+    expect(needs.uncounted.filter(one => one.reason === 'change-unknown')).toEqual([
+      { reason: 'change-unknown', name: 'uova', within: 'P', pieces: 3 }, { reason: 'change-unknown', name: 'poca farina', within: 'P', pieces: 3 },
     ]);
   });
 

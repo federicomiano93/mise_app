@@ -511,7 +511,7 @@ function ExtrasEditor({ extras, onExtras, text, onText, error, onError, inputId,
                     aria-label={t('bookings.settings.extraGrams', { name: word })}
                     aria-invalid={wrong ? true : undefined}
                     aria-describedby={wrong ? `${id}-error` : undefined}
-                    onChange={event => { onGramsText(new Map(gramsText).set(word, event.currentTarget.value.replace(/[^0-9]/g, ''))); }}
+                    onChange={event => { onGramsText(new Map(gramsText).set(word, event.currentTarget.value)); }}
                   />
                   <span className={styles.unit} aria-hidden="true">g</span>
                   <Button variant="bare" className={styles.chipRemove} aria-label={t('bookings.settings.removeChip', { name: word })} onPress={() => { remove(word); }}>

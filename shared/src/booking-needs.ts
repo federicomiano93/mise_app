@@ -13,7 +13,7 @@
 // «+ acciughe» adds the grams the venue's settings give for that extra on a 1.5 kg piece, in proportion to the piece. A change that
 // cannot be weighed is in `uncounted`. Dough balls are never touched by one.
 
-import { changesOf, ingredientMeant } from './booking-changes';
+import { changesOf, extraMeant, ingredientMeant, sameIngredient } from './booking-changes';
 import { ingredientGrams, isWeighableUnit, linkOf, normalizeLossPct, unitOf } from './catalogue-model';
 import { foldName, itemNamed } from './price-list';
 import type { PriceItem } from './price-list';
@@ -64,7 +64,9 @@ export type UncountedReason =
   | 'row-zero' | 'row-no-weight'
   // A customer's change: an extra with no grams in the settings; one that cannot be weighed («senza» something not in the recipe).
   | 'extra-no-grams' | 'change-unknown';
-export type Uncounted = { readonly reason: UncountedReason; readonly name: string; readonly within: string | null };
+export const CHANGE_REASONS: ReadonlySet<UncountedReason> = new Set(['extra-no-grams', 'change-unknown']);
+// `pieces`: how many pieces ask a change that is not weighed, for whoever works it out by hand; 0 for every other reason.
+export type Uncounted = { readonly reason: UncountedReason; readonly name: string; readonly within: string | null; readonly pieces: number };
 
 export type BookingNeeds = Quantities & {
   readonly bookings: number;
@@ -79,9 +81,11 @@ export type BookingNeeds = Quantities & {
   readonly uncounted: readonly Uncounted[];
 };
 
-// The grams of an extra on a piece of EXTRA_PIECE_KG, from the venue's settings.
+// The grams of an extra on a piece of EXTRA_PIECE_KG, from the venue's settings. 0: nothing to weigh (a candle).
 export const EXTRA_PIECE_KG = 1.5;
 export type ExtraGrams = { readonly name: string; readonly grams: number };
+// Every extra of the venue, the ones nobody gave the grams of too (null): without them «+ Provola affumicata» would take those of «Provola».
+export type VenueExtra = { readonly name: string; readonly grams: number | null };
 
 type Recipe = { readonly name?: unknown; readonly lossPct?: unknown; readonly ingredients?: unknown };
 type RecipeTable = ReadonlyMap<string, unknown>;
@@ -142,13 +146,14 @@ const quantitiesOf = (variants: Iterable<NeedVariant>): Quantities => {
 
 // The bookings that count: every one that was not cancelled, collected ones included (they were made too).
 export function bookingNeeds(
-  bookings: readonly NeedBooking[], items: readonly PriceItem[], recipes: RecipeTable, extraGrams: readonly ExtraGrams[] = [],
+  bookings: readonly NeedBooking[], items: readonly PriceItem[], recipes: RecipeTable, venueExtras: readonly VenueExtra[] = [],
 ): BookingNeeds {
   const counted = bookings.filter(booking => booking.status !== 'cancelled');
   const products = new Map<string, { name: string; category: string | null; variants: Map<string, NeedVariant> }>();
   const uncounted = new Map<string, Uncounted>();
-  const miss = (reason: UncountedReason, name: string, within: string | null = null): void => {
-    uncounted.set(JSON.stringify([reason, foldName(name), within]), { reason, name, within });
+  const miss = (reason: UncountedReason, name: string, within: string | null = null, pieces = 0): void => {
+    const key = JSON.stringify([reason, foldName(name), within]);
+    uncounted.set(key, { reason, name, within, pieces: round3(pieces + (uncounted.get(key)?.pieces ?? 0)) });
   };
   // What every unit sold asks for, before any recipe is opened: the products a recipe is for are kept to name one that is gone.
   const asked = new Map<string, { grams: number; products: Set<string> }>();
@@ -164,33 +169,44 @@ export function bookingNeeds(
   const extras = new Map<string, { name: string; grams: number }>();
   const removed: { row: unknown; name: string; grams: number }[] = [];
   const change = (line: NeedLine, item: PriceItem | null, name: string): void => {
+    // «Senza»: a product whose recipe is not worked out is already said; nothing of it was counted, so nothing is taken away.
+    const units = item === null ? null : unitsOf(line, item);
+    // Everything this product takes, one entry a row: the rows of its recipes, and the ingredients it takes as they are.
+    const takes = item === null || item.makes === null || units === null ? null : item.makes.flatMap(make => {
+      const grams = make.grams * units;
+      if ('ingredientId' in make) return [{ row: { refId: make.ingredientId }, name: make.name, grams }];
+      const recipe = recipes.get(make.recipeId) as Recipe | undefined;
+      const rows = recipe ? rowsOf(recipe) : [];
+      const total = rows.reduce<number>((sum, row) => sum + weightOf(row), 0);
+      return rows.filter(row => labelOf(row) !== '' && !BALL_RE.test(labelOf(row)))
+        .map(row => ({ row, name: labelOf(row), grams: total > 0 ? grams * weightOf(row) / total : 0 }));
+    });
+    // ⚠️ A ROW LEAVES A LINE ONCE, however many times its note says so: twice would take another customer's.
+    const out = new Set<NonNullable<typeof takes>[number]>();
+    const pieces = line.unit === 'pcs' ? amount(line.qty) : 0;
     for (const one of changesOf(line.note)) {
-      if (one.kind === 'extra') {
-        const known = ingredientMeant(one.name, extraGrams.map(extra => extra.name));
-        const grams = amount(extraGrams.find(extra => extra.name === known)?.grams);
-        const kilos = kilosOf(line);
-        if (grams === 0) miss('extra-no-grams', one.name.slice(0, 60));
-        else if (kilos === null) miss('change-unknown', `+ ${one.name.slice(0, 60)}`, name);
-        else add(extras, foldName(known ?? one.name), known ?? one.name, grams * kilos / EXTRA_PIECE_KG);
+      const said = one.name.slice(0, 60);
+      if (one.kind === 'other') {
+        miss('change-unknown', said, name, pieces);
         continue;
       }
-      // «Senza»: a product whose recipe is not worked out is already said; nothing of it was counted, so nothing is taken away.
-      const units = item === null ? null : unitsOf(line, item);
-      if (item === null || item.makes === null || units === null) continue;
-      // Everything this product takes, one entry a row: the rows of its recipes, and the ingredients it takes as they are.
-      const takes = item.makes.flatMap(make => {
-        const grams = make.grams * units;
-        if ('ingredientId' in make) return [{ row: { refId: make.ingredientId }, name: make.name, grams }];
-        const recipe = recipes.get(make.recipeId) as Recipe | undefined;
-        const rows = recipe ? rowsOf(recipe) : [];
-        const total = rows.reduce<number>((sum, row) => sum + weightOf(row), 0);
-        return rows.filter(row => labelOf(row) !== '' && !BALL_RE.test(labelOf(row)))
-          .map(row => ({ row, name: labelOf(row), grams: total > 0 ? grams * weightOf(row) / total : 0 }));
-      });
+      if (one.kind === 'extra') {
+        const extra = extraMeant(one.name, venueExtras);
+        const kilos = kilosOf(line);
+        if (extra?.grams === 0) continue;
+        if (extra === null || extra.grams === null) miss('extra-no-grams', said, null, pieces);
+        else if (kilos === null) miss('change-unknown', `+ ${said}`, name, pieces);
+        else add(extras, foldName(extra.name), extra.name, amount(extra.grams) * kilos / EXTRA_PIECE_KG);
+        continue;
+      }
+      if (takes === null) continue;
       const meant = ingredientMeant(one.name, takes.map(take => take.name));
-      if (meant === null) miss('change-unknown', one.name.slice(0, 60), name);
-      else removed.push(...takes.filter(take => foldName(take.name) === foldName(meant)));
+      const rows = takes.filter(take => meant.includes(take.name));
+      // Not in it; or in it with no weight (two eggs): what the kitchen makes without it is not known here.
+      if (rows.length === 0 || rows.some(take => take.grams === 0)) miss('change-unknown', said, name, pieces);
+      for (const take of rows) out.add(take);
     }
+    removed.push(...out);
   };
 
   for (const line of counted.flatMap(booking => booking.lines)) {
@@ -264,11 +280,10 @@ export function bookingNeeds(
   }
   // Left out of every piece: what remains is a rounding, not an ingredient to weigh.
   const less = new Set(removed.map(one => foldName(one.name)));
-  for (const [key, { name, grams }] of linked) if (grams < 0.5 && less.has(foldName(name))) linked.delete(key);
-  const labels = [...linked.values()].map(one => one.name);
+  for (const [key, { name, grams }] of linked) if (grams < 0.01 && less.has(foldName(name))) linked.delete(key);
+  // ⚠️ Only the same ingredient: «Pomodoro secco» is not the «Pomodoro» of another product of that day.
   for (const { name, grams } of extras.values()) {
-    const meant = ingredientMeant(name, labels);
-    const joins = meant === null ? [] : [...linked].filter(([, one]) => foldName(one.name) === foldName(meant)).map(([key]) => key);
+    const joins = [...linked].filter(([, one]) => sameIngredient(one.name, name)).map(([key]) => key);
     if (joins.length === 1) add(linked, joins[0]!, name, grams);
     else add(linked, `name:${foldName(name)}`, name, grams);
   }

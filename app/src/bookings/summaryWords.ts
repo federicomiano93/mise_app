@@ -1,6 +1,7 @@
 // summaryWords.ts — the text of the bookings summary (28 Dec 2026): the screen and the paper draw the same pieces, each in its own
 // language rules, so the words are handed in. Pure: no React, no dictionary of its own.
 
+import { CHANGE_REASONS } from '@mise/shared/booking-needs';
 import type { BookingNeeds, NeedBalls, NeedIngredient, NeedProduct, NeedVariant, Quantities, Uncounted, UncountedReason } from '@mise/shared/booking-needs';
 import type { Money } from '@mise/shared/currency';
 import { addDays, parseISODate, toISODate } from '@mise/shared/day';
@@ -139,8 +140,9 @@ const REASON: Readonly<Record<UncountedReason, MessageKey>> = {
   'change-unknown': 'bookings.summary.why.changeUnknown',
 };
 
-const uncountedText = ({ reason, name, within }: Uncounted, t: SummaryTranslate): string =>
-  t(REASON[reason], within === null ? { name } : { name, within });
+const uncountedText = ({ reason, name, within, pieces }: Uncounted, t: SummaryTranslate): string =>
+  t(REASON[reason], within === null ? { name } : { name, within })
+  + (pieces > 0 ? ` · ${t('bookings.summary.pieces', { n: pieces })}` : '');
 
 const ballsRow = (one: NeedBalls, { t, locale }: SummaryOptions): SummaryRow => ({
   key: `ball:${one.key}`,
@@ -170,7 +172,10 @@ export function summaryContent(needs: BookingNeeds, options: SummaryOptions): Su
     orders.push(t('bookings.summary.takings', { amount: formatMoney(needs.takings, money) }));
     if (needs.withoutTotal > 0) orders.push(t('bookings.summary.noPrice', { n: needs.withoutTotal }));
   }
-  if (show.summaryChanges && needs.withChanges > 0) orders.push(t('bookings.summary.changes', { n: needs.withChanges }));
+  if (show.summaryChanges && needs.withChanges > 0) {
+    const byHand = needs.uncounted.some(one => CHANGE_REASONS.has(one.reason));
+    orders.push(t(byHand ? 'bookings.summary.changesSome' : 'bookings.summary.changes', { n: needs.withChanges }));
+  }
   return {
     orders,
     products: productsOf(needs.products, options),

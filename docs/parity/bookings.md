@@ -760,7 +760,10 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
   the ingredients it takes as they are. «+ X» adds the grams the settings give for a piece of `EXTRA_PIECE_KG` (1.5 kg), in proportion to
   the line's kilos, joining the ingredient of the same name. An extra with no grams, a change that names no ingredient, or a line whose
   kilos are unknown is listed with what could not be worked out, never guessed.
-- **The settings:** «Da aggiungere» is one row an extra (name, grams box, «g», remove) under «Per 1,5 kg»; the chips are gone. Only digits
-  are kept as typed; empty is no grams; 1–5000, else Save stops on that box. Removing an extra drops its grams. Saved as
+- **The settings:** «Da aggiungere» is one row an extra (name, grams box, «g», remove) under «Per 1,5 kg»; the chips are gone. Read
+  as typed («1,5» is refused, never 15); empty is no grams; 0 is «nothing to weigh» (a candle); 0–5000, else Save stops on that box. Removing an extra drops its grams. Saved as
   `extraGrams: [{ name, grams }]`, a list so that a merge write cannot keep a removed extra's figure.
+- ⚠️ **Never a guess (review):** a change that says more than the ingredient («cipolla e olive», «acciughe 200 g»), one in other words («poca
+  cipolla»), an ingredient with no weight, are listed with how many pieces ask them; a note with no such word («ben cotta») is not shown.
+  An extra takes its own grams only, and joins only the same ingredient («Pomodoro secco» is not «Pomodoro»).
 - ⚠️ **Rules first at the release:** `extraGrams` is a new key of `config/bookings`.

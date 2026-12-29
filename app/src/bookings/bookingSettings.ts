@@ -9,7 +9,7 @@
 // screen — or a document that cannot be read — sees the form exactly as before (phone asked, WhatsApp reminder, pickup or
 // delivery, the exact time). Every bound below is the rules' own.
 
-import type { ExtraGrams } from '@mise/shared/booking-needs';
+import type { ExtraGrams, VenueExtra } from '@mise/shared/booking-needs';
 import type { Booking } from './bookingModel';
 import { TIME_RE, inSlotOf } from './bookingModel';
 
@@ -83,7 +83,7 @@ export function cleanExtras(raw: unknown): string[] {
 }
 
 const validGrams = (grams: unknown): grams is number =>
-  typeof grams === 'number' && Number.isInteger(grams) && grams >= 1 && grams <= MAX_EXTRA_GRAMS;
+  typeof grams === 'number' && Number.isInteger(grams) && grams >= 0 && grams <= MAX_EXTRA_GRAMS;
 
 // The grams as kept: only of an extra the venue still has, under its name as written there, each once, in the extras' order.
 // ⚠️ A LIST, never a map: the document is written with merge, and a map would keep the grams of an extra taken away.
@@ -103,14 +103,16 @@ export function cleanExtraGrams(raw: unknown, extras: readonly string[]): ExtraG
 
 // A grams box as typed: '' is none, a whole number 1–MAX_EXTRA_GRAMS the grams, anything else is said on Save.
 export function parseExtraGrams(text: string): number | null | 'invalid' {
-  if (text === '') return null;
-  const grams = /^[0-9]+$/.test(text) ? Number(text) : NaN;
+  const typed = text.trim();
+  if (typed === '') return null;
+  // ⚠️ Refused as typed: «1,5» stripped of its comma would be saved as 15.
+  const grams = /^[0-9]+$/.test(typed) ? Number(typed) : NaN;
   return validGrams(grams) ? grams : 'invalid';
 }
 
-// The list with one extra's grams set, or taken away (null).
-export const withExtraGrams = (list: readonly ExtraGrams[], extras: readonly string[], name: string, grams: number | null): ExtraGrams[] =>
-  cleanExtraGrams([...(grams === null ? [] : [{ name, grams }]), ...list.filter(one => fold(one.name) !== fold(name))], extras);
+// Every extra with its grams, or null where nobody gave them.
+export const venueExtras = ({ extras, extraGrams }: Pick<BookingSettings, 'extras' | 'extraGrams'>): VenueExtra[] =>
+  extras.map(name => ({ name, grams: extraGrams.find(one => fold(one.name) === fold(name))?.grams ?? null }));
 
 const isTime = (value: unknown): value is string => typeof value === 'string' && TIME_RE.test(value);
 
