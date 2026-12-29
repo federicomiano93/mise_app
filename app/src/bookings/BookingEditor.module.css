@@ -310,3 +310,9 @@
 .anchor {
   position: relative;
 }
+
+/* The box and what is said under it, with no gap of its own: empty, it takes no room. */
+.withBelow {
+  display: flex;
+  flex-direction: column;
+}
