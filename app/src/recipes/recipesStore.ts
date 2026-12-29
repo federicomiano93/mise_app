@@ -256,7 +256,14 @@ export interface RecipesStore {
   clearScaledTarget(id: string): void;
   // Puts a label job in the shop computer's queue. ⚠️ NOT LOCAL-FIRST: it rejects when the write cannot be made,
   // and the caller says so (the source explains why). Nothing is remembered here.
-  queuePrintJob(job: Readonly<Record<string, unknown>>): Promise<void>;
+  queuePrintJob: RecipesSource['queuePrintJob'];
+  // Following one job, and taking it back while nobody has claimed it: straight through to the source (labels/usePrintJob).
+  watchPrintJob: RecipesSource['watchPrintJob'];
+  printQueueBusy: RecipesSource['printQueueBusy'];
+  withdrawPrintJob: RecipesSource['withdrawPrintJob'];
+  // The ready labels, straight through: watched only by their own screens, never by the store, and never copied into
+  // storage (Firestore's offline cache already holds what was read).
+  watchReadyLabels: RecipesSource['watchReadyLabels'];
   // Writes the record of a label printed anyway (label-overrides), LOCAL-FIRST in the sense that nothing waits for it: it returns
   // at once, and a failed or refused write is only a warning in the log, never a message and never a stop to the print (P20).
   recordLabelOverride(entry: LabelOverrideEntry): void;
@@ -847,6 +854,10 @@ export function createRecipesStore(source: RecipesSource, deps: RecipesDeps): Re
     },
 
     queuePrintJob: job => source.queuePrintJob(job),
+    watchPrintJob: (id, onChange, onError) => source.watchPrintJob(id, onChange, onError),
+    printQueueBusy: () => source.printQueueBusy(),
+    withdrawPrintJob: id => source.withdrawPrintJob(id),
+    watchReadyLabels: (onChange, onError) => source.watchReadyLabels(onChange, onError),
 
     recordLabelOverride(entry) {
       let written: Promise<void>;

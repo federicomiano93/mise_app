@@ -18,7 +18,9 @@ import { buildJob, isSingleLabel, printerPresence } from './print-queue-model';
 import type { PrintJob } from './print-queue-model';
 
 // The first agent version whose label filter takes ^GF, ^PO and ^PR (print-agent/agent.mjs `VERSION`).
-export const IMAGE_AGENT_VERSION = '1.1.0';
+// ⚠️ 1.2.0 SINCE 28 DEC 2026, though 1.1.0 already takes the picture: an older one keeps a job for 24 hours, so an HACCP label asked
+// for in the evening would come out the next morning with yesterday's dates.
+export const IMAGE_AGENT_VERSION = '1.2.0';
 
 export type ImageAgentState = 'ready' | 'outdated' | 'offline' | 'none';
 

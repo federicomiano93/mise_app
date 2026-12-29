@@ -85,8 +85,8 @@
 }
 
 /* The label as the printer will draw it, at its real size when the screen is wide enough. The frame is a box-shadow, not a
-   border, so the picture is exactly as wide as the label and the measurement in the screen is exact. Every dot stays a
-   square (`pixelated`): a smoothed preview would show grey the printer does not print. One rule per size, STATIC: the width
+   border, so the picture is exactly as wide as the label and the measurement in the screen is exact. Every dot is smoothed, never
+   `pixelated`: on a screen with fewer dots than the label that drops some, and a date reads 20 where 28 is printed. One rule per size, STATIC: the width
    of a size cannot be built at run time (the page CSP). */
 .preview {
   display: block;
@@ -94,7 +94,6 @@
   max-width: 100%;
   height: auto;
   box-shadow: 0 0 0 1px var(--line-2);
-  image-rendering: pixelated;
 }
 
 .preview[data-size='40x30'] {

@@ -2106,6 +2106,25 @@ async function configAndLogs() {
   await expectAllowed('queue: a printed job is cleared away', () =>
     deleteWrite(`${A}/print-jobs/J1`));
 
+  await expectAllowed('queue: another label, claimed…', () => wholeWrite(`${A}/print-jobs/J_SURE`, job()));
+  await expectAllowed('queue: …by the shop computer', () => mergeWrite(`${A}/print-jobs/J_SURE`, {
+    status: 'claimed', claimedBy: ALICE.uid, claimedAt: '2026-09-03T10:00:05.000Z' }));
+  await expectDenied('queue: «confirmed» is yes or no, never a text',
+    () => mergeWrite(`${A}/print-jobs/J_SURE`, { status: 'done', confirmed: 'yes' }));
+  await expectAllowed('queue: the printer counted the label out', () =>
+    mergeWrite(`${A}/print-jobs/J_SURE`, { status: 'done', confirmed: true }));
+  await expectDenied('queue: a job is not born confirmed',
+    () => wholeWrite(`${A}/print-jobs/J_BORNSURE`, job({ confirmed: true })));
+
+  // ── The ready labels: read by the venue, written by no client ─────────────
+  await seedDoc(`${A}/ready-labels/L1`, { bakery: 'main', name: 'Test biscuits', width: 640, height: 480 });
+  await expectAllowed('ready labels: an employee reads them', readAs(SAM, `${A}/ready-labels/L1`));
+  await expectDenied('ready labels: not even the owner writes one from the app',
+    () => wholeWrite(`${A}/ready-labels/L2`, { bakery: 'main', name: 'Mine' }));
+  await expectDenied('ready labels: …nor changes one',
+    () => mergeWrite(`${A}/ready-labels/L1`, { name: 'Changed' }));
+  await expectDenied('ready labels: …nor deletes one', () => deleteWrite(`${A}/ready-labels/L1`));
+
   // ── The heartbeat ─────────────────────────────────────────────────────────
   await expectAllowed('agent: the shop computer says it is listening', () =>
     wholeWrite(`${A}/print-agents/PC1`, {

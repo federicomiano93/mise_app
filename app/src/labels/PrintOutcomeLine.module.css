@@ -1,0 +1,27 @@
+/* One line under a Print button: what became of the print. The colour only says what the words say. It sits in a wrapping
+   row of buttons, so it takes a line of its own. */
+
+.line {
+  margin: 0;
+  flex: 1 1 100%;
+  color: var(--ink-2);
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.line[data-tone='done'] {
+  color: var(--ok-ink);
+}
+
+.line[data-tone='doubt'] {
+  color: var(--warn-ink);
+}
+
+.line[data-tone='failed'] {
+  color: var(--danger-ink);
+}
+
+/* Empty, it must not add a gap of its own to the row: the negative margin takes the row's gap (--s3) back. */
+.line:empty {
+  margin-bottom: calc(var(--s3) * -1);
+}

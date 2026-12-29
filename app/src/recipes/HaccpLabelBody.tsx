@@ -14,23 +14,31 @@ import type { LabelMetrics } from '@mise/shared/label-image-fonts';
 import { BODY_PX, S } from '@mise/shared/label-image-layout';
 import type { Bitmap } from '@mise/shared/label-image-raster';
 import { dateText, useByDate } from '@mise/shared/label-template-model';
+import { imageAgentState, imageLabelJob } from '@mise/shared/image-label-print';
 import { allergenName, canPrintLabel, outputLanguage } from '@mise/shared/market';
 import { canLabel, recipeAllergens } from '@mise/shared/recipe-allergen-model';
 import type { RecipeAllergens } from '@mise/shared/recipe-allergen-model';
 import { allergensOn } from '@mise/shared/venue-features';
+import { MAX_JOB_CHARS, imageLabelZpl } from '@mise/shared/zpl-z64';
 import type { MessageKey } from '../i18n/en';
 import { useT } from '../i18n/useT';
+import { PrintOutcomeLine } from '../labels/PrintOutcomeLine';
+import { usePrintJob } from '../labels/usePrintJob';
 import { markBusy } from '../session/busy';
 import { useSession } from '../session/SessionContext';
 import { announceAction } from '../telemetry/usage';
+import { useConfirm } from '../ui/useConfirm';
 import { useAllergenTables } from './allergenTables';
 import { bitmapPng, loadLogoImage, paintBitmap, renderLayoutBitmap } from './labelCanvas';
 import { useLabelFonts } from './labelFonts';
 import { HACCP_FIELD_TEXT } from './haccpText';
+import { imageLabelChoice } from './imageLabelData';
+import { browserDeflate } from './labelDeflate';
 import { HACCP_STORAGE_MAX, labelTextsOf } from './labelTexts';
 import { closePrintHost, openHaccpPrintHost } from './printHost';
 import { useRecipes, useRecipesStore } from './RecipesContext';
 import { useLabelMetrics } from './useLabelMetrics';
+import { usePresenceClock } from './usePresenceClock';
 import { useStillWaiting } from './useStillWaiting';
 import styles from './LabelScreen.module.css';
 import own from './HaccpLabelBody.module.css';
@@ -143,8 +151,9 @@ type ReadyProps = {
 // in each component that draws a food word, and nowhere else). HaccpLabelBody has already refused a venue without one.
 function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
   const { t } = useT();
-  const { location, user } = useSession();
+  const { location, locationId, user } = useSession();
   const lang = outputLanguage(location);
+  const { labelConfig, printAgents } = useRecipes();
   const store = useRecipesStore();
   const fonts = useLabelFonts();
   const metrics = useLabelMetrics();
@@ -330,16 +339,44 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
   const sizeParams = { w: String(mm.width), h: String(mm.height) };
   const measured = shownWidth === null ? null : shownWidth < mmToPx(mm.width) - 1;
 
-  // ⚠️ THE HOST IS THE PRINT'S, NOT THIS SCREEN'S (printHost.tsx explains why it outlives the screen). One road only: this
-  // device's print window, the label at its exact size. The lab printer's own road is a later step.
-  const print = () => {
-    if (current === null) return;
-    // A day that turned since the last look redraws the label with today's dates first; Print comes back with the new drawing.
+  // ── The roads to paper ─────────────────────────────────────────────────────
+  // The shop computer's queue when one that knows picture labels is answering; this device's print window otherwise, and
+  // beside it when the queue is on offer.
+  const job = usePrintJob(store, `haccp:${recipe.id}`);
+  const { now: presenceNow, refresh: refreshClock } = usePresenceClock(printAgents.length > 0);
+  const queueReady = imageAgentState(printAgents, presenceNow) === 'ready';
+  const [confirm, confirmDialog] = useConfirm();
+  const [sendNote, setSendNote] = useState<MessageKey | null>(null);
+  // What is on screen NOW, for a question that was answered after the drawing changed under it.
+  const currentRef = useRef(current);
+  currentRef.current = current;
+  const resetJob = job.reset;
+  useEffect(() => {
+    setSendNote(null);
+    resetJob();
+  }, [queueReady, resetJob]);
+  // «Printed» is about the label that was printed: another lot or date on screen, and it goes.
+  useEffect(() => { resetJob(); }, [typedKey, resetJob]);
+  // What was typed is held (an update's reload would lose it) until the label is out: after «the roll has run out» it is
+  // needed again.
+  const sentKey = useRef<string | null>(null);
+  const outcome = job.state.kind;
+  useEffect(() => {
+    if (outcome === 'printed' || outcome === 'sent') setPrintedKey(sentKey.current);
+  }, [outcome]);
+
+  // A day that turned since the last look redraws the label with today's dates first; Print comes back with the new drawing.
+  const dayTurned = (): boolean => {
     const now = inputFromDate(today());
-    if (now !== day) {
-      setDay(now);
-      if (DATE_BOXES.some(followsDay)) return;
-    }
+    if (now === day) return false;
+    setDay(now);
+    return DATE_BOXES.some(followsDay);
+  };
+
+  // ⚠️ THE HOST IS THE PRINT'S, NOT THIS SCREEN'S (printHost.tsx explains why it outlives the screen): the label at its
+  // exact size in this device's print window.
+  const printWindow = () => {
+    if (current === null || dayTurned()) return;
     openHaccpPrintHost(current.png, size);
     try {
       window.print();
@@ -348,6 +385,41 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
     } catch {
       closePrintHost();
     }
+  };
+
+  const sendToShopComputer = async () => {
+    const picture = current;
+    if (picture === null || job.busy || dayTurned()) return;
+    // ⚠️ THE PRINTER CANNOT SAY WHICH ROLL IS IN IT, and the venue's standard roll is 80 × 60: any other size is asked first.
+    if (size !== '80x60') {
+      const loaded = await confirm({ title: t('haccp.label.rollQuestion', sizeParams), okLabel: t('label.print'), cancelLabel: t('common.cancel') });
+      if (!loaded || currentRef.current !== picture || dayTurned()) return;
+    }
+    // ⚠️ RE-JUDGED AT TAP TIME, as on the product label: nothing is queued for a computer that stopped answering.
+    if (imageAgentState(printAgents, Date.now()) !== 'ready') {
+      refreshClock();
+      return;
+    }
+    setSendNote(null);
+    sentKey.current = typedKey;
+    const queued = await job.send(async () => {
+      let payload: string;
+      try {
+        payload = await imageLabelZpl(picture.bitmap, { copies: 1, rotate180: imageLabelChoice(labelConfig).rotate180 }, browserDeflate);
+      } catch (error) {
+        setSendNote(error instanceof Error && error.message === 'no-compression' ? 'label.image.noCompression' : 'label.print.queueFailed');
+        return null;
+      }
+      const made = payload.length > MAX_JOB_CHARS
+        ? null
+        : imageLabelJob({ payload, copies: 1, createdBy: user?.uid, bakery: locationId, now: Date.now() });
+      if (made === null) {
+        setSendNote('label.print.queueFailed');
+        return null;
+      }
+      return made as unknown as Record<string, unknown>;
+    });
+    if (queued) announceAction('haccp-label-printed');
   };
 
   const neutral = (key: MessageKey): ReactNode => <p className={styles.checking} aria-busy="true">{t(key)}</p>;
@@ -461,13 +533,29 @@ function HaccpLabelReady({ recipe, fieldsKey, size, declared }: ReadyProps) {
       ) : null}
       {showing ? (
         <div className={styles.actions}>
-          <button type="button" className={`${styles.button} ${styles.printButton}`} disabled={off} onClick={print}>
+          <button
+            type="button"
+            className={`${styles.button} ${styles.printButton}`}
+            disabled={off}
+            // aria-disabled, not disabled: the pressed button would lose the keyboard's focus.
+            aria-disabled={queueReady && job.busy ? true : undefined}
+            onClick={queueReady ? () => { void sendToShopComputer(); } : printWindow}
+          >
             <Printer aria-hidden="true" />
             <span>{t('label.print')}</span>
           </button>
-          <p className={own.printNote}>{t('haccp.label.printNote', sizeParams)}</p>
+          <PrintOutcomeLine state={job.state} />
+          {queueReady ? (
+            <button type="button" className={styles.button} disabled={off} onClick={printWindow}>
+              <span>{t('haccp.label.printWindow')}</span>
+            </button>
+          ) : (
+            <p className={own.printNote}>{t('haccp.label.printNote', sizeParams)}</p>
+          )}
+          <span role="status" className={styles.status}>{sendNote === null ? '' : t(sendNote)}</span>
         </div>
       ) : null}
+      {confirmDialog}
     </>
   );
 }

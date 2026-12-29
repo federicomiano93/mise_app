@@ -156,8 +156,8 @@ test('⚠️ one failure does not stop the program', () => {
 
 test('⚠️ the agent never reports a job as printed before the paper command returned', () => {
   const src = codeOf(read(AGENT));
-  const printed = src.indexOf('await printJob(cfg, job.payload);');
-  const marked = src.indexOf('await finish(app, session, job, true);');
+  const printed = src.indexOf('confirmed = await printJob(cfg, job.payload);');
+  const marked = src.indexOf("finish(app, session, job, true, '', confirmed)");
   assert.ok(printed !== -1 && marked !== -1 && printed < marked,
     'finish(true) must come after printJob(), or a failed print is recorded as done');
 });

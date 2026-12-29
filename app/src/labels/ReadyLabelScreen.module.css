@@ -1,0 +1,131 @@
+/* One ready label. ⚠️ Nothing may clip (no `overflow`): the form bar sticks to the top of the scrolling area. */
+
+.screen {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s4);
+  padding: var(--s4);
+}
+
+@media (min-width: 1000px) {
+  .body {
+    padding: var(--s6);
+  }
+}
+
+/* The label scaled to the width; the frame is a box-shadow so it adds nothing to the size. ⚠️ Smoothed, never `pixelated`:
+   made smaller dot by dot it loses dots, and whole letters are missing from a label that prints right. */
+.preview {
+  display: block;
+  width: 100%;
+  /* On the tablet lying down, Print and what became of the print stay on screen without scrolling. */
+  max-width: 400px;
+  height: auto;
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+
+.quiet {
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 1.45;
+}
+
+.unreadable {
+  margin: 0;
+  padding: var(--s4);
+  border-radius: var(--r-md);
+  background: var(--warn-tint);
+  color: var(--warn-ink);
+  font-weight: 700;
+}
+
+/* A live region with nothing in it must not add a gap of its own to the column. */
+.live:empty {
+  margin-bottom: calc(var(--s4) * -1);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s3);
+}
+
+.copies {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex: 1 1 100%;
+}
+
+.copiesInput {
+  width: 5rem;
+  min-height: var(--hit);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink);
+  font: var(--fs-lg)/1.2 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.copiesInput:focus-visible,
+.button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  flex: 1 1 100%;
+  min-height: var(--hit);
+  padding: 0 var(--s4);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled, [aria-disabled='true']) {
+    background: var(--accent-hover);
+  }
+}
+
+.button:disabled,
+.button[aria-disabled='true'] {
+  border-color: var(--line-2);
+  background: var(--sunken);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
+
+.button svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.note {
+  flex: 1 1 100%;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.note:empty {
+  margin-top: calc(var(--s3) * -1);
+}

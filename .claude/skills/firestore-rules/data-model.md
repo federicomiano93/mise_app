@@ -170,6 +170,14 @@ the place printed a label that was not complete — with EXACTLY `bakery, recipe
 created and read by `canManage(lid,'catalogue')` only, never updated or deleted by a client. The uid only (no name, no email); how
 long it is kept is the owner's decision (P13), not settled.
 
+**Ready labels and the print outcome (Mise 2, 28 Dec 2026).** `locations/{lid}/ready-labels/{id}` — finished label pictures,
+printed as they are: `{ bakery, name, width, height, bytesPerRow (== ceil(width / 8)), graphic (':Z64:<base64>:<CRC>', 1 dot = 1
+bit, 1 = black, 8 dots per mm), rotate180, source, sourceVersion, sourceHash, loadedAt (ISO) }`. Read by whoever uses the
+catalogue; written by NO client: loaded by a script on the owner's request. A `print-jobs` document moves `queued → claimed →
+done` (deleted by the agent at once) `| failed` with `error` (agent ≥ 1.2.0: `'<before|after>:<fault>'`); the agent may add
+`confirmed: true` on `done` when the printer itself counted the label out. The app deletes a job only while it is still `queued`
+(nobody took it within a minute), in a transaction.
+
 **Recipe shelf (Mise 2, 25 Oct 2026; `category` and `recipeCategories` are LIVE since main took them on 1 Nov, `archived` and its check are not yet deployed).** Recipes may carry `category` (string 1–100; «no
 category» is NO field — an emptied choice is a removal; a word not on the venue's list reads as «no category» and comes
 back if the word is put back) and `archived` (bool; only `true` is stored, a restore removes it). ⚠️ The rules ask
