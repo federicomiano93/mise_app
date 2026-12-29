@@ -5,6 +5,7 @@ import { bookingFixture, fakeBookingsSource, permissionDenied } from '../testing
 import type { FakeBookingsSource } from '../testing/fakeBookingsSource';
 import { renderApp } from '../testing/renderApp';
 import type { DeletedBooking } from './bookingModel';
+import { DELETED_LIMIT } from './bookingsSource';
 import { RETRY_FIRST_MS } from './bookingsStore';
 
 // «Prenotazioni eliminate» (29 Dec 2026). ⚠️ Fake customers only.
@@ -149,8 +150,29 @@ describe('the deleted bookings', () => {
     await loaded();
     source.refuseWith = permissionDenied();
     await user.click(putBack('Anna Finta'));
-    expect(await screen.findByText(/non puoi modificare le prenotazioni in questa sede/)).toBeInTheDocument();
+    expect(await screen.findByText('Non rimessa: controlla la connessione e riprova.')).toBeInTheDocument();
     expect(names()).toContain('Anna Finta');
+    expect(screen.queryByText(/^Rimessa:/)).toBeNull();
+  });
+
+  it('⚠️ «put back» is said only once the server has done it; erased meanwhile, it says it is not there', async () => {
+    const source = THREE();
+    let answer: (done: boolean) => void = () => undefined;
+    source.restore = vi.fn<typeof source.restore>(() => new Promise(resolve => { answer = resolve; }));
+    const { user } = show(source);
+    await loaded();
+    await user.click(putBack('Anna Finta'));
+    expect(screen.queryByText(/^Rimessa:/)).toBeNull();
+    await user.click(putBack('Sara Finta'));
+    expect(source.restore).toHaveBeenCalledTimes(1);
+    await act(async () => { answer(false); });
+    expect(await screen.findByText('Non è più tra le eliminate.')).toBeInTheDocument();
+  });
+
+  it('⚠️ a list that may be cut says so', async () => {
+    show(sourceWith(gone('D1', 'Anna Finta'), ...Array.from({ length: DELETED_LIMIT - 1 }, (_, i) => gone(`X${i}`, `Prova ${i}`))));
+    await loaded();
+    expect(screen.getByText('Qui ci sono solo le ultime 100.')).toBeInTheDocument();
   });
 
   it('none deleted', async () => {
@@ -195,7 +217,7 @@ describe('deleting puts a booking among the deleted ones', () => {
       const { user, router } = show(source, 'it', path);
       await user.click(await screen.findByRole('button', { name: 'Elimina prenotazione' }, LOAD));
       const ask = await screen.findByRole('alertdialog', { name: 'Vuoi eliminare questa prenotazione?' });
-      expect(ask).toHaveTextContent('La prenotazione di Mario Prova va tra le eliminate: da lì puoi rimetterla.');
+      expect(ask).toHaveTextContent('La prenotazione di Mario Prova va tra le eliminate: da lì puoi rimetterla, o eliminarla per sempre se il cliente chiede di cancellare i suoi dati.');
       await user.click(within(ask).getByRole('button', { name: 'Elimina' }));
       expect(await screen.findByText('Prenotazione eliminata. La trovi in “Eliminate”.')).toBeInTheDocument();
       await waitFor(() => { expect(router.state.location.pathname).toBe('/bookings'); });

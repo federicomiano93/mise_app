@@ -74,8 +74,8 @@ export interface BookingsSource {
   remove(id: string): Promise<void>;
   // The deleted bookings, live, the last deleted first (DELETED_LIMIT at most). Read only while «Eliminate» is open.
   watchDeleted(onChange: (items: DeletedBooking[], fromCache: boolean) => void, onError: (err: unknown) => void): () => void;
-  // Puts a deleted booking back as it was, under its own id, in one write.
-  restore(id: string): Promise<void>;
+  // Puts a deleted booking back as it was, under its own id: true once the server has done it, false when it is no longer there.
+  restore(id: string): Promise<boolean>;
   // Deletes it for good: the way a customer's «delete my data» is honoured.
   erase(id: string): Promise<void>;
 }
@@ -132,19 +132,6 @@ export function createFirestoreBookingsSource(firestore: () => Promise<Firestore
   // The venue stamp is applied HERE, never by a caller: the rules require `bakery` to name the folder written to.
   // ⚠️ `slotEnd` IS WRITTEN ONLY WHEN THERE IS ONE: the rules allow the key to be missing, never to be null.
   const stamped = ({ slotEnd, ...data }: BookingData) => ({ ...data, ...(slotEnd === null ? {} : { slotEnd }), bakery: locationId });
-
-  // Moves one document between the two collections AS IT IS STORED, never as the app reads it: nothing it holds is lost on the way.
-  // From this device's copy when it has it (the live query holds it), so it works with no signal. A document already gone is done.
-  async function move(from: string, to: string, id: string, change: (fs: FirestoreKit['fs'], stored: Record<string, unknown>) => Record<string, unknown>): Promise<void> {
-    const { fs, db } = await firestore();
-    const ref = fs.doc(db, from, id);
-    const snap = await fs.getDocFromCache(ref).catch(() => fs.getDoc(ref));
-    if (!snap.exists()) return;
-    const batch = fs.writeBatch(db);
-    batch.set(fs.doc(db, to, id), change(fs, snap.data({ serverTimestamps: 'estimate' })));
-    batch.delete(ref);
-    await batch.commit();
-  }
 
   return {
     // A range and an order on the same single field: Firestore's automatic index serves it (firestore.indexes.json keeps the
@@ -262,8 +249,28 @@ export function createFirestoreBookingsSource(firestore: () => Promise<Firestore
       await fs.updateDoc(fs.doc(db, path, id), { bakery: locationId, status, updatedAt: fs.serverTimestamp() });
     },
 
-    remove(id) {
-      return move(path, deletedPath, id, (fs, stored) => ({ ...stored, updatedAt: fs.serverTimestamp(), deletedAt: fs.serverTimestamp() }));
+    // ⚠️ THE DOCUMENT AS STORED moves, never as the app reads it: nothing it holds is lost on the way. From this device's copy when it
+    // has it (the live query holds it), so it works with no signal.
+    // ⚠️ THE RULES REFUSE A COPY THAT IS NOT THE BOOKING AS IT IS NOW (changed elsewhere, or already deleted): then the server is asked,
+    // once — gone is done, and a changed one is moved as it is there.
+    async remove(id) {
+      const { fs, db } = await firestore();
+      const ref = fs.doc(db, path, id);
+      const move = async (stored: Record<string, unknown>): Promise<void> => {
+        const batch = fs.writeBatch(db);
+        batch.set(fs.doc(db, deletedPath, id), { ...stored, updatedAt: fs.serverTimestamp(), deletedAt: fs.serverTimestamp() });
+        batch.delete(ref);
+        await batch.commit();
+      };
+      const held = await fs.getDocFromCache(ref).catch(() => fs.getDoc(ref));
+      if (!held.exists()) return;
+      try {
+        await move(held.data({ serverTimestamps: 'estimate' }));
+      } catch (err) {
+        if ((err as { code?: unknown } | null)?.code !== 'permission-denied') throw err;
+        const now = await fs.getDocFromServer(ref);
+        if (now.exists()) await move(now.data());
+      }
     },
 
     watchDeleted(onChange, onError) {
@@ -275,9 +282,19 @@ export function createFirestoreBookingsSource(firestore: () => Promise<Firestore
       );
     },
 
-    // ⚠️ `createdAt` starts again: the rules want the server's time on a new document, and nothing on a screen reads it.
-    restore(id) {
-      return move(deletedPath, path, id, (fs, { deletedAt: _gone, ...stored }) => ({ ...stored, createdAt: fs.serverTimestamp(), updatedAt: fs.serverTimestamp() }));
+    // ⚠️ A TRANSACTION, so only with a connection: put back from this device's copy, a booking erased for good on another one would
+    // return with the customer's data. `createdAt` starts again: the rules want the server's time on a new document.
+    async restore(id) {
+      const { fs, db } = await firestore();
+      const ref = fs.doc(db, deletedPath, id);
+      return fs.runTransaction(db, async tx => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return false;
+        const { deletedAt: _gone, ...stored } = snap.data();
+        tx.set(fs.doc(db, path, id), { ...stored, createdAt: fs.serverTimestamp(), updatedAt: fs.serverTimestamp() });
+        tx.delete(ref);
+        return true;
+      });
     },
 
     async erase(id) {

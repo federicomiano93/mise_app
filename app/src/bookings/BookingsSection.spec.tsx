@@ -171,7 +171,7 @@ describe('a booking', () => {
     const card = await screen.findByRole('region', { name: 'Anna Finta' }, LOAD);
     await user.click(within(card).getByRole('button', { name: 'Delete booking' }));
     const ask = await dialog('Delete this booking?');
-    expect(ask).toHaveTextContent('moves to the deleted ones: you can put it back from there.');
+    expect(ask).toHaveTextContent('moves to the deleted ones: you can put it back from there, or delete it for good if the customer asks for their data to be deleted.');
     await user.click(within(ask).getByRole('button', { name: 'Delete' }));
     await waitFor(() => { expect(source.items.has('A2')).toBe(false); });
     expect(router.state.location.pathname).toBe('/bookings');

@@ -755,9 +755,13 @@ Step 1 of the plan of 28 Dec 2026. No rules change (the rules do not look inside
 - ⚠️ **Release order:** FIRST `firestore:rules` and `firestore:indexes`, THEN the merge (before it, deleting from the new app is refused).
   An app not yet updated still deletes for good. The 30-day function `deleteOldBookings` covers `deleted-bookings` too.
 - **Data:** the bin moves the booking to `deleted-bookings/{same id}` as stored, plus `deletedAt`, in one batch; «Put back» moves it back
-  (`createdAt` starts again); «Delete for good» removes it, the way a customer's «delete my data» is honoured.
+  in a transaction, so only with a connection (`createdAt` starts again); «Delete for good» removes it, the way a customer's «delete my data» is honoured.
 - **Screen** `/bookings/deleted` (usage name `bookings-deleted`), everybody who sees Bookings: the door «Eliminate» after the printer, full
   width on the split (`DeletedBookings.tsx`). The last deleted first, 100 at most (`DELETED_LIMIT`), read only while the screen is open.
 - **Controls:** «Put back» acts at once; the bin asks first. One lockout for every card (the next one slides under the finger). From this
   device's copy alone, an empty list is not called empty.
-- **Not done:** driven in a browser, the lab tablet.
+- ⚠️ **Late devices (review):** the rules take only a copy equal to the booking as it is now, so a tablet back from hours offline neither
+  keeps an old order nor writes again a customer erased for good; the app then asks the server and moves what is there.
+- ⚠️ **If this is ever rolled back, keep the `functions/` half:** without it nothing would delete `deleted-bookings`.
+- **Known:** a booking put back keeps its number, which the next new one may have taken; its slot may meanwhile be full. Neither is said.
+- **Not done:** the lab tablet.

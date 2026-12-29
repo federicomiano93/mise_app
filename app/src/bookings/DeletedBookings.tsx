@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Trash2, Undo2 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router';
 import { useT } from '../i18n/useT';
@@ -15,6 +15,7 @@ import { cameFromList } from './bookingsNav';
 import { BOOKINGS_PATH } from './bookingsPath';
 import { clockTime, shortDay, spellDate } from './bookingWords';
 import type { UnitWords } from './bookingWords';
+import { DELETED_LIMIT } from './bookingsSource';
 import { useTapLockout } from './tapLockout';
 import { useDeletedBookings } from './useDeletedBookings';
 import styles from './DeletedBookings.module.css';
@@ -59,13 +60,33 @@ export function DeletedBookings() {
     (next?.querySelector('button') ?? title.current)?.focus();
   }, [items]);
 
-  function putBack(booking: DeletedBooking) {
+  // The one being put back, while the server is asked.
+  const [busy, setBusy] = useState<string | null>(null);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => { shown.current = false; };
+  }, []);
+  async function putBack(booking: DeletedBooking) {
     // ⚠️ ONE KEY FOR EVERY CARD: the card goes at once and the next one slides under the finger, so a double tap would put back two.
-    if (taps.locked('restore')) return;
+    if (busy !== null || taps.locked('restore')) return;
+    // With no signal the database itself takes ten seconds to say so.
+    if (!online) {
+      say(t('bookings.deleted.restoreFailed'), 5000);
+      return;
+    }
     taps.lock('restore');
     noteLeaving(booking.id);
-    store.restore(booking.id);
-    say(t('bookings.deleted.restored', { name: booking.customerName, date: shortDay(booking.date, locale) }));
+    setBusy(booking.id);
+    const outcome = await store.restore(booking.id);
+    if (outcome !== 'done') leaving.current = null;
+    if (shown.current) {
+      setBusy(null);
+      // Again from the answer: the next card may only now slide under the finger.
+      taps.lock('restore');
+    }
+    say(outcome === 'done' ? t('bookings.deleted.restored', { name: booking.customerName, date: shortDay(booking.date, locale) })
+      : outcome === 'gone' ? t('bookings.deleted.notThere') : t('bookings.deleted.restoreFailed'), outcome === 'done' ? undefined : 5000);
   }
 
   async function erase(booking: DeletedBooking) {
@@ -98,6 +119,7 @@ export function DeletedBookings() {
         {/* ⚠️ ON THE PAGE EVEN WHEN EMPTY: a live region inserted already filled is not announced reliably. */}
         <div role="status" className={styles.notices}>
           {status === 'error' ? <p className={styles.broken}>{t('bookings.streamError')}</p> : null}
+          {items.length >= DELETED_LIMIT ? <p className={styles.broken}>{t('bookings.deleted.cut', { n: DELETED_LIMIT })}</p> : null}
           {unchecked ? <p className={styles.broken}>{t('bookings.summary.incomplete')}</p> : null}
         </div>
         {status === 'loading' ? <p className={styles.line}>{t('bookings.loading')}</p>
@@ -119,7 +141,8 @@ export function DeletedBookings() {
                       <Button
                         variant="secondary"
                         aria-label={t('bookings.deleted.putBackName', { name: booking.customerName })}
-                        onPress={() => { putBack(booking); }}
+                        aria-disabled={busy === booking.id ? true : undefined}
+                        onPress={() => { void putBack(booking); }}
                       >
                         <Undo2 aria-hidden="true" className={styles.icon} />
                         <span>{t('bookings.deleted.putBack')}</span>

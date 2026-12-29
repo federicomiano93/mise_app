@@ -195,8 +195,8 @@ export function fakeBookingsSource(
       return () => { deletedWatchers.delete(watcher); };
     }),
     restore: vi.fn(async (id: string) => {
-      const refused = refusal();
-      if (refused) return refused;
+      const refused = refuseWith;
+      if (refused !== null) throw refuseWith as Error;
       const back = deleted.get(id);
       if (back) {
         const { deletedAt: _at, ...booking } = back;
@@ -204,6 +204,7 @@ export function fakeBookingsSource(
       }
       deleted.delete(id);
       push();
+      return back !== undefined;
     }),
     erase: vi.fn(async (id: string) => {
       const refused = refusal();

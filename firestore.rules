@@ -3794,7 +3794,7 @@ service cloud.firestore {
       // customer's name, phone and, for a delivery, address. The owner's decision: kept until
       // 30 days after the day of the booking, then deleted by the scheduled function
       // `deleteOldBookings` (functions/booking-cleanup-model.js), which reads the collection
-      // group by `date`; a customer's «delete my data» is the bin on the booking (any member).
+      // group by `date`; a customer's «delete my data» is «Elimina per sempre» in `deleted-bookings` below (any member).
       // No health or allergy field exists, and the notes say on screen not to write one.
       //
       // Written WHOLE by the editor (setDoc) and partly by a status change (updateDoc): the
@@ -3876,14 +3876,20 @@ service cloud.firestore {
       // after the booking's day `deleteOldBookings` deletes it here too.
       // Its own collection, not a fifth `status`: an app not yet updated would read a status it
       // does not know as «to do» and show the deleted booking to the kitchen.
-      // `update` is two devices deleting the same booking. Two reads: usesBookings().
+      // ⚠️ ONLY THE COPY OF A BOOKING THAT IS THERE, AS IT IS NOW. A device back from hours offline may still hold a booking
+      // that was changed since, or erased for good because the customer asked: its late delete must neither keep an old
+      // order nor write that customer's data again. So the live booking must exist and be the same, the three times aside
+      // (a booking made offline knows its `createdAt` only as an estimate); refused, the booking stays where it is.
+      // Never updated: put back, it leaves here. Three reads: usesBookings() and the booking.
       match /deleted-bookings/{id} {
         allow read, delete: if usesBookings(lid);
-        allow create, update: if usesBookings(lid)
+        allow create: if usesBookings(lid)
           && stampedFor(lid)
           && bookingShapeOk(['deletedAt'])
           && request.resource.data.createdAt is timestamp
-          && request.resource.data.deletedAt == request.time;
+          && request.resource.data.deletedAt == request.time
+          && get(/databases/$(database)/documents/locations/$(lid)/bookings/$(id)).data
+              .diff(request.resource.data).affectedKeys().hasOnly(['createdAt', 'updatedAt', 'deletedAt']);
       }
 
       // ── The bookings price list (Mise 2 only, bookings step 2, 18 Nov 2026) ─────

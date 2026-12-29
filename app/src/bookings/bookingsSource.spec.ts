@@ -83,6 +83,8 @@ describe('the deleted bookings', () => {
       serverTimestamp: () => SERVER_TIME,
       getDocFromCache: vi.fn(async () => { if (cached === null) throw new Error('not in the cache'); return snap(cached); }),
       getDoc: vi.fn(async () => snap(server)),
+      getDocFromServer: vi.fn(async () => snap(server)),
+      runTransaction: vi.fn(async (_db: unknown, run: (tx: unknown) => Promise<unknown>) => run({ get: async () => snap(server), set: batch.set, delete: batch.delete })),
       writeBatch: vi.fn(() => batch),
       deleteDoc: vi.fn(async (..._args: unknown[]) => undefined),
     };
@@ -103,27 +105,43 @@ describe('the deleted bookings', () => {
     expect(fs.deleteDoc).not.toHaveBeenCalled();
   });
 
-  test('⚠️ restore strips deletedAt and stamps both times', async () => {
-    const { batch, source } = moving({ cached: { ...stored, deletedAt: 'gone' } });
-    await source.restore('B1');
+  test('⚠️ restore is a transaction on the server\'s document, never this device\'s copy: deletedAt gone, both times stamped', async () => {
+    const { batch, fs, source } = moving({ cached: { ...stored, customerName: 'old' }, server: { ...stored, deletedAt: 'gone' } });
+    expect(await source.restore('B1')).toBe(true);
     const { path, data, removed } = written(batch);
     expect([path, removed]).toEqual([BOOKING, GONE]);
-    expect(data).not.toHaveProperty('deletedAt');
     expect(data).toEqual({ ...stored, createdAt: SERVER_TIME, updatedAt: SERVER_TIME });
+    expect(fs.getDocFromCache).not.toHaveBeenCalled();
   });
 
-  test('asks the server when this device has no copy', async () => {
-    const { batch, fs, source } = moving({ server: stored });
-    await source.restore('B1');
-    expect(fs.getDoc).toHaveBeenCalledTimes(1);
-    expect(batch.commit).toHaveBeenCalledTimes(1);
+  test('⚠️ erased for good on another device: restore writes nothing and says it is not there', async () => {
+    const { batch, source } = moving({ cached: stored });
+    expect(await source.restore('B1')).toBe(false);
+    expect(batch.set).not.toHaveBeenCalled();
   });
 
-  test('a document already gone: nothing is written', async () => {
-    const { fs, source } = moving({});
-    await source.remove('B1');
-    await source.restore('B1');
-    expect(fs.writeBatch).not.toHaveBeenCalled();
+  test('remove asks the server when this device has no copy; already gone, nothing is written', async () => {
+    const there = moving({ server: stored });
+    await there.source.remove('B1');
+    expect(there.batch.commit).toHaveBeenCalledTimes(1);
+    const none = moving({});
+    await none.source.remove('B1');
+    expect(none.fs.writeBatch).not.toHaveBeenCalled();
+  });
+
+  test('⚠️ remove refused because the copy is old: moved as the server has it; already gone there, done; any other error is said', async () => {
+    const refused = Object.assign(new Error('no'), { code: 'permission-denied' });
+    const changed = moving({ cached: stored, server: { ...stored, customerName: 'New' } });
+    changed.batch.commit.mockRejectedValueOnce(refused);
+    await changed.source.remove('B1');
+    expect(changed.batch.set).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ customerName: 'New' }));
+    const gone = moving({ cached: stored });
+    gone.batch.commit.mockRejectedValueOnce(refused);
+    await expect(gone.source.remove('B1')).resolves.toBeUndefined();
+    expect(gone.batch.commit).toHaveBeenCalledTimes(1);
+    const broken = moving({ cached: stored, server: stored });
+    broken.batch.commit.mockRejectedValueOnce(new Error('broken'));
+    await expect(broken.source.remove('B1')).rejects.toThrow('broken');
   });
 
   test('erase deletes the deleted one for good', async () => {

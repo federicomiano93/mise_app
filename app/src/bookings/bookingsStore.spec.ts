@@ -116,13 +116,14 @@ describe('bookingsStore', () => {
     store.remove('B');
     await flush();
     source.refuseWith = permissionDenied();
-    store.restore('A');
+    expect(await store.restore('A')).toBe('failed');
     store.erase('B');
     await flush();
-    expect(messages).toEqual(['no-access', 'no-access']);
+    expect(messages).toEqual(['no-access']);
     expect([...source.deleted.keys()]).toEqual(['A', 'B']);
     source.refuseWith = null;
-    store.restore('A');
+    expect(await store.restore('A')).toBe('done');
+    expect(await store.restore('A')).toBe('gone');
     store.erase('B');
     await flush();
     expect([...source.items.keys()]).toEqual(['A']);
