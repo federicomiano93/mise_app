@@ -66,6 +66,10 @@ export interface BookingsStore {
   save(id: string | null, data: BookingData, draft: Draft, storedDate?: string | null): string | null;
   setStatus(id: string, status: BookingStatus): void;
   remove(id: string): void;
+  // Puts a deleted booking back. ⚠️ The one write that waits for the server (bookingsSource.ts): the screen says how it went.
+  restore(id: string): Promise<'done' | 'gone' | 'failed'>;
+  // Deletes it for good.
+  erase(id: string): void;
   // The refused save, taken out of the store as the editor opens it again.
   takeRefused(): RefusedSave | null;
 }
@@ -243,6 +247,18 @@ export function createBookingsStore(source: BookingsSource, timers: Timers = bro
     },
     remove(id) {
       write(() => source.remove(id));
+    },
+    async restore(id) {
+      try {
+        return await source.restore(id) ? 'done' : 'gone';
+      } catch (err) {
+        // The error alone, as in report().
+        console.error('A booking was not put back:', err);
+        return 'failed';
+      }
+    },
+    erase(id) {
+      write(() => source.erase(id));
     },
     takeRefused() {
       const refused = snapshot.refused;

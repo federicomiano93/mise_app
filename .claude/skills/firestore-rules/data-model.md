@@ -254,7 +254,13 @@ to write one). **Deleted 30 days after the booking's day** by the scheduled func
 Scheduler's free tier is 3 jobs), a collection-group query on `bookings` by `date < cutoff` in pages of 400, logging counts only.
 ⚠️ It needs the collection-group field override on `bookings.date` in `firestore.indexes.json` (`firebase deploy --only
 firestore:indexes`); the override keeps the collection-scope ascending/descending indexes the app's own query uses. A customer's
-«delete my data» is the bin on the booking (any member). The emulator runs no schedule: nothing is deleted locally.
+«delete my data» is «Elimina per sempre» in the list of the deleted ones (any member). The emulator runs no schedule: nothing is deleted locally.
+
+**The deleted bookings (Mise 2 only, 29 Dec 2026):** `deleted-bookings/{the booking's id}` — a booking's every key as it was, plus
+`deletedAt` (the server's clock). The bin on a booking writes it here and deletes it from `bookings` in ONE batch; «Rimetti» does the
+opposite (`createdAt` starts again: the rules want the server's time on a create); «Elimina per sempre» deletes it. Same people as
+`bookings`, same personal data, same `deleteOldBookings` (30 days after the booking's DAY, with its own collection-group override in
+`firestore.indexes.json`). ⚠️ Never a fifth `status` instead: an app not updated reads an unknown status as `todo`.
 
 ⚠️ **Every write of a booking is also copied to Cloud Storage** (`functions/bookings-backup.js`, 29 Dec 2026; the bucket, the restore
 and the 30-day rule: `docs/bookings-backup.md`). Not Firestore: no rule and no client reaches it.

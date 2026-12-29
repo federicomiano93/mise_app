@@ -106,6 +106,30 @@ describe('bookingsStore', () => {
     expect(store.getSnapshot().items).toEqual([]);
   });
 
+  it('puts a deleted booking back or deletes it for good; a refusal of either is a message', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const source = fakeBookingsSource([bookingFixture({ id: 'A' }), bookingFixture({ id: 'B' })]);
+    const store = createBookingsStore(source);
+    const messages: string[] = [];
+    store.onMessage(message => { messages.push(message.kind); });
+    store.remove('A');
+    store.remove('B');
+    await flush();
+    source.refuseWith = permissionDenied();
+    expect(await store.restore('A')).toBe('failed');
+    store.erase('B');
+    await flush();
+    expect(messages).toEqual(['no-access']);
+    expect([...source.deleted.keys()]).toEqual(['A', 'B']);
+    source.refuseWith = null;
+    expect(await store.restore('A')).toBe('done');
+    expect(await store.restore('A')).toBe('gone');
+    store.erase('B');
+    await flush();
+    expect([...source.items.keys()]).toEqual(['A']);
+    expect(source.deleted.size).toBe(0);
+  });
+
   it('⚠️ a month asked while listening drops the old listener and opens ONE on the new month; the same month changes nothing', async () => {
     const source = fakeBookingsSource([bookingFixture({ id: 'nov', date: '2026-11-18' }), bookingFixture({ id: 'dec', date: '2026-12-24' })]);
     const store = createBookingsStore(source);

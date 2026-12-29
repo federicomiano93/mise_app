@@ -24,6 +24,18 @@ export function shortDate(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
 }
 
+// «31 dic» / «31 Dec»: a day in a short line or message. A day as stored ('YYYY-MM-DD') or an instant.
+export function shortDay(day: string | Date, locale: string): string {
+  const date = typeof day === 'string' ? parseISODate(day) : day;
+  if (Number.isNaN(date.getTime())) return String(day);
+  return new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' }).format(date);
+}
+
+// «10:32»: the time of an instant, on this device's clock.
+export function clockTime(date: Date, locale: string): string {
+  return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(date);
+}
+
 // The words a quantity is written with: the unit's short word («pz», «kg») and the word for packs, by how many («1 confezione»,
 // «3 confezioni»).
 export type UnitWords = {

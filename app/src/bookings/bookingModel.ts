@@ -104,6 +104,9 @@ export type BookingData = Omit<Booking, 'id' | 'lines'> & {
   readonly lines: ReadonlyArray<StoredLine>;
 };
 
+// A booking somebody deleted, and when (null: not readable).
+export type DeletedBooking = Booking & { readonly deletedAt: Date | null };
+
 export const DATE_RE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
 export const TIME_RE = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
 // Digits, spaces and «+» only, with at least one digit: the rules' own pattern. ⚠️ An EMPTY phone is also allowed by the rules
@@ -148,6 +151,14 @@ function readLine(raw: unknown): BookingLine | null {
     unit: line.unit === 'kg' ? 'kg' : 'pcs',
     note: typeof line.note === 'string' ? line.note : '',
   };
+}
+
+// A deleted booking as stored: a booking and the server's time it was deleted (a Firestore Timestamp).
+export function readDeleted(id: string, data: Record<string, unknown>): DeletedBooking | null {
+  const booking = readBooking(id, data);
+  if (booking === null) return null;
+  const at = data.deletedAt as { toDate?: () => Date } | null | undefined;
+  return { ...booking, deletedAt: typeof at?.toDate === 'function' ? at.toDate() : null };
 }
 
 // A stored document as the screens read it, or null when it is not one the rules could have accepted (nothing is drawn

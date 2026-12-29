@@ -39,7 +39,7 @@ import { isAway, receivesOrderLists, personName } from './away-model.js';
 import { isHiddenForStaff, mayBeTold } from './home-cards.js';
 import { membershipIn } from './onboarding.js';
 import { redactTokenPath } from './log-redact.js';
-import { deleteOldBookings as deleteOldBookingsIn, TIME_ZONE as BOOKINGS_TIME_ZONE } from './booking-cleanup-model.js';
+import { COLLECTIONS as BOOKING_COLLECTIONS, deleteOldBookings as deleteOldBookingsIn, TIME_ZONE as BOOKINGS_TIME_ZONE } from './booking-cleanup-model.js';
 
 initializeApp();
 
@@ -552,18 +552,21 @@ export const deleteOldBookings = onSchedule(
   { region: REGION, schedule: '17 3 * * *', timeZone: BOOKINGS_TIME_ZONE, retryCount: 1, timeoutSeconds: 300 },
   async () => {
     const db = getFirestore();
-    const result = await deleteOldBookingsIn({
-      async oldBookings(cutoff, limit) {
-        const snap = await db.collectionGroup('bookings').where('date', '<', cutoff).limit(limit).get();
-        return snap.docs.map(d => ({ path: d.ref.path, date: d.get('date'), ref: d.ref }));
-      },
-      async deleteAll(items) {
-        const batch = db.batch();
-        for (const item of items) batch.delete(item.ref);
-        await batch.commit();
-      },
-    });
-    logger.info('Old bookings deleted', result);
+    // One after the other: a failure on the second leaves the first one's work done.
+    for (const collection of BOOKING_COLLECTIONS) {
+      const result = await deleteOldBookingsIn({
+        async oldBookings(cutoff, limit) {
+          const snap = await db.collectionGroup(collection).where('date', '<', cutoff).limit(limit).get();
+          return snap.docs.map(d => ({ path: d.ref.path, date: d.get('date'), ref: d.ref }));
+        },
+        async deleteAll(items) {
+          const batch = db.batch();
+          for (const item of items) batch.delete(item.ref);
+          await batch.commit();
+        },
+      });
+      logger.info('Old bookings deleted', { collection, ...result });
+    }
   },
 );
 

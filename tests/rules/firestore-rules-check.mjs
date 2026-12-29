@@ -5601,6 +5601,46 @@ async function bookings() {
   await expectDenied('the owner of the kitchen reads none', () => fetch(`${FS}/${B}/C`, { headers: asAccount(KITCHEN) }));
   await expectAllowed('an employee deletes a booking (a customer asked)', () => deleteWrite(`${B}/E`, asAccount(SAM)));
 
+  // ── Deleting and putting back («Eliminate», 29 Dec 2026): the copy and the delete are ONE write ──
+  const D = 'locations/main/deleted-bookings';
+  const nameOf = path => `projects/${PROJECT}/databases/(default)/documents/${path}`;
+  const move = (from, to, data, who, { server, stamps = {} }) => fetch(`${FS.replace(/\/documents$/, '')}/documents:commit`, {
+    method: 'POST', headers: asAccount(who),
+    body: JSON.stringify({ writes: [
+      {
+        update: { name: nameOf(to), fields: { ...toFields(data), ...Object.fromEntries(Object.entries(stamps).map(([k, v]) => [k, { timestampValue: v }])) } },
+        updateTransforms: server.map(f => ({ fieldPath: f, setToServerValue: 'REQUEST_TIME' })),
+      },
+      { delete: nameOf(from) },
+    ] }),
+  });
+  const bin = (id, who, data = booking, opts = {}) => move(`${B}/${id}`, `${D}/${id}`, data, who, { server: ['updatedAt', 'deletedAt'], stamps: { createdAt: phoneClock() }, ...opts });
+  const back = (id, who, data = booking) => move(`${D}/${id}`, `${B}/${id}`, data, who, { server: ['createdAt', 'updatedAt'] });
+  const slotted = { ...booking, time: '09:00', slotEnd: '10:00' };
+  for (const [id, data] of [['D1', booking], ['D2', slotted], ['D3', booking]]) await expectAllowed(`a booking to delete (${id})`, () => create(id, data, SAM));
+  await expectAllowed('an employee deletes a booking: it moves to the deleted ones', () => bin('D1', SAM));
+  await expectDenied('⚠️ …a second device deleting it late writes nothing over it', () => bin('D1', MAYA));
+  await expectAllowed('…a booking in a slot', () => bin('D2', SAM, slotted));
+  await expectAllowed('…is read', () => fetch(`${FS}/${D}/D1`, { headers: asAccount(SAM) }));
+  await expectAllowed('…is listed', () => fetch(`${FS}/${D}`, { headers: asAccount(SAM) }));
+  await expectDenied('a deleted booking dated by the phone', () => bin('D3', SAM, booking, { server: ['updatedAt'], stamps: { createdAt: phoneClock(), deletedAt: phoneClock() } }));
+  await expectDenied('a deleted booking without its deletedAt', () => bin('D3', SAM, booking, { server: ['updatedAt'] }));
+  await expectDenied('a deleted booking with an unknown key', () => bin('D3', SAM, { ...booking, why: 'x' }));
+  await expectDenied('a deleted booking stamped for another venue', () => bin('D3', SAM, { ...booking, bakery: 'trattoria-x' }));
+  await expectDenied('⚠️ an old copy of a booking changed since', () => bin('D3', SAM, { ...booking, lines: [booking.lines[0]] }));
+  await expectDenied('⚠️ …or of one whose status changed since', () => bin('D3', SAM, { ...booking, status: 'ready' }));
+  await expectDenied('a live booking carrying a deletedAt', () => create('X', booking, SAM, { server: ['createdAt', 'updatedAt', 'deletedAt'] }));
+  await expectAllowed('an employee puts it back', () => back('D1', SAM));
+  await expectAllowed('…and deletes it again', () => bin('D1', ALICE));
+  await expectAllowed('…or for good (a customer asked)', () => deleteWrite(`${D}/D2`, asAccount(SAM)));
+  await expectDenied('⚠️ erased for good, a late delete does not write the customer again', () => bin('D2', SAM, slotted));
+  await expectDenied('the owner of the kitchen reads no deleted booking', () => fetch(`${FS}/${D}/D1`, { headers: asAccount(KITCHEN) }));
+  await expectDenied('another venue reads no deleted booking', () => fetch(`${FS}/${D}/D1`, { headers: asAccount(BOB) }));
+  await expectDenied('…lists none', () => fetch(`${FS}/${D}`, { headers: asAccount(BOB) }));
+  await expectDenied('…puts none back', () => back('D1', BOB));
+  await expectDenied('…deletes none for good', () => deleteWrite(`${D}/D1`, asAccount(BOB)));
+  await expectDenied('signed out, no deleted booking', () => fetch(`${FS}/${D}/D1`, { headers: noAuth() }));
+
   // ── Nobody outside the venue ──
   await expectDenied('another venue\'s employee reads nothing here', () => fetch(`${FS}/${B}/C`, { headers: asAccount(BOB) }));
   await expectDenied('…lists nothing', () => fetch(`${FS}/${B}`, { headers: asAccount(BOB) }));
@@ -5613,6 +5653,7 @@ async function bookings() {
   await seedDoc('locations/main', { name: 'The Italian Club Bakery', sections: { bookings: false } });
   await expectDenied('a venue with bookings off: no read', () => fetch(`${FS}/${B}/C`, { headers: asAccount(ALICE) }));
   await expectDenied('…no new booking', () => create('Z', booking, ALICE));
+  await expectDenied('…no deleted one read', () => fetch(`${FS}/${D}/D1`, { headers: asAccount(ALICE) }));
   await expectDenied('…no delete', () => deleteWrite(`${B}/C`, asAccount(ALICE)));
   // ⚠️ Hiding the section from employees is a display switch, never access: the counter keeps working.
   await seedDoc('locations/main', { name: 'The Italian Club Bakery', staffHiddenCards: { bookings: true } });
