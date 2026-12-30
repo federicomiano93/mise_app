@@ -108,7 +108,7 @@ describe('the dialog', () => {
     expect(document.getElementById(SLIP_HOST_ID)).toBeNull();
   });
 
-  it('⚠️ prints the chosen slot on A4: every piece, the number boxed, weight and notes, and no phone, price, address or number', async () => {
+  it('⚠️ prints the chosen slot on A4: every piece, the number of pieces, weight and notes, and no phone, price, address or number', async () => {
     let dialogWhilePrinting = true;
     const print = vi.spyOn(window, 'print').mockImplementation(() => { dialogWhilePrinting = screen.queryByRole('dialog') !== null; });
     const { dialog, user } = await open();

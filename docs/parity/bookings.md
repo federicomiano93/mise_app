@@ -694,6 +694,7 @@ Step 0 of the plan of 28 Dec 2026 (0 this, 1 categories, 2 the summary). No rule
   potrebbero non essere tutte»; «per piece» on with no readable price list → those products would get a single slip.
 - **The switch is this DEVICE's:** `bookings-slot-sheet-weight`, under the new kept prefix `bookings-slot-sheet-` in both
   `js/local-data.js` and `shared/src/local-data.ts`. The printer's keys stay out of the keep-list.
+- **No box around the number on the A4 sheets** (31 Dec 2026, the owner's choice): `.bk-sheet-count` only; the single lab slip keeps its box.
 - **Pure half `slotSheet.ts`:** a booking belongs to the slot with start <= time < end; one outside every slot, or in a venue without
   slots, to its hour: none is lost. One slip per piece (`labSlips(…, 'perPiece')`), by time, name, number.
 - **The sheet** (`SlotSheetPages.tsx`, `slot-sheet.css`, its own `@page` in `booking-slip-sheet-page.css`): A4 upright, rectangles of

@@ -67,11 +67,9 @@
   line-height: 1.2;
 }
 
-/* The pieces of the whole booking: never wrapped, never cut. */
+/* The pieces of the whole booking: never wrapped, never cut. No box around it (the owner's choice, 31 Dec 2026). */
 .bk-sheet-count {
   flex: none;
-  padding: 0 1.5mm;
-  border: 0.5mm solid #000;
   font-size: 18pt;
   font-weight: 700;
   line-height: 1.1;
